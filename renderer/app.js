@@ -350,11 +350,12 @@ async function renderSide() {
     layout.side.hidden = true
     return
   }
+  side.removed = !!post.removed
   if (!side.view || !layout.side.contains(side.view.el)) {
-    side.view = messageView(() => side && side.kind === 'comments' && { room: selected, parent: side.post })
+    side.view = messageView(() => side && side.kind === 'comments' && { room: selected, parent: side.post, removed: side.removed })
     layout.side.replaceChildren(h('header', { class: 'side-header' }, h('h2', {}, 'Comments'), iconButton('close', 'Close comments', closeSide)), h('div', { class: 'post-quote' }), side.view.el)
   }
-  layout.side.querySelector('.post-quote').replaceChildren(h('strong', {}, post.name), h('p', {}, preview({ ...post, files: post.files.length })))
+  layout.side.querySelector('.post-quote').replaceChildren(h('strong', {}, post.name), h('p', {}, preview({ ...post, files: post.files.length })), removedBy(post) || '')
   await side.view.update()
 }
 
@@ -524,10 +525,14 @@ const transfer = (m) =>
 const removeMember = (m) =>
   dialog({
     title: `Remove ${m.name}?`,
-    body: [h('p', {}, 'They stop receiving messages, and current invites are cancelled. They keep any messages and files already on their device.')],
+    body: [
+      h('p', {}, 'They stop receiving messages, and current invites are cancelled. They keep any messages and files already on their device.'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'posts' }), 'Also delete everything they posted'),
+      h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner still see it, marked as removed by you, and can restore it.')
+    ],
     action: 'Remove',
     danger: true,
-    submit: () => api.removeMember({ key: m.key })
+    submit: (data) => api.removeMember({ key: m.key, posts: data.has('posts') })
   })
 
 async function showInvite() {
@@ -765,8 +770,40 @@ function messageView(where) {
   return { el, update, reveal }
 }
 
+// Only admins and the owner ever get messages that somebody removed.
+const removedBy = (m) =>
+  m.removed && h('p', { class: 'removed-by', title: new Date(m.removed.ts).toLocaleString() }, `REMOVED BY ${m.removed.name} (${ROLES[m.removed.role].toUpperCase()})`)
+
+const deleteMessage = (m) =>
+  dialog({
+    title: 'Delete this message?',
+    body: [
+      m.comments > 0 && h('p', {}, 'Its comments are deleted too.'),
+      h('p', {}, m.own ? 'It disappears from the app for everyone. Someone who already copied it still has their copy.' : 'It disappears for members and mods. Admins and the owner still see it, marked as removed by you, and can restore it.')
+    ].filter(Boolean),
+    action: 'Delete',
+    danger: true,
+    submit: () => api.remove({ id: m.id })
+  })
+
+const eraseMessage = (m) =>
+  dialog({
+    title: 'Erase this message permanently?',
+    body: [h('p', {}, `Admins and the owner can no longer see or restore it${m.removedComments > 0 ? ', or its comments' : ''}. Its files are erased from every member’s app. This cannot be undone.`)],
+    action: 'Erase permanently',
+    danger: true,
+    submit: () => api.erase({ id: m.id })
+  })
+
+function commentsLabel(m) {
+  const removed = m.removedComments > 0 && `${m.removedComments} removed`
+  if (m.removed) return removed + (m.removedComments === 1 ? ' comment' : ' comments')
+  const label = m.comments === 0 ? 'Comment' : m.comments === 1 ? '1 comment' : `${m.comments} comments`
+  return removed ? `${label} · ${removed}` : label
+}
+
 function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
-  const canReply = m.parent ? room.comments : room.canPost
+  const canReply = !m.removed && (m.parent ? room.comments : room.canPost)
   const pinned = room.pin && room.pin.id === m.id
   const react = (emoji, on) => attempt(api.react({ id: m.id, emoji, on }))
   const mine = (emoji) => m.reactions.some((r) => r.emoji === emoji && r.mine)
@@ -775,18 +812,13 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
     !m.locked && m.text && { label: 'Copy text', run: () => window.aavant.copy(m.text) },
     m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
     m.own && !m.locked && !m.poll && canReply && { label: 'Edit', run: () => compose.edit(m) },
-    !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
+    !m.removed && !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
+    m.removed && m.removed.canRestore && { label: 'Restore', run: () => attempt(api.restore({ id: m.id })) },
+    m.removed && { label: 'Erase permanently', danger: true, run: () => eraseMessage(m) },
     m.canDelete && {
       label: 'Delete',
       danger: true,
-      run: () =>
-        dialog({
-          title: 'Delete this message?',
-          body: [h('p', {}, 'It disappears from the app for everyone. Someone who already copied it still has their copy.')],
-          action: 'Delete',
-          danger: true,
-          submit: () => api.remove({ id: m.id })
-        })
+      run: () => deleteMessage(m)
     }
   ].filter(Boolean)
   const openMenu = (e) => actions.length && menu(e, actions)
@@ -797,12 +829,13 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
 
   return h(
     'article',
-    { class: 'message' + (grouped ? ' grouped' : '') + (m.own ? ' own' : ''), oncontextmenu: (e) => !String(getSelection()) && openMenu(e) },
+    { class: 'message' + (grouped ? ' grouped' : '') + (m.own ? ' own' : '') + (m.removed ? ' removed' : ''), oncontextmenu: (e) => !String(getSelection()) && openMenu(e) },
     grouped ? h('span', { class: 'avatar-space' }) : avatar(m.name, m.from),
     h(
       'div',
       { class: 'message-body' },
       !grouped && h('div', { class: 'byline' }, h('strong', {}, m.name), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts))),
+      removedBy(m),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
       m.replyGone && h('div', { class: 'quote' }, 'Reply to a deleted message'),
       m.locked
@@ -812,11 +845,11 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
           : m.text && h('div', { class: 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited')),
       !m.poll && m.files.map((file, index) => attachment(m, file, index, stick)),
       m.reactions.length > 0 &&
-        h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
-      room.kind === 'channel' && !m.parent && (room.comments || m.comments > 0) &&
-        h('button', { type: 'button', class: 'comments-link', onclick: () => select(m.room, { kind: 'comments', post: m.id }) }, icon('chat'), m.comments === 0 ? 'Comment' : m.comments === 1 ? '1 comment' : `${m.comments} comments`)
+        h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', 'aria-pressed': String(r.mine), disabled: !!m.removed, onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
+      room.kind === 'channel' && !m.parent && (m.removedComments > 0 || (!m.removed && (room.comments || m.comments > 0))) &&
+        h('button', { type: 'button', class: 'comments-link', onclick: () => select(m.room, { kind: 'comments', post: m.id }) }, icon('chat'), commentsLabel(m))
     ),
-    h('div', { class: 'message-tools' }, iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu))
+    h('div', { class: 'message-tools' }, !m.removed && iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu))
   )
 }
 
@@ -829,16 +862,23 @@ function attachment(m, file, index, stick) {
   const chip = () => h('button', { type: 'button', class: 'file', onclick: save }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, `${bytes(file.size)} · Save`)))
   if (!PICTURES.includes(file.type) || file.size > 20 * 1024 * 1024) return chip()
 
-  const slot = h('div', { class: 'picture' }, h('span', { class: 'picture-wait' }, `Loading ${file.name}`))
-  loadPicture(m.id, index).then(
-    (url) => {
-      const img = h('img', { alt: file.name, onerror: () => stick(() => slot.replaceChildren(chip())) })
-      img.onload = () => stick(() => slot.replaceChildren(h('button', { type: 'button', title: `Save ${file.name}`, onclick: save }, img)))
-      img.src = url
-    },
-    (err) => stick(() => slot.replaceChildren(chip(), h('small', { class: 'form-error' }, err.message)))
-  )
+  const slot = h('div', { class: 'picture' })
+  // A removed picture may be one that nobody wants to come across, so it waits to be asked for.
+  if (m.removed) slot.append(h('button', { type: 'button', class: 'picture-wait', onclick: show }, `Show ${file.name}`))
+  else show()
   return slot
+
+  function show() {
+    slot.replaceChildren(h('span', { class: 'picture-wait' }, `Loading ${file.name}`))
+    loadPicture(m.id, index).then(
+      (url) => {
+        const img = h('img', { alt: file.name, onerror: () => stick(() => slot.replaceChildren(chip())) })
+        img.onload = () => stick(() => slot.replaceChildren(h('button', { type: 'button', title: `Save ${file.name}`, onclick: save }, img)))
+        img.src = url
+      },
+      (err) => stick(() => slot.replaceChildren(chip(), h('small', { class: 'form-error' }, err.message)))
+    )
+  }
 }
 
 function loadPicture(id, index) {
@@ -1011,15 +1051,17 @@ function composer(where, sent) {
         input.value = drafts.get(next) || ''
         if (at) requestAnimationFrame(() => input.focus())
       }
-      const allowed = at && (at.parent ? room.comments : room.canPost) && !state.locked
+      const allowed = at && !at.removed && (at.parent ? room.comments : room.canPost) && !state.locked
       bar.hidden = !allowed
       closed.hidden = !at || !!allowed
       if (allowed) fit()
       closed.textContent = state.locked
         ? 'Waiting for a moderator to come online and share the new key.'
-        : at && at.parent
-          ? 'Comments are turned off in this channel.'
-          : 'Only admins post in this channel.'
+        : at && at.removed
+          ? 'This post was removed.'
+          : at && at.parent
+            ? 'Comments are turned off in this channel.'
+            : 'Only admins post in this channel.'
       input.placeholder = at && at.parent ? 'Write a comment' : room && room.kind === 'channel' ? 'Write a post' : 'Write a message'
     }
   }

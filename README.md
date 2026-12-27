@@ -46,7 +46,8 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 | Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
 | Invite people | yes | yes | yes | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
-| Remove members | yes | yes | yes | |
+| Remove members, with or without everything they posted | yes | yes | yes | |
+| See, restore and permanently erase what was removed | yes | yes | | |
 | Pin in rooms | yes | yes | yes | |
 | Post and pin in channels | yes | yes | | |
 | Create, edit and delete rooms and channels | yes | yes | | |
@@ -56,6 +57,18 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 Nobody can demote or remove the owner. A former owner becomes an admin.
 
 These rules are enforced by every member's copy of the app, in `lib/rules.js`. A modified app can write whatever it likes to its own log, but everyone else ignores what its role does not allow.
+
+## Moderating posts and people
+
+- **Deleting somebody else's message** hides it from members and mods. Admins and the owner still see it in place, marked with who removed it and that person's role at the time. They can **restore** it for everyone or **erase it permanently**.
+- **Deleting your own message** erases it at once, for admins too.
+- **Deleting a channel post** takes its comments with it. They come back if the post is restored, except those that were removed before it.
+- **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Options that they added to other people's polls stay, and can be removed one by one. Afterwards, admins restore or erase the messages one by one.
+- A time limit also deletes removed messages, on the same day as it would have otherwise.
+
+The text of a removed message can always be restored. Its files stay on the always-on peer, on the device that they were posted from, and on devices of admins and the owner that had already opened them. Every other device erases them. **Without an always-on peer, a file can be lost before an admin has seen it.** Pictures in removed messages are not shown until an admin asks for them.
+
+Hiding is done by the app: someone with a modified app can still read removed messages, and get their files while a device that holds them is online.
 
 ## Polls
 
@@ -90,7 +103,7 @@ The limits of deleting by hand apply here too, see below.
 
 - Messages, names and files are encrypted. Only members hold the keys.
 - Removing someone or signing out a device replaces the community key, and removal cancels open invites. The new key is made by the first mod, admin or owner online. Those devices cannot read anything sent afterwards. They can still see that activity happens, and keep what they already received.
-- Deleting a message, or a whole room or channel, removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
+- Deleting your own message, erasing a removed one, or deleting a whole room or channel removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
 - New members can read past messages.
 - Keys are stored unencrypted in the app's data folder, so protect the device itself.
 
@@ -101,7 +114,7 @@ The limits of deleting by hand apply here too, see below.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - Files can be up to 100 MB each, ten to a message.
 - There are no installers yet; it runs from source.
-- Communities made before devices and recovery phrases existed do not open in this version. The app offers to erase them so you can start again.
+- Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Every member must run a version with the same rules. Changing `lib/rules.js` after launch needs a planned upgrade, because peers that disagree on the rules see different histories.
 
 ## How it is put together
@@ -121,4 +134,5 @@ npm test          # rules, encryption, offline delivery, ownership, devices and 
 npm run test:ui   # drives real app windows; on Linux without a screen, prefix with xvfb-run -a
 npm run test:ui:polls
 npm run test:ui:expiry
+npm run test:ui:moderation
 ```

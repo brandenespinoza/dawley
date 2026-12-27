@@ -31,7 +31,7 @@ test('rooms: everyone posts, replies, edits, reacts and deletes their own', opts
   t.ok(seen[0].edited)
   t.alike(seen[1].reactions, [{ emoji: '👍', count: 1, mine: false }])
 
-  await forge(ana, { t: 'delete', id: second })
+  await forge(ana, { t: 'delete', id: second, ts: Date.now() })
   await ana.remove({ id: first })
   await synced(owner, ana)
   t.alike(await texts(owner, room), ['welcome'], 'a user cannot delete the message of another')
@@ -86,11 +86,11 @@ test('roles: a modified app cannot exceed its role', opts, async (t) => {
     await forge(peer, { t: 'role', key: peer.me, role: 'admin' })
     await forge(peer, { t: 'transfer', key: peer.me })
     await forge(peer, { t: 'community', ...sealed })
-    await forge(peer, { t: 'remove', key: admin.me })
+    await forge(peer, { t: 'remove', key: admin.me, ts: Date.now() })
   }
-  await forge(ana, { t: 'remove', key: mod.me })
+  await forge(ana, { t: 'remove', key: mod.me, ts: Date.now() })
   await forge(ana, { t: 'init', boxKey: ana.me, files: ana.me, ts: 1, ...sealed })
-  await forge(admin, { t: 'remove', key: owner.me })
+  await forge(admin, { t: 'remove', key: owner.me, ts: Date.now() })
   await forge(admin, { t: 'role', key: owner.me, role: 'user' })
   await forge(admin, { t: 'transfer', key: admin.me })
   // Malformed input must be skipped, not crash the community.

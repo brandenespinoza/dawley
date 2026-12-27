@@ -55,6 +55,28 @@ test('any member can let someone in while the admins are offline', opts, async (
   t.is((await ana.state()).members.length, 3)
 })
 
+test('someone who looks for the community just before it can be found still gets in', opts, async (t) => {
+  const { peer, ready } = await setup(t)
+  const owner = await peer('owner')
+  await owner.create({ community: 'Test', name: 'Owner' })
+  const code = await owner.createInvite({ label: 'Website' })
+  await owner.stop()
+
+  const ana = await peer('ana')
+  // Members also look for people who are waiting, but not all the time. Leave that out.
+  const { addCandidate } = ana.pairing
+  ana.pairing.addCandidate = function (...args) {
+    const candidate = addCandidate.apply(this, args)
+    candidate._announce = async () => {}
+    return candidate
+  }
+  await ana.join({ invite: code, name: 'Ana' })
+  await until(() => ana.candidate, 'waits')
+  await ana.swarm.flush()
+  await peer('owner')
+  await ready(ana, 'joins soon after')
+})
+
 test('only admins and the owner have codes, and each manages their own', opts, async (t) => {
   const { community, peer } = await setup(t)
   const [owner, admin, mod, ana] = await community('admin', 'mod', 'ana')

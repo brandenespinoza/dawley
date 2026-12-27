@@ -1,0 +1,39 @@
+# Builds the installer. Run `npm run dist:mac` on a Mac.
+
+# Permanent: macOS ties permissions and saved settings to it. It must not contain the app's name,
+# which may change, and must stay the same in every version.
+appId: app.p2p-community.desktop
+copyright: ''
+directories:
+  output: dist
+files:
+  - package.json
+  - electron
+  - lib
+  - renderer
+  - workers
+  # Native modules ship with builds for every platform.
+  - '!**/node_modules/**/prebuilds/!(${platform}-*){,/**}'
+# The backend runs in its own process on Bare, which cannot read files inside an asar archive.
+asar: false
+npmRebuild: false
+electronLanguages: [en]
+
+mac:
+  # One download for both Apple silicon and Intel.
+  target: [{ target: dmg, arch: universal }]
+  category: public.app-category.social-networking
+  icon: build/icon.png
+  # These already come in a separate file for each kind of Mac, so there is nothing to merge.
+  x64ArchFiles: '**/prebuilds/darwin-*/**'
+  # Signed without an Apple Developer account ("ad hoc"). Without this, macOS calls a downloaded
+  # copy damaged and offers no way to open it. The hardened runtime does not work with it.
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+  extendInfo:
+    NSLocalNetworkUsageDescription: Used to connect directly to other members on the same network.
+
+dmg:
+  title: ${productName}
+  artifactName: ${productName}-${version}.${ext}

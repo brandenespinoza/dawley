@@ -168,7 +168,7 @@ The limits of deleting by hand apply here too, see below.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - Files can be up to 100 MB each, ten to a message.
-- There are no installers yet; it runs from source.
+- Only the Mac has an installer. It is not verified by Apple and does not update itself, see [Mac installer](mac-installer.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
 - Every member must run a version with the same rules. Changing `lib/rules.js` after launch needs a planned upgrade, because peers that disagree on the rules see different histories.

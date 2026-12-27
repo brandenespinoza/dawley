@@ -45,6 +45,7 @@ Mods can remove a member's post, or ban a member and, if needed, delete everythi
 ### And more
 
 - **Several communities in one app.** Own one, join others, and switch with a click.
+- **Your own look.** Give the community an icon and yourself a picture. iPhone photos in the HEIC format need to be saved as JPEG first.
 - **Automatic clean-up.** Give any room or channel a time limit, and older messages disappear from it.
 - **A clean exit.** Anyone who leaves can take down everything they posted.
 
@@ -52,26 +53,33 @@ Mods can remove a member's post, or ban a member and, if needed, delete everythi
 
 ## Install
 
-<!-- INSTALLER: once there is a Mac installer to hand out, put its steps here, with how to allow the app the first time it is opened. -->
+### On a Mac
 
-Dawley currently runs from its source code. Setting it up takes a few steps in Terminal, and after that a single command starts it.
+One download works on both Apple silicon and Intel Macs, with macOS 13 or later.
 
-1. **Install Node.js**, version 22 or later, from [nodejs.org](https://nodejs.org).
-2. **Download Dawley.** At the top of this page, choose **Code > Download ZIP**, then open the ZIP file to unpack it.
-3. **Open Terminal.** Type `cd` and a space, drag the unpacked folder into the window, and press Return.
-4. **Set it up.** This is only needed the first time:
+1. **Download** the newest `.dmg` file at the top of the [releases page](https://github.com/brandenespinoza/dawley/releases).
+2. **Install it.** Open the file and drag **Dawley** onto **Applications**.
+3. **Open Dawley** from Applications. The first time, macOS says that it could not verify the app. Click **Done**, not **Move to Trash**.
+4. **Allow it.** Open **System Settings > Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to Dawley. The button is there for about an hour after step 3. Confirm, and enter your Mac's password if it asks.
 
-   ```sh
-   npm install
-   ```
+After that, Dawley opens like any other app.
 
-5. **Start it.** Use this each time you want to open Dawley, from the same folder:
+**Why the warning?** Dawley is not registered with Apple, so macOS cannot check who made it. Only go past the warning for a copy that you got from someone you trust. [Apple explains the steps and the risk here](https://support.apple.com/guide/mac-help/open-an-app-by-overriding-security-settings-mh40617/mac).
 
-   ```sh
-   npm start
-   ```
+If macOS asks whether Dawley may find devices on your local network, or whether `bare` may accept incoming connections, click **Allow**. `bare` is the part of Dawley that connects to other members.
 
-Dawley has been tested on Mac and Linux. Windows is untested, and there is no phone app yet.
+**To update,** quit Dawley, drag the new version onto Applications, and choose **Replace**. Dawley does not update itself, and everyone in a community should use the same version. macOS will probably ask you to allow the new version again.
+
+### On Linux, or from the source code
+
+You need [Node.js](https://nodejs.org) 22 or later. Choose **Code > Download ZIP** at the top of this page, unpack it, open a terminal in that folder, and run:
+
+```sh
+npm install   # only the first time
+npm start
+```
+
+Windows is untested, and there is no phone app yet.
 
 ### Your first five minutes
 

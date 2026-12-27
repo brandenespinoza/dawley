@@ -556,12 +556,18 @@ const banList = () =>
             'div',
             { class: 'ban-actions' },
             h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unban ' + m.name, onclick: () => unban(m) }, 'Unban'),
-            h('button', { type: 'button', class: 'button danger small', 'aria-label': 'DELETE POSTS: ' + m.name, onclick: () => deleteAll(m) }, 'DELETE POSTS')
+            h('button', { type: 'button', class: 'button danger small', onclick: () => deleteAll(m) }, removeAllLabel(m.name))
           )
         )
       )
     )
   )
+
+// A long name is cut short to fit the menu. The confirmation shows all of it.
+const removeAllLabel = (name) => {
+  const letters = [...name]
+  return `Remove All ${letters.length > 20 ? letters.slice(0, 19).join('').trimEnd() + '…' : name}’s Posts`
+}
 
 // For someone who is banned or has left. Mods find it on that person's messages.
 async function deleteAll({ key, name }) {
@@ -569,13 +575,13 @@ async function deleteAll({ key, name }) {
   if (count === undefined) return
   if (count === 0) return toast(`${name} has no posts here`)
   const done = await dialog({
-    title: count === 1 ? `Delete the only post by ${name}?` : `Delete all ${count} posts by ${name}?`,
+    title: count === 1 ? `Remove the only post by ${name}?` : `Remove all ${count} posts by ${name}?`,
     body: [h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')],
-    action: 'Delete',
+    action: 'Remove',
     danger: true,
     submit: () => api.deleteAll({ key })
   })
-  if (done) toast(`The posts by ${name} are deleted`)
+  if (done) toast(`The posts by ${name} are removed`)
 }
 
 const unban = (m) =>
@@ -965,12 +971,12 @@ const byline = (m) =>
 
 const deleteMessage = (m) =>
   dialog({
-    title: 'Delete this message?',
+    title: m.parent ? 'Remove this comment?' : 'Remove this post?',
     body: [
-      m.comments > 0 && h('p', {}, 'Its comments are deleted too.'),
+      m.comments > 0 && h('p', {}, 'Its comments are removed too.'),
       h('p', {}, `It is erased for everyone. Admins and the owner see that ${m.own ? 'you removed a message' : 'you removed it'}, but not what it said. Someone who already copied it still has their copy. This cannot be undone.`)
     ].filter(Boolean),
-    action: 'Delete',
+    action: 'Remove',
     danger: true,
     submit: () => api.remove({ id: m.id })
   })
@@ -993,11 +999,11 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
     m.own && !m.locked && !m.poll && canReply && { label: 'Edit', run: () => compose.edit(m) },
     !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
     m.canDelete && {
-      label: 'Delete',
+      label: m.parent ? 'Remove This Comment' : 'Remove This Post',
       danger: true,
       run: () => deleteMessage(m)
     },
-    m.canDeleteAll && { label: 'DELETE POSTS', danger: true, run: () => deleteAll({ key: m.from, name: m.name }) }
+    m.canDeleteAll && { label: removeAllLabel(m.name), danger: true, run: () => deleteAll({ key: m.from, name: m.name }) }
   ].filter(Boolean)
   const openMenu = (e) => actions.length && menu(e, actions)
   const reactMenu = (e) => {

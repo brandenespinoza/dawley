@@ -29,6 +29,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # electron-builder leaves pull requests unsigned to protect certificates. There are none here: the
+  # signature is ad hoc, and the app does not open without it.
+  CSC_FOR_PULL_REQUEST: "true"
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

@@ -129,6 +129,19 @@ async function main() {
     assert.equal(await admins.count(), 0)
     await shot('6-admin')
 
+    // Losing the right to an open panel closes it, and the window keeps up with what follows.
+    const me = (await ana.state()).members.find((m) => m.name === 'Branden').key
+    await ana.setRole({ key: me, role: 'user' })
+    await toggle.waitFor({ state: 'detached' })
+    await ana.setInvites({ group: 'user', on: true })
+    await page.locator('.members-button').click()
+    await button('Invite people').click()
+    await button('New invite code').waitFor()
+    await ana.setInvites({ group: 'user', on: false })
+    await button('New invite code').waitFor({ state: 'detached' })
+    await ana.setRole({ key: me, role: 'mod' })
+    await page.locator('.me', { hasText: 'Mod' }).waitFor()
+
     assert.deepEqual(problems, [])
     console.log('ok: invite codes can be made, copied, relabeled and deleted in the app')
   } finally {

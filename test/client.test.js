@@ -424,3 +424,22 @@ test('a banned person cannot rejoin from the same open app, with an old or a new
   await alone('old code')
   for (const p of [ana, david]) t.alike(p.errors, [])
 })
+
+test('someone banned right after joining stays banned', opts, async (t) => {
+  const { client } = await setup(t)
+  const ana = await client('ana')
+  // Never reaches its background work, as when the ban comes at once.
+  const david = await client('david', { syncDelay: 1e6 })
+  const books = ana.get(await ana.create({ community: 'Books', name: 'Ana' }))
+  const code = await books.createLastingInvite({ label: 'Website' })
+  let id = await david.join({ invite: code, name: 'David' })
+  await until(async () => (await statusOf(david, id)) === 'ready')
+  const { member } = david.account
+  await books.removeMember({ key: member })
+  await until(async () => (await statusOf(david, id)) === 'removed')
+  await david.forget({ id })
+  t.is(david.account.member, member, 'erasing the community keeps the identity')
+  id = await david.join({ invite: code, name: 'David' })
+  await until(async () => (await statusOf(david, id)) === 'refused')
+  t.is((await books.state()).members.length, 1)
+})

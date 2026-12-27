@@ -318,6 +318,7 @@ function renderHeader() {
   }
   layout.header.replaceChildren(
     h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
+    room.keep ? h('span', { class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted` }, icon('timer'), duration(room.keep)) : '',
     iconButton('poll', 'Polls in ' + room.name, () => ((side = side && side.kind === 'polls' ? null : { kind: 'polls' }), refresh())),
     membersButton(),
     state.canRunRooms ? iconButton('more', 'Manage ' + room.name, (e) => roomMenu(e, room)) : ''
@@ -607,7 +608,7 @@ const roomMenu = (event, room) =>
       run: () =>
         dialog({
           title: `Delete ${room.name}?`,
-          body: [h('p', {}, 'It disappears for everyone, with all its messages. This cannot be undone.')],
+          body: [h('p', {}, 'It disappears for everyone, with all its messages and files. This cannot be undone.')],
           action: 'Delete',
           danger: true,
           submit: () => api.deleteRoom({ id: room.id })
@@ -615,19 +616,59 @@ const roomMenu = (event, room) =>
     }
   ])
 
+const duration = ({ n, unit }) => `${n} ${unit}${n === 1 ? '' : 's'}`
+
+// The part of the form that sets a time limit. `read` returns it as the backend wants it.
+function keepFields(keep) {
+  const on = h('input', { type: 'checkbox', checked: !!keep, onchange: show })
+  const n = h('input', { type: 'number', min: 1, max: 999, step: 1, required: true, value: keep ? keep.n : 1, 'aria-label': 'How many' })
+  const unit = h(
+    'select',
+    { 'aria-label': 'Days, weeks or months' },
+    ['day', 'week', 'month'].map((value) => h('option', { value, selected: value === (keep ? keep.unit : 'month') }, value + 's'))
+  )
+  const row = h('div', { class: 'keep-row' }, 'Older than', n, unit)
+  function show() {
+    row.hidden = n.disabled = !on.checked
+  }
+  show()
+  return {
+    el: h('div', { class: 'keep-fields' }, h('label', { class: 'check' }, on, 'Automatically delete old messages'), row),
+    read: () => (on.checked ? { n: Number(n.value), unit: unit.value } : null)
+  }
+}
+
+const confirmKeep = (keep, count) =>
+  dialog({
+    title: `Delete ${count} older message${count === 1 ? '' : 's'}?`,
+    body: [h('p', {}, `Everything posted more than ${duration(keep)} ago is deleted for everyone now, with its files, comments and votes. This cannot be undone.`)],
+    action: 'Delete and save',
+    danger: true,
+    submit: () => true
+  })
+
 async function editRoom(kind, room) {
+  const limit = keepFields(room && room.keep)
   const id = await dialog({
     title: room ? `Edit ${kind}` : `New ${kind}`,
     body: [
       !room && h('p', {}, kind === 'channel' ? 'Only admins post in a channel.' : 'Everyone can post in a room.'),
       field('Name', { name: 'name', value: room ? room.name : '', required: true, maxLength: 64 }),
       field('Description (optional)', { name: 'about', value: room ? room.about : '', maxLength: 300 }),
-      kind === 'channel' && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'comments', checked: room ? room.comments : true }), 'Let members comment on posts')
+      kind === 'channel' && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'comments', checked: room ? room.comments : true }), 'Let members comment on posts'),
+      limit.el
     ].filter(Boolean),
     action: room ? 'Save' : 'Create',
-    submit: (data) => {
+    submit: async (data) => {
       const args = { kind, name: data.get('name'), about: data.get('about'), comments: data.has('comments') }
-      return room ? api.editRoom({ ...args, id: room.id }) : api.createRoom(args)
+      const keep = limit.read()
+      if (!room) return api.createRoom({ ...args, keep })
+      if (JSON.stringify(keep) !== JSON.stringify(room.keep || null)) {
+        const count = keep ? await api.countOlder({ room: room.id, keep }) : 0
+        if (count && !(await confirmKeep(keep, count))) throw new Error('Nothing was changed')
+        args.keep = keep
+      }
+      return api.editRoom({ ...args, id: room.id })
     }
   })
   if (id && !room) select(id)

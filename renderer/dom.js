@@ -30,7 +30,8 @@ const ICONS = {
   chat: 'M4 5h16v11H9l-5 4z',
   poll: 'M5 20V11M12 20V4M19 20v-6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
-  device: 'M5 5h14v10H5zM2 19h20'
+  device: 'M5 5h14v10H5zM2 19h20',
+  timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l2.5 2M9.5 2h5'
 }
 
 export function icon(name) {

@@ -1,8 +1,9 @@
 # Builds the Mac installer when a merge to main changes the version, and leaves it in a draft
 # release. A person publishes the draft. No key or password for updates belongs here.
 #
-# Macs cost ten times as much as Linux, so nothing else uses one, except a pull request that changes
-# how the installer is built. That builds and tests it, but makes no release.
+# Pull requests that change the app build and test it too, but make no release. The repository is
+# public, so those can come from anyone. They run under `pull_request`, never `pull_request_target`,
+# so GitHub gives them no secrets and, from a fork, a token that can only read.
 name: Release
 
 on:
@@ -11,9 +12,17 @@ on:
     paths: [package.json]
   pull_request:
     paths:
+      - .github/check-mac-app.sh
       - .github/workflows/release.yml
+      - build/**
+      - electron/**
       - electron-builder.yml
+      - lib/**
+      - package.json
+      - package-lock.json
+      - renderer/**
       - test/installed*
+      - workers/**
   workflow_dispatch: # builds the version on main again, for example after a failure
 
 permissions:
@@ -111,10 +120,10 @@ jobs:
   draft:
     name: Put it in a draft release
     needs: [version, mac, intel]
-    if: ${{ !cancelled() && needs.intel.result == 'success' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && needs.intel.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # The only job that may change anything on GitHub. It runs no code from npm.
+    # The only job that may change anything on GitHub. It runs only for main, and no code from npm.
     permissions:
       contents: write
     env:

@@ -10,7 +10,7 @@ GitHub builds the installers, so that each comes from a clean Mac and from exact
 
 If a build failed for a reason outside the code, start the workflow again under **Actions > Release > Run workflow**. It replaces the draft, and never touches a published release.
 
-Mac time costs ten times as much as Linux time, and the repository is private, so only releases and pull requests that change how the installer is built use a Mac. Other pull requests run the [tests](../.github/workflows/tests.yml) on Linux.
+Pull requests that change the app are built and tested in the same way, without making a draft. Every pull request runs the [tests](../.github/workflows/tests.yml) on Linux. None of this can publish anything or reach a secret, because anyone can open a pull request.
 
 ## Build it yourself
 

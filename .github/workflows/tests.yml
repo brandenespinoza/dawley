@@ -1,4 +1,4 @@
-# Runs the tests on Linux, which costs a tenth of a Mac.
+# Runs the tests on Linux, also for pull requests from anyone, so it must never get a secret.
 name: Tests
 
 on:

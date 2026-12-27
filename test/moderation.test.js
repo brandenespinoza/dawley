@@ -239,7 +239,7 @@ test('a removed person is banned until an admin or the owner lifts it', opts, as
   const join = async (folder, name = 'bad') => {
     const p = await peer(folder)
     await p.account.recover(Buffer.from(secret, 'hex'))
-    await p.join({ invite: await owner.createInvite(), name })
+    await p.join({ invite: await owner.createInvite({ label: 'Test' }), name })
     return p
   }
   const again = await join('again')
@@ -282,7 +282,7 @@ test('a removed person is banned until an admin or the owner lifts it', opts, as
   t.alike((await owner.state()).bans, [])
   const returned = await peer('returned')
   await returned.account.recover(Buffer.from(own, 'hex'))
-  await returned.join({ invite: await owner.createInvite(), name: 'ana' })
+  await returned.join({ invite: await owner.createInvite({ label: 'Test' }), name: 'ana' })
   await ready(returned, 'joins again after leaving')
   t.is(returned.me, ana.me)
   for (const p of [owner, admin, mod, back]) t.alike(p.errors, [])

@@ -31,6 +31,8 @@ const ICONS = {
   poll: 'M5 20V11M12 20V4M19 20v-6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   device: 'M5 5h14v10H5zM2 19h20',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l2.5 2M9.5 2h5'
 }
 

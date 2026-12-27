@@ -119,14 +119,13 @@ test('roles: a modified app cannot exceed its role', opts, async (t) => {
   for (const p of [owner, admin, mod, ana]) t.alike(p.errors, [])
 })
 
-test('removal: cut off from new messages, invites cancelled, key kept out', opts, async (t) => {
-  const { community, peer } = await setup(t)
+test('removal: cut off from new messages, key kept out', opts, async (t) => {
+  const { community } = await setup(t)
   const [owner, mod, ana, bad] = await community('mod', 'ana', 'bad')
   await owner.setRole({ key: mod.me, role: 'mod' })
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
   await owner.send({ room, text: 'before' })
   await synced(owner, mod, ana, bad)
-  const oldInvite = await owner.createInvite()
 
   await mod.removeMember({ key: bad.me })
   await until(async () => (await bad.state()).status === 'removed')
@@ -138,12 +137,6 @@ test('removal: cut off from new messages, invites cancelled, key kept out', opts
   const leaked = (await bad.messages({ room })).messages[1]
   t.ok(leaked.locked, 'the removed member cannot decrypt new messages')
   await t.exception(bad.send({ room, text: 'hi' }), /not a member/)
-  t.is(await owner.invite(), null)
-
-  const again = await peer('bad2')
-  await again.join({ invite: oldInvite, name: 'Bad again' })
-  await new Promise((resolve) => setTimeout(resolve, 3000))
-  t.is((await again.state()).status, 'joining', 'the old invite no longer works')
 })
 
 test('two moderators removing different people while offline', opts, async (t) => {
@@ -218,7 +211,7 @@ test('an always-on peer delivers messages and files, and admits people', opts, a
     text: 'look',
     files: [{ path: file, name: 'photo.png', type: 'image/png' }]
   })
-  const invite = await owner.createInvite()
+  const invite = await owner.createInvite({ label: 'Test' })
   await synced(owner, relay)
   await until(async () => {
     const core = await relay._filesOf(owner.device)

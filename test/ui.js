@@ -7,6 +7,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
+const { inviteFrom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -57,11 +58,7 @@ async function main() {
     await say(owner, 'Welcome! Say hello **here** or read https://docs.pears.com.')
 
     await owner.getByRole('button', { name: /member/ }).click()
-    await owner.getByRole('button', { name: 'Invite people' }).click()
-    await owner.getByRole('button', { name: 'Show the temporary code' }).click()
-    const invite = await owner.locator('dialog textarea').inputValue()
-    await owner.locator('dialog').getByRole('button', { name: 'Close' }).click().catch(() => {})
-    if (await owner.locator('dialog').count()) await owner.keyboard.press('Escape')
+    const invite = await inviteFrom(ownerApp, owner, 'Website')
 
     peer = spawn(process.execPath, [path.join(root, 'bin/peer.js'), '--storage', path.join(dir, 'peer'), '--bootstrap', bootstrap, '--invite', invite])
     peer.stderr.on('data', (d) => problems.push('peer: ' + d))
@@ -158,12 +155,9 @@ async function main() {
     await ben.getByRole('button', { name: 'Erase it from this device' }).click()
     await ben.getByRole('heading', { name: 'Join a community' }).waitFor()
 
-    // The ban still holds there, in the same open window and with a new code.
-    await mod.getByRole('button', { name: 'Invite people' }).click()
-    const later = await mod.locator('dialog textarea').inputValue()
-    assert.notEqual(later, invite)
-    await mod.keyboard.press('Escape')
-    await ben.getByLabel('Invite code').fill(later)
+    // The ban still holds there, in the same open window and with a code that still works.
+    assert.equal(await mod.getByRole('button', { name: 'Invite people' }).count(), 0, 'mods do not invite')
+    await ben.getByLabel('Invite code').fill(invite)
     await ben.getByRole('button', { name: 'Join' }).click()
     await ben.getByRole('heading', { name: 'You can’t join this community' }).waitFor()
     assert.equal(await mod.locator('.members li', { hasText: 'Ben' }).count(), 0)

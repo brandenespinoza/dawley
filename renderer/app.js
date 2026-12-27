@@ -231,7 +231,7 @@ const SCREENS = {
         'section',
         { class: 'card' },
         h('h1', {}, 'Join a community'),
-        h('p', {}, 'Paste the invite code that an admin or moderator sent you.'),
+        h('p', {}, 'Paste the invite code that an admin sent you.'),
         form(
           'Join',
           (v) => app.join(v),
@@ -518,7 +518,7 @@ function renderMembers() {
   const members = [...state.members].sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
   layout.side.replaceChildren(
     h('header', { class: 'side-header' }, h('h2', {}, 'Members'), iconButton('close', 'Close members', closeSide)),
-    state.canModerate && h('button', { type: 'button', class: 'button wide', onclick: invitePeople }, 'Invite people'),
+    state.invites ? h('button', { type: 'button', class: 'button wide', onclick: openInvites }, 'Invite people') : '',
     h(
       'ul',
       { class: 'members' },
@@ -698,7 +698,7 @@ function memberActions(m) {
 const transfer = (m) =>
   dialog({
     title: `Make ${m.name} the owner?`,
-    body: [h('p', {}, `You become an admin, and only ${m.name} can give ownership back. Do this while ${m.name} is online: the change is complete once their app has received it.`)],
+    body: [h('p', {}, `You become an admin, and only ${m.name} can give ownership back. Your invite codes keep working and move to ${m.name}. Do this while ${m.name} is online: the change is complete once their app has received it.`)],
     action: 'Transfer ownership',
     danger: true,
     submit: () => api.transferOwnership({ key: m.key })
@@ -708,7 +708,8 @@ const removeMember = (m) =>
   dialog({
     title: `Remove and ban ${m.name}?`,
     body: [
-      h('p', {}, 'They stop receiving messages, and cannot rejoin until an admin or the owner takes them off the ban list. That holds for every invite code. Temporary codes are cancelled. They keep any messages and files already on their device.'),
+      h('p', {}, 'They stop receiving messages, and cannot rejoin with any invite code until an admin or the owner takes them off the ban list. They keep any messages and files already on their device.'),
+      m.role === 'admin' && h('p', {}, 'The invite codes they made stop working.'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'posts' }), 'Also delete everything they posted'),
       h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')
     ],
@@ -717,15 +718,15 @@ const removeMember = (m) =>
     submit: (data) => api.removeMember({ key: m.key, posts: data.has('posts') })
   })
 
-// Admins and the owner choose between persistent codes and the temporary one, which is all that mods
-// can give out.
-const invitePeople = () => (state.invites ? ((side = { kind: 'invites' }), refresh()) : showInvite())
+const openInvites = () => ((side = { kind: 'invites' }), refresh())
 
+// Only admins and the owner get here, and each sees only the codes that they manage.
 function renderInvites() {
   layout.side.replaceChildren(
     h('header', { class: 'side-header' }, h('h2', {}, 'Invite codes'), iconButton('close', 'Close invite codes', closeSide)),
-    h('button', { type: 'button', class: 'button wide', onclick: newInvite }, 'New persistent code'),
-    h('p', { class: 'note' }, 'Persistent codes work until an admin or the owner cancels them, also after someone is banned. They are cancelled too if whoever made them stops being an admin.'),
+    h('button', { type: 'button', class: 'button wide', onclick: newInvite }, 'New invite code'),
+    h('p', { class: 'note' }, 'Anyone with a code can join and read past messages, except people on the ban list. A code works until you delete it.'),
+    state.invites.length === 0 ? h('p', { class: 'note' }, 'You have no invite codes yet.') : '',
     h(
       'ul',
       { class: 'members' },
@@ -733,65 +734,48 @@ function renderInvites() {
         h(
           'li',
           {},
-          h('span', { class: 'member-text' }, h('strong', {}, invite.label), h('small', {}, `By ${invite.by}, ${when(invite.ts)}`)),
-          h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Show ' + invite.label, onclick: () => showPersistent(invite) }, 'Show'),
-          h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Cancel ' + invite.label, onclick: () => cancelInvite(invite) }, 'Cancel')
+          h('span', { class: 'member-text' }, h('strong', { title: invite.label }, invite.label), h('small', {}, `Created ${when(invite.ts)}`)),
+          iconButton('copy', 'Copy ' + invite.label, () => copyInvite(invite)),
+          iconButton('edit', 'Edit label of ' + invite.label, () => editInvite(invite)),
+          iconButton('trash', 'Delete ' + invite.label, () => deleteInvite(invite))
         )
       )
-    ),
-    h('button', { type: 'button', class: 'button quiet wide', onclick: showInvite }, 'Show the temporary code')
+    )
   )
 }
 
-async function newInvite() {
-  let label
-  const code = await dialog({
-    title: 'New persistent code',
-    body: [
-      field('Name for this code', { name: 'label', required: true, maxLength: 48, autocomplete: 'off', placeholder: 'Website, spring event…' }),
-      h('p', {}, 'Only admins and the owner see the name. It tells you which code to cancel if one gets into the wrong hands.')
-    ],
+const copyInvite = async ({ code, label }) => {
+  const copied = await attempt(window.bridge.copy(code).then(unwrap).then(() => true))
+  if (copied) toast(`Copied the code for ${label}`)
+}
+
+const labelField = (value = '') =>
+  field('Label', { name: 'label', value, required: true, maxLength: 48, autocomplete: 'off', placeholder: 'Website, spring event…' })
+
+const newInvite = () =>
+  dialog({
+    title: 'New invite code',
+    body: [labelField(), h('p', {}, 'Only you see the label. It tells your codes apart.')],
     action: 'Create code',
-    submit: (data) => api.createLastingInvite({ label: (label = data.get('label')) })
-  })
-  if (code) showPersistent({ label, code })
-}
-
-const showPersistent = ({ label, code }) =>
-  dialog({
-    title: label,
-    body: [
-      h('p', {}, 'Anyone with this code can join and read past messages, except people on the ban list. It works until it is cancelled.'),
-      codeBox(code),
-      copyButton(code)
-    ]
+    submit: (data) => api.createInvite({ label: data.get('label') })
   })
 
-const cancelInvite = (invite) =>
+const editInvite = (invite) =>
   dialog({
-    title: `Cancel ${invite.label}?`,
+    title: 'Edit label',
+    body: [labelField(invite.label), h('p', {}, 'The code itself stays the same.')],
+    action: 'Save',
+    submit: (data) => api.editInvite({ id: invite.id, label: data.get('label') })
+  })
+
+const deleteInvite = (invite) =>
+  dialog({
+    title: `Delete ${invite.label}?`,
     body: [h('p', {}, 'Nobody can join with this code any more, and it cannot be brought back. People who already joined stay.')],
-    action: 'Cancel this code',
+    action: 'Delete code',
     danger: true,
-    submit: () => api.revokeLastingInvite({ id: invite.id })
+    submit: () => api.deleteInvite({ id: invite.id })
   })
-
-async function showInvite() {
-  const code = await attempt(api.createInvite())
-  if (!code) return
-  const cancelled = await dialog({
-    title: 'Invite people',
-    body: [
-      h('p', {}, 'Anyone with this code can join and read past messages. It works until it is cancelled or anyone is banned.'),
-      codeBox(code),
-      copyButton(code)
-    ],
-    action: 'Cancel this code',
-    danger: true,
-    submit: () => api.revokeInvites()
-  })
-  if (cancelled) toast('The invite code no longer works')
-}
 
 const codeBox = (code) => h('textarea', { class: 'code', 'aria-label': 'Code', readOnly: true, rows: 4, value: code, onfocus: (e) => e.target.select() })
 
@@ -809,7 +793,7 @@ const accountMenu = (event) =>
 
 function communityMenu(event) {
   menu(event, [
-    state.canModerate && { label: 'Invite people', run: invitePeople },
+    state.invites && { label: 'Invite people', run: openInvites },
     state.canRunRooms && {
       label: 'Rename community',
       run: () =>

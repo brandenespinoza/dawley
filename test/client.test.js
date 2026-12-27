@@ -23,7 +23,7 @@ const names = async (client) =>
 const statusOf = async (client, id) =>
   ((await client.state()).communities.find((c) => c.id === id) || {}).status
 
-const inviteTo = async (client, name) => client.get(await inside(client, name)).createInvite()
+const inviteTo = async (client, name) => client.get(await inside(client, name)).createInvite({ label: 'Test' })
 
 // Lets a client into a community, and returns its id there.
 async function enter(host, guest, community, name) {
@@ -389,7 +389,7 @@ test('a banned person cannot rejoin from the same open app, with an old or a new
   const ana = await client('ana')
   const david = await client('david')
   const books = ana.get(await ana.create({ community: 'Books', name: 'Ana' }))
-  const old = await books.createInvite()
+  const old = await books.createInvite({ label: 'Test' })
   await david.join({ invite: old, name: 'David' })
   const first = await inside(david, 'Books')
   const { member } = david.account
@@ -399,8 +399,8 @@ test('a banned person cannot rejoin from the same open app, with an old or a new
   await synced(books, david.get(first))
   await books.removeMember({ key: member, posts: true })
   await until(async () => (await statusOf(david, first)) === 'removed')
-  const fresh = await books.createInvite()
-  t.not(fresh, old, 'the code from before the ban was cancelled')
+  const fresh = await books.createInvite({ label: 'Test' })
+  t.is((await books.state()).invites.length, 2, 'the code from before the ban still exists')
 
   const refused = async (id) => (await statusOf(david, id)) === 'refused'
   const alone = async (what) => {
@@ -419,8 +419,7 @@ test('a banned person cannot rejoin from the same open app, with an old or a new
   await alone('new code after erasing')
   await david.forget({ id })
   id = await david.join({ invite: old, name: 'David' })
-  await wait(4000)
-  t.not(await statusOf(david, id), 'ready')
+  await until(() => refused(id), 'refused with the old code')
   await alone('old code')
   for (const p of [ana, david]) t.alike(p.errors, [])
 })
@@ -431,7 +430,7 @@ test('someone banned right after joining stays banned', opts, async (t) => {
   // Never reaches its background work, as when the ban comes at once.
   const david = await client('david', { syncDelay: 1e6 })
   const books = ana.get(await ana.create({ community: 'Books', name: 'Ana' }))
-  const code = await books.createLastingInvite({ label: 'Website' })
+  const code = await books.createInvite({ label: 'Website' })
   let id = await david.join({ invite: code, name: 'David' })
   await until(async () => (await statusOf(david, id)) === 'ready')
   const { member } = david.account

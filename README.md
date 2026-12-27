@@ -45,6 +45,7 @@ Mods can remove a member's post, or ban a member and, if needed, delete everythi
 ### And more
 
 - **Several communities in one app.** Own one, join others, and switch with a click.
+- **Your own look.** Give the community an icon and yourself a picture. iPhone photos in the HEIC format need to be saved as JPEG first.
 - **Automatic clean-up.** Give any room or channel a time limit, and older messages disappear from it.
 - **A clean exit.** Anyone who leaves can take down everything they posted.
 
@@ -67,7 +68,7 @@ After that, Dawley opens like any other app.
 
 If macOS asks whether Dawley may find devices on your local network, or whether `bare` may accept incoming connections, click **Allow**. `bare` is the part of Dawley that connects to other members.
 
-**To update,** quit Dawley, drag the new version onto Applications, and choose **Replace**. Dawley does not update itself. macOS will probably ask you to allow the new version again.
+**To update,** quit Dawley, drag the new version onto Applications, and choose **Replace**. Dawley does not update itself, and everyone in a community should use the same version. macOS will probably ask you to allow the new version again.
 
 ### On Linux, or from the source code
 

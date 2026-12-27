@@ -1,3 +1,5 @@
+const fs = require('fs')
+const path = require('path')
 const test = require('brittle')
 const { setup, until, texts, forge, synced } = require('./helpers')
 const rules = require('../lib/rules')
@@ -212,4 +214,30 @@ test('recovery, then a transfer, then newcomers, with everyone still writing', o
   await synced(ana, ben, second, ...late)
   t.is((await ana.messages({ room, limit: 100 })).messages.length, sent)
   for (const p of [ana, ben, second, ...late]) t.alike(p.errors, [])
+})
+
+test('a community from an earlier version is reported, not opened', async (t) => {
+  const { peer, community } = await setup(t)
+  const [owner] = await community()
+  await owner.stop()
+
+  const file = path.join(owner.dir, 'local.json')
+  const { format, ...earlier } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  t.ok(format, 'the format is recorded')
+  fs.writeFileSync(file, JSON.stringify(earlier))
+
+  const again = await peer('owner')
+  t.is((await again.state()).status, 'outdated')
+})
+
+test('the device that a recovery signs out can let its replacement in', opts, async (t) => {
+  const { peer, community } = await setup(t)
+  const [owner, ana] = await community('ana')
+  const { phrase } = await ana.recoveryPhrase()
+  await owner.stop()
+
+  const fresh = await peer('fresh')
+  await fresh.recover({ phrase, others: true })
+  await until(async () => (await fresh.state()).status === 'ready', 'the new device is in')
+  await until(async () => (await ana.state()).status === 'signed-out', 'the old device is out')
 })

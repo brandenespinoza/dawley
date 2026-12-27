@@ -18,7 +18,8 @@ let state = null
 let layout = null // the main screen's fixed parts, once built
 let screen = null
 let selected = null // room id
-let side = null // null, { kind: 'members' }, { kind: 'polls' } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' } or { kind: 'comments', post }
+let side = null
 const drafts = new Map()
 const pictures = new Map()
 
@@ -153,6 +154,14 @@ const SCREENS = {
           field('Community name', { name: 'community', required: true, maxLength: 64 }),
           field('Your name', { name: 'name', required: true, maxLength: 48 })
         )
+      ),
+      h(
+        'section',
+        { class: 'card' },
+        h('h2', {}, 'Already a member?'),
+        h('p', {}, 'Use this computer as the same person, with your name, role and messages.'),
+        h('button', { type: 'button', class: 'button', onclick: linkThisDevice }, 'Link this device'),
+        h('button', { type: 'button', class: 'button quiet', onclick: recover }, 'Use your recovery phrase')
       )
     )
   },
@@ -160,12 +169,41 @@ const SCREENS = {
     card(
       'Waiting to be let in',
       h('p', {}, 'You join as soon as any member is online. You can leave this open, or quit and come back later.'),
-      h('p', {}, 'If this takes long, ask for a new invite. The old one may have been cancelled.'),
+      h('p', {}, 'If this takes long, the code may have been used or cancelled. Ask for a new one.'),
       h('button', { class: 'button quiet', onclick: () => attempt(api.cancelJoin()) }, 'Cancel')
     ),
   syncing: () => card('Catching up', h('p', {}, 'Getting the community’s history from other members.')),
   removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages.'),
+  'signed-out': () => over('This device is signed out', 'You signed it out from another of your devices, or recovered your account. It no longer receives messages.'),
+  outdated: () => over('Made with an earlier version', 'This version of Aavant cannot open the community on this device. Erase it here, then start a new one or join with a new invite.'),
   left: () => over('You left', 'You are no longer a member of this community.')
+}
+
+const linkThisDevice = async () => {
+  const done = await dialog({
+    title: 'Link this device',
+    body: [
+      h('p', {}, 'On a device you already use, open Your devices and choose Link a device. Paste the code here.'),
+      field('Device code', { name: 'code', required: true, autocomplete: 'off', spellcheck: false })
+    ],
+    action: 'Link',
+    submit: (data) => api.link({ code: data.get('code') })
+  })
+  if (done) refresh()
+}
+
+const recover = async () => {
+  const done = await dialog({
+    title: 'Use your recovery phrase',
+    body: [
+      field('Your 24 words, in order', { name: 'phrase', multiline: true, rows: 4, required: true, autocomplete: 'off', spellcheck: false }),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'others', checked: true }), 'Sign out all my other devices'),
+      h('p', {}, 'Leave this on if a device was lost or stolen.')
+    ],
+    action: 'Recover',
+    submit: (data) => api.recover({ phrase: data.get('phrase'), others: data.has('others') })
+  })
+  if (done) refresh()
 }
 
 const over = (title, text) =>
@@ -178,7 +216,8 @@ function buildLayout() {
   layout = {
     sidebar: h('div', { class: 'sidebar-body' }),
     title: h('button', { type: 'button', class: 'community-name', onclick: communityMenu }),
-    foot: h('button', { type: 'button', class: 'me', onclick: editProfile }),
+    foot: h('button', { type: 'button', class: 'me', onclick: accountMenu }),
+    phrase: h('button', { type: 'button', class: 'phrase-notice', hidden: true, onclick: savePhrase }, h('strong', {}, 'Save your recovery phrase'), h('span', {}, 'Without it, losing this device means losing your account.')),
     search: h('input', { type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', oninput: () => runSearch() }),
     header: h('header', { class: 'room-header' }),
     pinned: h('div', { class: 'pinned', hidden: true }),
@@ -189,7 +228,7 @@ function buildLayout() {
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )
@@ -198,6 +237,7 @@ function buildLayout() {
 
 function renderSidebar() {
   layout.title.replaceChildren(h('span', {}, state.community), icon('more'))
+  layout.phrase.hidden = !state.unsavedPhrase
   const link = state.peers === 0 ? 'Nobody else online' : `Connected to ${state.peers}`
   layout.foot.replaceChildren(
     avatar(state.me.name, state.me.key),
@@ -302,6 +342,7 @@ async function renderSide() {
   if (!side) return layout.side.replaceChildren()
   if (side.kind === 'members') return renderMembers()
   if (side.kind === 'polls') return renderPolls()
+  if (side.kind === 'devices') return renderDevices()
   const post = await api.message(side.post)
   if (!post) {
     side = null
@@ -369,6 +410,93 @@ function renderMembers() {
   )
 }
 
+function renderDevices() {
+  layout.side.replaceChildren(
+    h('header', { class: 'side-header' }, h('h2', {}, 'Your devices'), iconButton('close', 'Close devices', closeSide)),
+    h('button', { type: 'button', class: 'button wide', onclick: linkDevice }, 'Link a device'),
+    h(
+      'ul',
+      { class: 'members' },
+      state.devices.map((d) =>
+        h(
+          'li',
+          {},
+          icon('device'),
+          h('span', { class: 'member-text' }, h('strong', {}, d.name), h('small', {}, (d.current ? 'This device · added ' : 'Added ') + new Date(d.added).toLocaleDateString([], { dateStyle: 'medium' }))),
+          state.devices.length > 1 && h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Sign out ' + d.name, onclick: () => signOut(d) }, 'Sign out')
+        )
+      )
+    )
+  )
+}
+
+const signOut = (d) =>
+  dialog({
+    title: d.current ? 'Sign out this device?' : `Sign out ${d.name}?`,
+    body: [h('p', {}, d.current ? 'This erases the community from this device. Your other devices stay signed in.' : 'It stops receiving messages. It keeps any messages and files already on it.')],
+    action: 'Sign out',
+    danger: true,
+    submit: () => (d.current ? api.reset({ leave: false }) : api.signOut({ key: d.key }))
+  })
+
+async function linkDevice() {
+  const code = await attempt(api.createLinkCode())
+  if (!code) return
+  const before = state.devices.length
+  const closed = dialog({
+    title: 'Link a device',
+    body: [
+      h('p', {}, 'Install Aavant on the other device, choose Link this device, and paste this code. Keep this window open until it is linked.'),
+      codeBox(code),
+      copyButton(code),
+      h('p', {}, 'The code works once. Do not share it: whoever uses it can act as you.')
+    ]
+  })
+  const el = document.querySelector('dialog:last-of-type')
+  const timer = setInterval(() => {
+    if (state.status !== 'ready' || state.devices.length <= before) return
+    el.close()
+    toast('Your new device is linked')
+  }, 300)
+  await closed
+  clearInterval(timer)
+  await attempt(api.cancelLinkCode())
+}
+
+// Shows the phrase, checks that the person has it, and only then erases it from this device.
+async function savePhrase() {
+  const result = await attempt(api.recoveryPhrase())
+  if (!result) return
+  const words = result.phrase.split(' ')
+  const written = await dialog({
+    title: 'Your recovery phrase',
+    body: [
+      h('p', {}, 'Write these 24 words down in order and keep them somewhere safe. They are the only way back in if you lose all your devices. Whoever has them can act as you.'),
+      h('ol', { class: 'phrase' }, words.map((w) => h('li', {}, w)))
+    ],
+    action: 'I wrote them down',
+    submit: () => true
+  })
+  if (!written) return
+  const first = Math.floor(Math.random() * 12)
+  const asked = [first, first + 1 + Math.floor(Math.random() * 11)]
+  const saved = await dialog({
+    title: 'Check your phrase',
+    body: [
+      ...asked.map((i) => field(`Word ${i + 1}`, { name: 'word' + i, required: true, autocomplete: 'off', spellcheck: false })),
+      h('p', {}, 'After this, the phrase is erased from this device and cannot be shown again.')
+    ],
+    action: 'Finish',
+    submit(data) {
+      if (asked.some((i) => data.get('word' + i).trim().toLowerCase() !== words[i])) {
+        throw new Error('Those words do not match. Check what you wrote down')
+      }
+      return api.confirmPhrase().then(() => true)
+    }
+  })
+  if (saved) toast('Your recovery phrase is saved')
+}
+
 function memberActions(m) {
   if (m.key === state.me.key) return []
   const items = []
@@ -404,13 +532,12 @@ const removeMember = (m) =>
 async function showInvite() {
   const code = await attempt(api.createInvite())
   if (!code) return
-  const copy = h('button', { type: 'button', class: 'button', onclick: async () => (unwrap(await window.aavant.copy(code)), (copy.textContent = 'Copied')) }, 'Copy code')
   const cancelled = await dialog({
     title: 'Invite people',
     body: [
       h('p', {}, 'Anyone with this code can join and read past messages. It works until it is cancelled or someone is removed.'),
-      h('textarea', { class: 'code', readOnly: true, rows: 4, value: code, onfocus: (e) => e.target.select() }),
-      copy
+      codeBox(code),
+      copyButton(code)
     ],
     action: 'Cancel this code',
     danger: true,
@@ -418,6 +545,20 @@ async function showInvite() {
   })
   if (cancelled) toast('The invite code no longer works')
 }
+
+const codeBox = (code) => h('textarea', { class: 'code', 'aria-label': 'Code', readOnly: true, rows: 4, value: code, onfocus: (e) => e.target.select() })
+
+function copyButton(code) {
+  const el = h('button', { type: 'button', class: 'button', onclick: async () => (unwrap(await window.aavant.copy(code)), (el.textContent = 'Copied')) }, 'Copy code')
+  return el
+}
+
+const accountMenu = (event) =>
+  menu(event, [
+    { label: 'Change your name', run: editProfile },
+    { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
+    state.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
+  ])
 
 function communityMenu(event) {
   menu(event, [
@@ -432,7 +573,6 @@ function communityMenu(event) {
           submit: (data) => api.setCommunity({ name: data.get('name') })
         })
     },
-    { label: 'Change your name', run: editProfile },
     {
       label: 'Leave community',
       danger: true,
@@ -441,10 +581,10 @@ function communityMenu(event) {
           ? toast('Transfer ownership to another member before you leave')
           : dialog({
               title: `Leave ${state.community}?`,
-              body: [h('p', {}, 'This erases its messages and files from this device. You need a new invite to come back.')],
+              body: [h('p', {}, 'You leave on all your devices, and this one is erased. To come back you need a new invite, and you join as a new person.')],
               action: 'Leave',
               danger: true,
-              submit: () => api.reset()
+              submit: () => api.reset({ leave: true })
             })
     }
   ])

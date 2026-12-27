@@ -26,6 +26,11 @@ async function main() {
   await community.open()
 
   let state = await community.state()
+  if (state.status === 'outdated') {
+    console.error('This folder holds a community from an earlier version. Use an empty folder and a new invite.')
+    await community.close()
+    process.exit(1)
+  }
   if (state.status === 'new') {
     if (!values.invite) {
       console.error('First run: pass an invite code with --invite <code>')

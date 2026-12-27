@@ -74,6 +74,24 @@ async function main() {
     await say(ana, 'Hi all, glad to be here')
     assert.equal(await ana.getByRole('button', { name: 'New room' }).count(), 0)
 
+    // Save the recovery phrase, after getting the check wrong once.
+    await ana.getByRole('button', { name: 'Save your recovery phrase' }).click()
+    const words = await ana.locator('.phrase li').allTextContents()
+    assert.equal(words.length, 24)
+    await shot(ana, '5-phrase')
+    await ana.getByRole('button', { name: 'I wrote them down' }).click()
+    await ana.getByRole('heading', { name: 'Check your phrase' }).waitFor()
+    const checks = ana.locator('dialog input')
+    for (const field of await checks.all()) await field.fill('wrong')
+    await ana.getByRole('button', { name: 'Finish' }).click()
+    await ana.getByText('Those words do not match').waitFor()
+    const labels = await ana.locator('dialog .field span').allTextContents()
+    for (const [i, label] of labels.entries()) {
+      await checks.nth(i).fill(words[Number(label.replace('Word ', '')) - 1])
+    }
+    await ana.getByRole('button', { name: 'Finish' }).click()
+    await ana.locator('.phrase-notice').waitFor({ state: 'hidden' })
+
     // Reply, react and send a picture.
     const greeting = owner.locator('.message', { hasText: 'glad to be here' }).first()
     await greeting.hover()
@@ -139,8 +157,42 @@ async function main() {
     await ben.getByRole('button', { name: 'Erase it from this device' }).click()
     await ben.getByRole('heading', { name: 'Join a community' }).waitFor()
 
+    // Ana links a second device, which has her name and role, then loses the first one.
+    await mod.locator('.me').click()
+    await mod.getByRole('menuitem', { name: 'Your devices' }).click()
+    await mod.getByRole('button', { name: 'Link a device' }).click()
+    const code = await mod.locator('dialog textarea').inputValue()
+    await ben.getByRole('button', { name: 'Link this device' }).click()
+    await ben.getByLabel('Device code').fill(code)
+    await ben.locator('dialog').getByRole('button', { name: 'Link' }).click()
+    await ben.locator('.me', { hasText: 'Mod' }).waitFor()
+    await ben.locator('.me', { hasText: 'Ana Ruiz' }).waitFor()
+    await mod.locator('dialog').waitFor({ state: 'detached' })
+    await shot(mod, '6-devices')
+    await ben.locator('.row', { hasText: 'General' }).click()
+    await say(ben, 'Same person, other device')
+    await mod.locator('.message.own', { hasText: 'other device' }).waitFor()
+
+    const { page: fresh } = await launch('fresh')
+    await fresh.getByRole('button', { name: 'Use your recovery phrase' }).click()
+    await fresh.getByLabel('Your 24 words, in order').fill(words.join(' '))
+    await shot(fresh, '7-recover')
+    await fresh.locator('dialog').getByRole('button', { name: 'Recover' }).click()
+    await fresh.locator('.me', { hasText: 'Ana Ruiz' }).waitFor()
+    await ben.getByText('This device is signed out').waitFor()
+    await mod.getByText('This device is signed out').waitFor()
+
+    // Leftovers from a version with other rules can be erased.
+    const leftovers = path.join(dir, 'old', 'community')
+    fs.mkdirSync(leftovers, { recursive: true })
+    fs.writeFileSync(path.join(leftovers, 'local.json'), JSON.stringify({ key: '00', encryptionKey: '00' }))
+    const { page: old } = await launch('old')
+    await old.getByRole('heading', { name: 'Made with an earlier version' }).waitFor()
+    await old.getByRole('button', { name: 'Erase it from this device' }).click()
+    await old.getByRole('heading', { name: 'Start a community' }).waitFor()
+
     assert.deepEqual(problems, [])
-    console.log('ok: the whole app works with an owner, a mod, a user and the always-on peer')
+    console.log('ok: the whole app works with an owner, a mod, a user, several devices and the always-on peer')
   } catch (err) {
     for (const [i, app] of apps.entries()) await shot(await app.firstWindow(), 'failure-' + i)?.catch?.(() => {})
     console.error(problems)

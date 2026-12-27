@@ -66,6 +66,7 @@ async function reset({ leave = false }) {
     await start()
   })()
   await opening
+  write({ event: 'update' })
 }
 
 pipe.on('data', async (data) => {

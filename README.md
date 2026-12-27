@@ -71,7 +71,7 @@ Dawley currently runs from its source code. Setting it up takes a few steps in T
    npm start
    ```
 
-These steps have been tested on a Mac. The app also runs on Linux. Windows is untested, and there is no phone app yet.
+Dawley has been tested on Mac and Linux. Windows is untested, and there is no phone app yet.
 
 ### Your first five minutes
 

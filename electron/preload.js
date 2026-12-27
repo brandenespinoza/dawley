@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('bridge', {
     return ipcRenderer.invoke('temp-file', file.name, file.type, await file.arrayBuffer())
   },
   copy: (text) => ipcRenderer.invoke('copy', text),
+  // The version that is downloaded and waits for a restart, or null.
+  appUpdate: () => ipcRenderer.invoke('app-update'),
+  restart: () => ipcRenderer.invoke('restart'),
   setBadge: (count) => ipcRenderer.send('badge', count),
   onEvent: (listener) => ipcRenderer.on('event', (_, message) => listener(message))
 })

@@ -16,7 +16,7 @@ const METHODS = new Set([
   'cancelJoin', 'send', 'edit',
   'remove', 'react', 'createPoll', 'vote', 'closePoll', 'addOption', 'deleteOption', 'polls',
   'pollVoters', 'pin', 'createRoom', 'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setProfile',
-  'setRole', 'transferOwnership', 'removeMember', 'leave', 'invite', 'createInvite',
+  'setRole', 'transferOwnership', 'removeMember', 'unban', 'leave', 'invite', 'createInvite',
   'revokeInvites', 'createLinkCode', 'cancelLinkCode', 'signOut', 'recoveryPhrase',
   'confirmPhrase', 'saveFile', 'readImage'
 ])
@@ -52,12 +52,18 @@ async function start() {
 }
 
 // Forgets this community on this device, so that the person can start or join another. Before
-// that, a member either leaves for good or signs out just this device.
-async function reset({ leave = false }) {
+// that, a member either leaves for good or signs out just this device. Someone who leaves can also
+// purge what they posted. If that reaches nobody in time, this device is kept, so that it can still
+// pass it on, and the window shows that it is waiting.
+async function reset({ leave = false, purge = false }) {
   const { status, devices } = await community.state()
   if (status === 'ready') {
-    if (leave) await community.leave()
+    if (leave) await community.leave({ purge })
     else await community.signOut({ key: devices.find((d) => d.current).key })
+    for (let i = 0; leave && purge && (await community.state()).purging; i++) {
+      if (i === 20) return
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
     await new Promise((resolve) => setTimeout(resolve, 1500)) // let the news reach a peer
   }
   opening = (async () => {

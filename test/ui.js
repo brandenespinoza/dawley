@@ -148,8 +148,8 @@ async function main() {
     await mod.getByRole('button', { name: /member/ }).click()
     await mod.getByRole('button', { name: 'Manage Ben' }).click()
     assert.equal(await mod.getByRole('menuitem').count(), 1, 'a mod can only remove')
-    await mod.getByRole('menuitem', { name: 'Remove from community' }).click()
-    await mod.locator('dialog').getByRole('button', { name: 'Remove' }).click()
+    await mod.getByRole('menuitem', { name: 'Remove and ban' }).click()
+    await mod.locator('dialog').getByRole('button', { name: 'Remove and ban' }).click()
     await ben.getByText('You were removed').waitFor()
     await say(mod, 'Back to normal')
 

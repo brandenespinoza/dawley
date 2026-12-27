@@ -92,9 +92,10 @@ async function render() {
   }
   layout = null
   // Redrawing a form would lose what the person has typed.
-  if (screen === state.status) return
-  screen = state.status
-  root.replaceChildren(SCREENS[state.status]())
+  const next = state.purging ? 'purging' : state.status
+  if (screen === next) return
+  screen = next
+  root.replaceChildren(SCREENS[next]())
 }
 
 // ---- Before and after membership ----
@@ -172,10 +173,18 @@ const SCREENS = {
       h('p', {}, 'If this takes long, the code may have been used or cancelled. Ask for a new one.'),
       h('button', { class: 'button quiet', onclick: () => attempt(api.cancelJoin()) }, 'Cancel')
     ),
+  refused: () =>
+    card(
+      'You can’t join this community',
+      h('p', {}, 'Someone may have removed you from it before. In that case an admin or the owner has to take you off the ban list first. Then ask for an invite and try again.'),
+      h('button', { class: 'button quiet', onclick: () => attempt(api.cancelJoin()) }, 'Back')
+    ),
   syncing: () => card('Catching up', h('p', {}, 'Getting the community’s history from other members.')),
-  removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages.'),
+  removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages, and cannot rejoin unless an admin or the owner takes you off the ban list.'),
   'signed-out': () => over('This device is signed out', 'You signed it out from another of your devices, or recovered your account. It no longer receives messages.'),
   outdated: () => over('Made with an earlier version', 'This version of Aavant cannot open the community on this device. Erase it here, then start a new one or join with a new invite.'),
+  purging: () =>
+    over('You left', 'Nobody has received your request to erase your content yet. Keep Aavant open until this message changes. If you erase the community from this device now, your content stays with the others.'),
   left: () => over('You left', 'You are no longer a member of this community.')
 }
 
@@ -345,7 +354,7 @@ async function renderSide() {
   if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'devices') return renderDevices()
   const post = await api.message(side.post)
-  if (!post) {
+  if (!post || post.removed) {
     side = null
     layout.side.hidden = true
     return
@@ -407,9 +416,40 @@ function renderMembers() {
           items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
         )
       })
-    )
+    ),
+    state.bans ? banList() : ''
   )
 }
+
+// Only admins and the owner get the list.
+const banList = () =>
+  h(
+    'section',
+    { class: 'bans', 'aria-label': 'Ban list' },
+    h('div', { class: 'section-title' }, h('h2', {}, 'Ban list')),
+    state.bans.length === 0 && h('p', { class: 'empty' }, 'Nobody is banned.'),
+    h(
+      'ul',
+      { class: 'members' },
+      state.bans.map((m) =>
+        h(
+          'li',
+          {},
+          avatar(m.name, m.key),
+          h('span', { class: 'member-text' }, h('strong', {}, m.name), h('small', {}, `By ${m.by} (${ROLES[m.role]}), ${when(m.ts)}`)),
+          h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unban ' + m.name, onclick: () => unban(m) }, 'Unban')
+        )
+      )
+    )
+  )
+
+const unban = (m) =>
+  dialog({
+    title: `Unban ${m.name}?`,
+    body: [h('p', {}, 'They can join again with an invite, as an ordinary member. Posts that were deleted do not come back.')],
+    action: 'Unban',
+    submit: () => api.unban({ key: m.key })
+  })
 
 function renderDevices() {
   layout.side.replaceChildren(
@@ -508,7 +548,7 @@ function memberActions(m) {
     if (m.role !== 'user') items.push({ label: `Remove as ${m.role}`, run: () => setRole('user') })
   }
   if (state.isOwner) items.push({ label: 'Transfer ownership', run: () => transfer(m) })
-  if (m.canRemove) items.push({ label: 'Remove from community', danger: true, run: () => removeMember(m) })
+  if (m.canRemove) items.push({ label: 'Remove and ban', danger: true, run: () => removeMember(m) })
   return items
 }
 
@@ -523,11 +563,15 @@ const transfer = (m) =>
 
 const removeMember = (m) =>
   dialog({
-    title: `Remove ${m.name}?`,
-    body: [h('p', {}, 'They stop receiving messages, and current invites are cancelled. They keep any messages and files already on their device.')],
-    action: 'Remove',
+    title: `Remove and ban ${m.name}?`,
+    body: [
+      h('p', {}, 'They stop receiving messages, and cannot rejoin until an admin or the owner takes them off the ban list. Current invites are cancelled. They keep any messages and files already on their device.'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'posts' }), 'Also delete everything they posted'),
+      h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')
+    ],
+    action: 'Remove and ban',
     danger: true,
-    submit: () => api.removeMember({ key: m.key })
+    submit: (data) => api.removeMember({ key: m.key, posts: data.has('posts') })
   })
 
 async function showInvite() {
@@ -582,10 +626,14 @@ function communityMenu(event) {
           ? toast('Transfer ownership to another member before you leave')
           : dialog({
               title: `Leave ${state.community}?`,
-              body: [h('p', {}, 'You leave on all your devices, and this one is erased. To come back you need a new invite, and you join as a new person.')],
+              body: [
+                h('p', {}, 'You leave on all your devices, and this one is erased. To come back you need a new invite, and you join as a new person.'),
+                h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'purge' }), 'Also erase everything I posted here'),
+                h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Polls by others that have ended keep their results, without your name. Admins and the owner see that you removed something, but not what it said. Copies that people saved stay with them. This cannot be undone.')
+              ],
               action: 'Leave',
               danger: true,
-              submit: () => api.reset({ leave: true })
+              submit: (data) => api.reset({ leave: true, purge: data.has('purge') })
             })
     }
   ])
@@ -765,7 +813,39 @@ function messageView(where) {
   return { el, update, reveal }
 }
 
+// Only admins and the owner get these markers. They hold nothing of what the message said.
+function removedRow(m, grouped) {
+  const { name, role, self, ts } = m.removed
+  return h(
+    'article',
+    { class: 'message' + (grouped ? ' grouped' : '') },
+    grouped ? h('span', { class: 'avatar-space' }) : avatar(m.name, m.from),
+    h('div', { class: 'message-body' }, !grouped && byline(m), h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, self ? 'REMOVED BY USER' : `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`))
+  )
+}
+
+const byline = (m) =>
+  h('div', { class: 'byline' }, h('strong', {}, m.name), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts)))
+
+const deleteMessage = (m) =>
+  dialog({
+    title: 'Delete this message?',
+    body: [
+      m.comments > 0 && h('p', {}, 'Its comments are deleted too.'),
+      h('p', {}, `It is erased for everyone. Admins and the owner see that ${m.own ? 'you removed a message' : 'you removed it'}, but not what it said. Someone who already copied it still has their copy. This cannot be undone.`)
+    ].filter(Boolean),
+    action: 'Delete',
+    danger: true,
+    submit: () => api.remove({ id: m.id })
+  })
+
+function commentsLabel(m) {
+  const label = m.comments === 0 ? 'Comment' : m.comments === 1 ? '1 comment' : `${m.comments} comments`
+  return m.removedComments > 0 ? `${label} · ${m.removedComments} removed` : label
+}
+
 function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
+  if (m.removed) return removedRow(m, grouped)
   const canReply = m.parent ? room.comments : room.canPost
   const pinned = room.pin && room.pin.id === m.id
   const react = (emoji, on) => attempt(api.react({ id: m.id, emoji, on }))
@@ -779,14 +859,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
     m.canDelete && {
       label: 'Delete',
       danger: true,
-      run: () =>
-        dialog({
-          title: 'Delete this message?',
-          body: [h('p', {}, 'It disappears from the app for everyone. Someone who already copied it still has their copy.')],
-          action: 'Delete',
-          danger: true,
-          submit: () => api.remove({ id: m.id })
-        })
+      run: () => deleteMessage(m)
     }
   ].filter(Boolean)
   const openMenu = (e) => actions.length && menu(e, actions)
@@ -802,7 +875,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
     h(
       'div',
       { class: 'message-body' },
-      !grouped && h('div', { class: 'byline' }, h('strong', {}, m.name), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts))),
+      !grouped && byline(m),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
       m.replyGone && h('div', { class: 'quote' }, 'Reply to a deleted message'),
       m.locked
@@ -813,8 +886,8 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
       !m.poll && m.files.map((file, index) => attachment(m, file, index, stick)),
       m.reactions.length > 0 &&
         h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
-      room.kind === 'channel' && !m.parent && (room.comments || m.comments > 0) &&
-        h('button', { type: 'button', class: 'comments-link', onclick: () => select(m.room, { kind: 'comments', post: m.id }) }, icon('chat'), m.comments === 0 ? 'Comment' : m.comments === 1 ? '1 comment' : `${m.comments} comments`)
+      room.kind === 'channel' && !m.parent && (room.comments || m.comments > 0 || m.removedComments > 0) &&
+        h('button', { type: 'button', class: 'comments-link', onclick: () => select(m.room, { kind: 'comments', post: m.id }) }, icon('chat'), commentsLabel(m))
     ),
     h('div', { class: 'message-tools' }, iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu))
   )

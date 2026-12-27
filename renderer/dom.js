@@ -27,7 +27,8 @@ const ICONS = {
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
   edit: 'M4 20h4L19 9l-4-4L4 16z',
-  chat: 'M4 5h16v11H9l-5 4z'
+  chat: 'M4 5h16v11H9l-5 4z',
+  device: 'M5 5h14v10H5zM2 19h20'
 }
 
 export function icon(name) {

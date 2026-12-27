@@ -33,13 +33,13 @@ async function main() {
     const owner = client.get(await client.create({ community: 'Maple Street', name: 'Branden' }))
     await client.confirmPhrase()
     const invite = await owner.createInvite()
-    for (const name of ['Dana Fox', 'Ana Ruiz', 'Max Quick']) {
+    for (const name of ['Dana Fox', 'Ana Ruiz', 'Max Quick', 'Lee Park']) {
       const p = await open(name)
       peers.push(p)
       await p.join({ invite, name })
       await until(async () => (await p.state()).status === 'ready' && !(await p.state()).locked, name)
     }
-    const [dana, ana, max] = peers
+    const [dana, ana, max, lee] = peers
     await owner.setRole({ key: dana.me, role: 'mod' })
     const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
     const room = await owner.createRoom({ kind: 'room', name: 'General' })
@@ -51,6 +51,8 @@ async function main() {
     const offer = await max.send({ room, text: 'Cheap watches, 90% off today', files: [{ path: file, name: 'offer.png', type: 'image/png' }] })
     await synced(owner, ...peers)
     await owner.readImage({ id: offer, index: 0 })
+    for (const n of [1, 2]) await lee.send({ room, text: `Win a phone, part ${n}` })
+    await synced(owner, ...peers)
     await max.send({ room, text: 'Last chance for cheap watches' })
     await synced(owner, ...peers)
     await dana.remove({ id: offer })
@@ -75,8 +77,29 @@ async function main() {
     assert.equal(await row('90% off').count(), 0)
     await shot('1-removed')
 
-    // Remove a person with everything they posted.
+    // Ban a person but keep their posts, then delete those from the ban list.
     await page.getByRole('button', { name: /member/ }).click()
+    await page.getByRole('button', { name: 'Manage Lee Park' }).click()
+    await page.getByRole('menuitem', { name: 'Remove and ban' }).click()
+    await page.locator('dialog').getByRole('button', { name: 'Remove and ban' }).click()
+    await page.getByRole('button', { name: 'Remove All Lee Park’s Posts' }).waitFor()
+    await row('Win a phone').first().hover()
+    await row('Win a phone').first().getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Remove All Lee Park’s Posts' }).waitFor()
+    await shot('6-delete-all-menu')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Remove All Lee Park’s Posts' }).click()
+    await page.locator('dialog', { hasText: 'Remove all 2 posts by Lee Park?' }).waitFor()
+    await shot('7-delete-all')
+    await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
+    await row('Win a phone').first().waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Remove All Lee Park’s Posts' }).click()
+    await page.getByText('Lee Park has no posts here').waitFor()
+    await page.getByRole('button', { name: 'Unban Lee Park' }).click()
+    await page.locator('dialog').getByRole('button', { name: 'Unban' }).click()
+    await page.getByText('Nobody is banned.').waitFor()
+
+    // Remove a person with everything they posted.
     await page.getByRole('button', { name: 'Manage Max Quick' }).click()
     await page.getByRole('menuitem', { name: 'Remove and ban' }).click()
     const remove = page.locator('dialog', { hasText: 'Remove and ban Max Quick?' })
@@ -84,7 +107,7 @@ async function main() {
     await remove.getByLabel('Also delete everything they posted').check()
     await shot('2-remove-person')
     await remove.getByRole('button', { name: 'Remove and ban' }).click()
-    await page.getByText('REMOVED BY Branden (OWNER)').waitFor()
+    await page.getByText('REMOVED BY Branden (OWNER)').nth(2).waitFor()
     await row('Last chance').waitFor({ state: 'detached' })
     await until(async () => (await texts(ana, room)).join() === 'Who is bringing snacks?', 'members see it gone')
     await page.getByText('By Branden (Owner),').waitFor()
@@ -100,9 +123,9 @@ async function main() {
     await shot('4-comments')
     await row('meetup').hover()
     await row('meetup').getByRole('button', { name: 'More actions' }).click()
-    await page.getByRole('menuitem', { name: 'Delete' }).click()
-    await page.locator('dialog').getByText('Its comments are deleted too.').waitFor()
-    await page.locator('dialog').getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('menuitem', { name: 'Remove This Post' }).click()
+    await page.locator('dialog').getByText('Its comments are removed too.').waitFor()
+    await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
     await row('meetup').waitFor({ state: 'detached' })
     await until(async () => (await ana._list('msg/' + post + '/')).length === 0, 'comments are erased')
     await page.getByText('REMOVED BY USER').waitFor()

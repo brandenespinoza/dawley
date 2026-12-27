@@ -71,10 +71,11 @@ These rules are enforced by every member's copy of the app, in `lib/rules.js`. A
 
 ## Moderating posts and people
 
-- **Deleting a message**, your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Admins and the owner see a marker in its place: "REMOVED BY" with the name and role of whoever removed it, or "REMOVED BY USER" if its author did.
-- **Deleting a channel post** erases its comments too.
+- **Removing a message** (**Remove This Post** in its menu), your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Admins and the owner see a marker in its place: "REMOVED BY" with the name and role of whoever removed it, or "REMOVED BY USER" if its author did.
+- **Removing a channel post** erases its comments too.
 - **Removing a person** also bans them from this community. They cannot rejoin, even with a new invite, until an admin or the owner chooses **Unban** in the ban list, below the members. After that they need an invite and come back as an ordinary member.
 - **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
+- **Removing everything by someone who is gone** is also possible later, whether they were banned or left by themselves. Admins and the owner find **Remove All (name)'s Posts** in the ban list. Mods, admins and the owner also find it in the menu of any message by that person.
 - **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. Admins and the owner see the same markers as for messages that you delete yourself. Your name stays in the community's records.
 - A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone cancels all open invites, so be careful who gets the next one. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
 - A time limit also deletes the markers, on the day that the message would have expired.

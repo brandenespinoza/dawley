@@ -1,12 +1,13 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, powerMonitor, shell } = require('electron')
 const { parseArgs } = require('util')
 const fs = require('fs')
 const path = require('path')
 const FramedStream = require('framed-stream')
 const PearRuntime = require('pear-runtime')
+const { Updates } = require('./updates')
 
 // The only place that has the app's name. Nothing that is stored or sent depends on it.
-const { productName: APP_NAME } = require('../package.json')
+const { productName: APP_NAME, version, updates: source } = require('../package.json')
 
 const TYPES = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
@@ -28,8 +29,12 @@ if (typeof flags.storage === 'string') app.setPath('userData', path.resolve(flag
 
 let win = null
 let worker = null
+let workerExit = null
 let nextId = 1
 let quitting = false
+let updates = null
+let restart = false // whether to start again after quitting
+let shuttingDown = false // the computer is, so there is no time to install anything
 const pending = new Map()
 const allowedFiles = new Set() // files the person picked, dropped or pasted themselves
 
@@ -38,6 +43,7 @@ else app.whenReady().then(start)
 
 function start() {
   startWorker()
+  startUpdates()
   createWindow()
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -49,6 +55,31 @@ function start() {
     ])
   )
   app.on('activate', () => win || createWindow())
+  powerMonitor.on('shutdown', () => (shuttingDown = true))
+}
+
+// Only an installed copy updates itself, so not one that runs from source, straight from the disk
+// image, or from the temporary place where macOS puts an app that was not moved out of Downloads.
+function installedApp() {
+  if (!app.isPackaged || process.platform !== 'darwin') return null
+  const file = path.join(process.resourcesPath, '..', '..')
+  if (file.startsWith('/Volumes/') || file.includes('/AppTranslocation/')) return null
+  return file
+}
+
+function startUpdates() {
+  const file = installedApp()
+  if (!file || !source.key) return
+  updates = new Updates({
+    ...source,
+    version,
+    app: file,
+    dir: path.join(app.getPath('userData'), 'app-update'),
+    fetch: (...args) => net.fetch(...args)
+  })
+  updates.on('ready', (version) => emit({ event: 'app-update', version }))
+  updates.on('error', (err) => console.error('Update:', err.message))
+  updates.start()
 }
 
 function startWorker() {
@@ -68,6 +99,7 @@ function startWorker() {
     if (message.error !== undefined) request.reject(new Error(message.error))
     else request.resolve(message.result)
   })
+  workerExit = new Promise((resolve) => child.once('exit', resolve))
   child.once('exit', (code) => {
     worker = null
     for (const { reject } of pending.values()) reject(new Error('The chat backend stopped'))
@@ -178,6 +210,11 @@ handle('temp-file', async (name, type, data) => {
 })
 
 handle('copy', (text) => clipboard.writeText(String(text)))
+handle('app-update', () => updates && updates.ready)
+handle('restart', () => {
+  restart = true
+  app.quit()
+})
 ipcMain.on('badge', (_, count) => app.setBadgeCount(Number(count) || 0))
 
 app.on('second-instance', () => {
@@ -191,4 +228,14 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   quitting = true
   if (worker) worker.end()
+})
+app.on('will-quit', async (event) => {
+  if (!updates || !updates.ready || shuttingDown) return
+  event.preventDefault()
+  // The next start needs what the chat backend holds open, and nothing may run from the old files
+  // once they are gone.
+  if (worker) await Promise.race([workerExit, new Promise((resolve) => setTimeout(resolve, 10000))])
+  await updates.install().catch((err) => console.error('The update was not installed:', err.message))
+  if (restart) app.relaunch()
+  app.exit()
 })

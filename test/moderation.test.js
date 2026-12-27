@@ -287,3 +287,52 @@ test('a removed person is banned until an admin or the owner lifts it', opts, as
   t.is(returned.me, ana.me)
   for (const p of [owner, admin, mod, back]) t.alike(p.errors, [])
 })
+
+test('everything by someone who is gone can be deleted later, by mods too', opts, async (t) => {
+  const { community } = await setup(t)
+  const peers = await team(community)
+  const [owner, admin, mod, ana, bad] = peers
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
+  const post = await owner.send({ room: channel, text: 'post' })
+  await synced(...peers)
+  await bad.send({ room, text: 'spam 1' })
+  await bad.send({ room: channel, parent: post, text: 'spam 2' })
+  await synced(...peers)
+  await ana.send({ room, text: 'mine' })
+  await synced(...peers)
+
+  // Not while they are a member.
+  t.absent((await list(mod, room))[0].canDeleteAll)
+  await forge(mod, { t: 'delete-all', key: bad.me, ts: Date.now() })
+  await forge(mod, { t: 'delete-all', key: owner.me, ts: Date.now() })
+  // An ignored operation leaves nothing to wait for, so another one shows that it has arrived.
+  await mod.setProfile({ name: 'Mod', ts: Date.now() })
+  await synced(...peers)
+  t.is(await mod.countPosts({ key: bad.me }), 2)
+
+  await owner.removeMember({ key: bad.me })
+  const rest = [owner, admin, mod, ana]
+  await synced(...rest)
+  await forge(ana, { t: 'delete-all', key: bad.me, ts: Date.now() })
+  await ana.setProfile({ name: 'Ana', ts: Date.now() })
+  await synced(...rest)
+  t.absent((await list(ana, room))[0].canDeleteAll)
+  t.is(await ana.countPosts({ key: bad.me }), 2, 'members cannot')
+  t.alike((await list(mod, room)).map((m) => m.canDeleteAll), [true, false])
+  await mod.deleteAll({ key: bad.me })
+  await synced(...rest)
+  t.alike(await removals(owner, room), [['', 'Mod mod'], ['mine', null]])
+  t.alike(await removals(owner, channel, post), [['', 'Mod mod']])
+  t.is(await owner.countPosts({ key: bad.me }), 0)
+  t.is((await owner.state()).bans.length, 1, 'they stay banned')
+
+  // Someone who left by themselves.
+  await t.exception(admin.deleteAll({ key: ana.me }), /cannot delete/)
+  await ana.leave()
+  await until(async () => (await list(admin, room))[1].canDeleteAll, 'the admin sees that Ana left')
+  await admin.deleteAll({ key: ana.me })
+  await synced(owner, admin, mod)
+  t.alike(await texts(mod, room), [])
+  for (const p of [owner, admin, mod]) t.alike(p.errors, [])
+})

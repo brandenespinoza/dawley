@@ -20,6 +20,7 @@ const COMMUNITY = new Set([
   'vote', 'closePoll', 'addOption', 'deleteOption', 'polls', 'pollVoters', 'pin', 'createRoom',
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setRole', 'transferOwnership',
   'removeMember', 'unban', 'deleteAll', 'countPosts', 'createInvite', 'editInvite', 'deleteInvite',
+  'setInvites', 'countInvites',
   'createLinkCode', 'cancelLinkCode', 'saveFile', 'readImage'
 ])
 

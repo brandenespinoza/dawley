@@ -51,7 +51,8 @@
     "start": "electron .",
     "peer": "node bin/peer.js",
     "test": "brittle-node test/*.test.js",
-    "test:ui": "node test/ui.js"
+    "test:ui": "node test/ui.js",
+    "test:ui:polls": "node test/polls-ui.js"
   },
   "engines": {
     "node": ">=22"

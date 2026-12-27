@@ -1,4 +1,5 @@
 import { h, icon, iconButton, rich, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
+import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
 const REACTIONS = ['👍', '❤️', '😂', '🎉', '🔥', '👏', '🤔', '😢']
@@ -17,7 +18,8 @@ let state = null
 let layout = null // the main screen's fixed parts, once built
 let screen = null
 let selected = null // room id
-let side = null // null, { kind: 'members' }, { kind: 'devices' } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' } or { kind: 'comments', post }
+let side = null
 const drafts = new Map()
 const pictures = new Map()
 
@@ -60,6 +62,12 @@ function notify(previous) {
   if (state.status !== 'ready') return
   window.aavant.setBadge(state.rooms.reduce((n, r) => n + r.unread, 0))
   if (!previous || previous.status !== 'ready' || document.hasFocus()) return
+  const known = new Set(previous.votes.map((v) => v.key))
+  for (const vote of state.votes) {
+    if (known.has(vote.key)) continue
+    const note = new Notification(vote.question, { body: `${vote.name} voted for ${vote.choices.join(', ')}` })
+    note.onclick = () => (window.focus(), openMessage({ id: vote.poll, room: vote.room, parent: vote.parent }))
+  }
   for (const room of state.rooms) {
     const old = previous.rooms.find((r) => r.id === room.id)
     if (!room.last || room.last.own || (old && room.unread <= old.unread)) continue
@@ -251,7 +259,7 @@ function renderSidebar() {
   )
 }
 
-const preview = (m) => m.text.replace(/\s+/g, ' ').slice(0, 120) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
+const preview = (m) => (m.poll ? 'Poll: ' + m.poll.question : '') || m.text.replace(/\s+/g, ' ').slice(0, 120) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
 
 function roomRow(room) {
   return h(
@@ -310,6 +318,7 @@ function renderHeader() {
   }
   layout.header.replaceChildren(
     h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
+    iconButton('poll', 'Polls in ' + room.name, () => ((side = side && side.kind === 'polls' ? null : { kind: 'polls' }), refresh())),
     membersButton(),
     state.canRunRooms ? iconButton('more', 'Manage ' + room.name, (e) => roomMenu(e, room)) : ''
   )
@@ -332,6 +341,7 @@ async function renderSide() {
   layout.side.hidden = !side
   if (!side) return layout.side.replaceChildren()
   if (side.kind === 'members') return renderMembers()
+  if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'devices') return renderDevices()
   const post = await api.message(side.post)
   if (!post) {
@@ -345,6 +355,36 @@ async function renderSide() {
   }
   layout.side.querySelector('.post-quote').replaceChildren(h('strong', {}, post.name), h('p', {}, preview({ ...post, files: post.files.length })))
   await side.view.update()
+}
+
+async function renderPolls() {
+  const polls = selected ? await api.polls({ room: selected }) : []
+  if (!side || side.kind !== 'polls') return
+  const group = (title, list) =>
+    list.length > 0 &&
+    h(
+      'section',
+      {},
+      h('div', { class: 'section-title' }, h('h2', {}, title)),
+      list.map((m) =>
+        h(
+          'button',
+          { type: 'button', class: 'row', onclick: () => attempt(openMessage(m)) },
+          h('span', { class: 'row-top' }, h('strong', {}, m.poll.question), h('time', {}, when(m.ts))),
+          h('span', { class: 'row-preview' }, `${m.name} · ${m.poll.voters} vote${m.poll.voters === 1 ? '' : 's'}${m.poll.voted ? ' · You voted' : ''}`)
+        )
+      )
+    )
+  layout.side.replaceChildren(
+    h('header', { class: 'side-header' }, h('h2', {}, 'Polls'), iconButton('close', 'Close polls', closeSide)),
+    h(
+      'div',
+      { class: 'poll-list' },
+      polls.length === 0 && h('p', { class: 'empty' }, 'No polls here yet.'),
+      group('Open', polls.filter((m) => !m.poll.closed)),
+      group('Ended', polls.filter((m) => m.poll.closed))
+    )
+  )
 }
 
 function renderMembers() {
@@ -635,7 +675,7 @@ function messageView(where) {
       before = m
       const json = JSON.stringify([m, grouped, room.kind, room.canPost, room.canPin, room.comments, room.pin && room.pin.id])
       const old = rows.get(m.id)
-      const row = old && old.json === json ? old : { json, el: messageRow(m, { grouped, room, compose, reveal, stick }) }
+      const row = old && old.json === json ? old : { json, el: messageRow(m, { grouped, room, compose, reveal, stick, redraw: () => redraw(m.id) }) }
       next.set(m.id, row)
       out.push(row.el)
     }
@@ -651,6 +691,13 @@ function messageView(where) {
     }
     compose.update(at, room)
     if (!at.parent && document.hasFocus() && room.unread) api.markRead({ room: room.id }).catch(() => {})
+  }
+
+  // Draws one message again although it has not changed, for what only this window knows.
+  function redraw(id) {
+    const row = rows.get(id)
+    if (row) row.json = ''
+    return attempt(refresh())
   }
 
   // Pictures arrive after the list is drawn; keep the newest message in view as they do.
@@ -677,7 +724,7 @@ function messageView(where) {
   return { el, update, reveal }
 }
 
-function messageRow(m, { grouped, room, compose, reveal, stick }) {
+function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
   const canReply = m.parent ? room.comments : room.canPost
   const pinned = room.pin && room.pin.id === m.id
   const react = (emoji, on) => attempt(api.react({ id: m.id, emoji, on }))
@@ -685,7 +732,8 @@ function messageRow(m, { grouped, room, compose, reveal, stick }) {
   const actions = [
     canReply && { label: 'Reply', run: () => compose.reply(m) },
     !m.locked && m.text && { label: 'Copy text', run: () => window.aavant.copy(m.text) },
-    m.own && !m.locked && canReply && { label: 'Edit', run: () => compose.edit(m) },
+    m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
+    m.own && !m.locked && !m.poll && canReply && { label: 'Edit', run: () => compose.edit(m) },
     !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
     m.canDelete && {
       label: 'Delete',
@@ -718,8 +766,10 @@ function messageRow(m, { grouped, room, compose, reveal, stick }) {
       m.replyGone && h('div', { class: 'quote' }, 'Reply to a deleted message'),
       m.locked
         ? h('p', { class: 'locked' }, 'Waiting for the key to this message. It opens once a moderator is online.')
-        : m.text && h('div', { class: 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited')),
-      m.files.map((file, index) => attachment(m, file, index, stick)),
+        : m.poll
+          ? pollCard(m, { api, attempt, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
+          : m.text && h('div', { class: 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited')),
+      !m.poll && m.files.map((file, index) => attachment(m, file, index, stick)),
       m.reactions.length > 0 &&
         h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
       room.kind === 'channel' && !m.parent && (room.comments || m.comments > 0) &&
@@ -806,8 +856,20 @@ function composer(where, sent) {
     drawTray()
     input.focus()
   })
+  const poll = iconButton('poll', 'New poll', async () => {
+    const at = where()
+    const to = reply
+    const made = await newPoll({
+      isPicture: (file) => PICTURES.includes(file.type),
+      create: (args) => api.createPoll({ ...args, ...at, reply: to ? to.id : undefined })
+    })
+    if (!made) return
+    if (reply === to) clearContext()
+    await refresh()
+    sent()
+  })
   const sendButton = iconButton('send', 'Send', submit, { class: 'icon-button send' })
-  const bar = h('div', { class: 'compose-bar' }, attach, input, sendButton)
+  const bar = h('div', { class: 'compose-bar' }, attach, poll, input, sendButton)
   const closed = h('p', { class: 'compose-closed', hidden: true })
   const el = h(
     'div',
@@ -847,7 +909,7 @@ function composer(where, sent) {
   function setContext(label, m) {
     context.hidden = false
     context.replaceChildren(h('div', {}, h('strong', {}, label), h('span', {}, preview({ ...m, files: m.files.length }))), iconButton('close', 'Cancel', clearContext))
-    attach.hidden = !!editing
+    attach.hidden = poll.hidden = !!editing
     input.focus()
   }
 
@@ -855,7 +917,7 @@ function composer(where, sent) {
     if (editing) input.value = ''
     reply = editing = null
     context.hidden = true
-    attach.hidden = false
+    attach.hidden = poll.hidden = false
     fit()
   }
 

@@ -43,7 +43,7 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 
 | | Owner | Admin | Mod | Member |
 | --- | --- | --- | --- | --- |
-| Post in rooms, comment, react, edit and delete own messages | yes | yes | yes | yes |
+| Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
 | Invite people | yes | yes | yes | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
 | Remove members | yes | yes | yes | |
@@ -56,6 +56,22 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 Nobody can demote or remove the owner. A former owner becomes an admin.
 
 These rules are enforced by every member's copy of the app, in `lib/rules.js`. A modified app can write whatever it likes to its own log, but everyone else ignores what its role does not allow.
+
+## Polls
+
+Anyone who can post somewhere can make a poll there, with the chart button beside the message box. Polls follow Telegram's:
+
+- Up to 12 options, a description, and a picture or file for the question and a picture for each option.
+- Everyone can see who voted for what, in rooms and in channels, as soon as they can see the results.
+- One answer or several, votes that can be changed or are final, and a different order of options for each person.
+- Options added by others, if the creator allows it. People can take back their own option until somebody else votes for it.
+- Quizzes with one or more correct answers and an explanation.
+- A time limit of up to 31 days, and results that stay hidden until the end. The creator always sees them, and can end the poll early.
+- A list of each room's polls, and a notification to the creator for each vote.
+
+A person has one vote, however many devices they use. Polls cannot be edited after posting. Telegram's anonymous polls, locations, limits by country and statistics graphs are not included, and an option added later cannot have a picture.
+
+The app hides unfinished results and quiz answers, but there is no server to keep them secret. **Someone with a modified app can see both.** They could also backdate a vote to get past a time limit. Ending a poll by hand stops votes from everyone.
 
 ## What privacy means here
 
@@ -90,4 +106,5 @@ These rules are enforced by every member's copy of the app, in `lib/rules.js`. A
 ```sh
 npm test          # rules, encryption, offline delivery, ownership, devices and recovery, with several peers
 npm run test:ui   # drives real app windows; on Linux without a screen, prefix with xvfb-run -a
+npm run test:ui:polls
 ```

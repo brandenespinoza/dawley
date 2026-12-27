@@ -46,7 +46,8 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 | Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
 | Invite people | yes | yes | yes | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
-| Remove members, with or without everything they posted | yes | yes | yes | |
+| Remove and ban members, with or without everything they posted | yes | yes | yes | |
+| See the ban list and unban people | yes | yes | | |
 | See that a message was removed, and by whom | yes | yes | | |
 | Pin in rooms | yes | yes | yes | |
 | Post and pin in channels | yes | yes | | |
@@ -62,8 +63,10 @@ These rules are enforced by every member's copy of the app, in `lib/rules.js`. A
 
 - **Deleting a message**, your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Admins and the owner see a marker in its place: "REMOVED BY" with the name and role of whoever removed it, or "REMOVED BY USER" if its author did.
 - **Deleting a channel post** erases its comments too.
+- **Removing a person** also bans them from this community. They cannot rejoin, even with a new invite, until an admin or the owner chooses **Unban** in the ban list, below the members. After that they need an invite and come back as an ordinary member.
 - **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
-- **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. This also changes the results of polls that have ended. Admins and the owner see the same markers as for messages that you delete yourself. Your name stays in the community's records.
+- **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. Admins and the owner see the same markers as for messages that you delete yourself. Your name stays in the community's records.
+- A ban recognises a person by their identity, the one behind their recovery phrase. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone cancels all open invites, so be careful who gets the next one. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
@@ -108,7 +111,7 @@ The limits of deleting by hand apply here too, see below.
 ## Known limits
 
 - Link a second device instead of copying the data folder to it. A copied folder corrupts that member's log.
-- Someone who is removed or leaves, and is then invited back, joins as a new person.
+- Erasing the community from a device also erases the person's identity there. For now, someone who does that and is invited back joins as a new person, also after a ban.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - Files can be up to 100 MB each, ten to a message.
 - There are no installers yet; it runs from source.

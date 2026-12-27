@@ -77,16 +77,20 @@ async function main() {
     // Remove a person with everything they posted.
     await page.getByRole('button', { name: /member/ }).click()
     await page.getByRole('button', { name: 'Manage Max Quick' }).click()
-    await page.getByRole('menuitem', { name: 'Remove from community' }).click()
-    const remove = page.locator('dialog', { hasText: 'Remove Max Quick?' })
+    await page.getByRole('menuitem', { name: 'Remove and ban' }).click()
+    const remove = page.locator('dialog', { hasText: 'Remove and ban Max Quick?' })
     assert.equal(await remove.getByLabel('Also delete everything they posted').isChecked(), false)
     await remove.getByLabel('Also delete everything they posted').check()
     await shot('2-remove-person')
-    await remove.getByRole('button', { name: 'Remove', exact: true }).click()
+    await remove.getByRole('button', { name: 'Remove and ban' }).click()
     await page.getByText('REMOVED BY Branden (OWNER)').waitFor()
     await row('Last chance').waitFor({ state: 'detached' })
     await until(async () => (await texts(ana, room)).join() === 'Who is bringing snacks?', 'members see it gone')
+    await page.getByText('By Branden (Owner),').waitFor()
     await shot('3-person-removed')
+    await page.getByRole('button', { name: 'Unban Max Quick' }).click()
+    await page.locator('dialog').getByRole('button', { name: 'Unban' }).click()
+    await page.getByText('Nobody is banned.').waitFor()
 
     // Comments: one removed with the person, then the rest with the post.
     await page.locator('.row', { hasText: 'News' }).click()

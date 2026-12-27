@@ -16,7 +16,7 @@ const METHODS = new Set([
   'cancelJoin', 'send', 'edit',
   'remove', 'react', 'createPoll', 'vote', 'closePoll', 'addOption', 'deleteOption', 'polls',
   'pollVoters', 'pin', 'createRoom', 'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setProfile',
-  'setRole', 'transferOwnership', 'removeMember', 'leave', 'invite', 'createInvite',
+  'setRole', 'transferOwnership', 'removeMember', 'unban', 'leave', 'invite', 'createInvite',
   'revokeInvites', 'createLinkCode', 'cancelLinkCode', 'signOut', 'recoveryPhrase',
   'confirmPhrase', 'saveFile', 'readImage'
 ])

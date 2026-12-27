@@ -216,3 +216,72 @@ test('a time limit also deletes markers', opts, async (t) => {
   }, 'gone from the data')
   t.alike([...owner.errors, ...ana.errors], [])
 })
+
+test('a removed person is banned until an admin or the owner lifts it', opts, async (t) => {
+  const { community, peer, ready } = await setup(t)
+  const peers = await team(community)
+  const [owner, admin, mod, ana, bad] = peers
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  await synced(...peers)
+  await bad.send({ room, text: 'hello' })
+  await synced(...peers)
+  const { secret } = bad.local
+  await mod.removeMember({ key: bad.me })
+  const rest = [owner, admin, mod, ana]
+  await synced(...rest)
+  for (const p of [owner, admin]) {
+    const { bans } = await p.state()
+    t.alike(bans.map((m) => [m.key, m.name, m.by, m.role]), [[bad.me, 'bad', 'mod', 'mod']])
+  }
+  for (const p of [mod, ana]) t.is((await p.state()).bans, null, 'only admins see the list')
+
+  // The same person, on a wiped device and with a new invite.
+  const join = async (folder, name = 'bad') => {
+    const p = await peer(folder)
+    await p._beginJoining({ t: 'join', invite: await owner.createInvite(), name, secret })
+    return p
+  }
+  const again = await join('again')
+  await until(async () => (await again.state()).status === 'refused', 'turned away')
+  await again.stop()
+
+  // A member with a modified app who lets them in anyway changes nothing, and mods cannot unban.
+  await forge(mod, { t: 'unban', key: bad.me })
+  await forge(ana, { t: 'unban', key: bad.me })
+  const get = ana._get
+  ana._get = async (key) => (key === 'member/' + bad.me ? null : get.call(ana, key))
+  for (const p of [owner, admin, mod]) p.pairingMember.onadd = () => {}
+  const sneaky = await join('sneaky')
+  await until(async () => (await owner._get('device/' + sneaky.base?.device)) === null && sneaky.refused, 'still refused')
+  await sneaky.stop()
+  ana._get = get
+  await synced(...rest)
+  t.is((await owner.state()).bans.length, 1)
+  t.is((await owner.state()).members.length, 4)
+
+  await admin.unban({ key: bad.me })
+  await synced(...rest)
+  t.alike((await owner.state()).bans, [])
+  t.is((await owner.state()).members.length, 4, 'unbanning lets nobody in by itself')
+  for (const p of [owner, admin, mod]) p.pairingMember.onadd = (c) => p._admit(c)
+  const back = await join('back', 'Good now')
+  await ready(back, 'joins again')
+  await synced(...rest, back)
+  t.is(back.me, bad.me, 'as the same person')
+  t.is((await back.state()).me.role, 'user')
+  t.ok((await list(back, room))[0].own)
+  await back.send({ room, text: 'sorry' })
+  await synced(...rest, back)
+  t.alike(await texts(ana, room), ['hello', 'sorry'])
+
+  // Someone who leaves is not banned.
+  const own = ana.local.secret
+  await ana.leave()
+  await synced(owner, admin, mod, back)
+  t.alike((await owner.state()).bans, [])
+  const returned = await peer('returned')
+  await returned._beginJoining({ t: 'join', invite: await owner.createInvite(), name: 'ana', secret: own })
+  await ready(returned, 'joins again after leaving')
+  t.is(returned.me, ana.me)
+  for (const p of [owner, admin, mod, back]) t.alike(p.errors, [])
+})

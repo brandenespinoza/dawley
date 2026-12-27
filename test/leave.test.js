@@ -21,6 +21,9 @@ test('leaving can erase everything a person put into the community', opts, async
   const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
   const post = await owner.send({ room: channel, text: 'post' })
   const hello = await owner.send({ room, text: 'hello' })
+  const lunch = { room, multiple: true, open: true, options: [{ text: 'Soup' }, { text: 'Rice' }] }
+  const ended = await owner.createPoll({ ...lunch, question: 'Ended by hand?' })
+  const timed = await owner.createPoll({ ...lunch, question: 'Ended by time?', closes: Date.now() + 20000 })
   await synced(...all)
 
   await ana.send({ room, text: 'photo', files })
@@ -48,6 +51,23 @@ test('leaving can erase everything a person put into the community', opts, async
   await synced(...all)
   await until(() => has(relay, ana, 0), 'relay stores the file')
 
+  // Both polls end with a vote by Ana in them.
+  for (const id of [ended, timed]) {
+    const cake = await ana.addOption({ id, text: 'Cake' })
+    await ana.vote({ id, choices: ['0', cake] })
+  }
+  await synced(...all)
+  await owner.closePoll({ id: ended })
+  await synced(...all)
+  for (const p of all) p.now = () => Date.now() + 30000
+  const results = async (id) => {
+    const { poll } = await owner.message(id)
+    return [poll.closed, poll.voters, ...poll.options.map((o) => [o.text, o.votes])]
+  }
+  const before = [await results(ended), await results(timed)]
+  t.alike(before[0], [true, 1, ['Soup', 1], ['Rice', 0], ['Cake', 1]])
+  t.alike(before[1], before[0])
+
   await ana.leave({ purge: true })
   await until(async () => {
     const { status, purging } = await ana.state()
@@ -62,13 +82,16 @@ test('leaving can erase everything a person put into the community', opts, async
     if (p === owner) {
       t.alike(hers.map((m) => [m.text, m.files.length, m.poll, m.removed.self]), [['', 0, null, true], ['', 0, null, true], ['', 0, null, false]])
     } else t.alike(hers, [])
-    t.is(messages.length - hers.length, 2)
+    t.is(messages.length - hers.length, 4)
     t.alike(messages[0].reactions.map((r) => [r.emoji, r.count]), [['👍', 1]])
     t.alike(await texts(p, channel), p === owner ? ['post', ''] : ['post'])
     t.alike(await texts(p, channel, own), [])
     t.is((await p.messages({ room: channel })).messages[0].comments, 0)
     await until(async () => !(await has(p, ana, 0)), 'files are erased')
   }
+  t.alike([await results(ended), await results(timed)], before, 'ended polls keep their results')
+  const [soup] = await owner.pollVoters({ id: ended })
+  t.alike([soup.voters, soup.erased], [[], 1], 'but not her name')
   const { poll } = await ben.message(theirs)
   t.alike(poll.options.map((o) => [o.text, o.votes]), [['Soup', 1], ['Rice', 0]])
   t.is(poll.voters, 1)

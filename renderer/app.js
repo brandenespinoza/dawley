@@ -173,8 +173,14 @@ const SCREENS = {
       h('p', {}, 'If this takes long, the code may have been used or cancelled. Ask for a new one.'),
       h('button', { class: 'button quiet', onclick: () => attempt(api.cancelJoin()) }, 'Cancel')
     ),
+  refused: () =>
+    card(
+      'You can’t join this community',
+      h('p', {}, 'Someone may have removed you from it before. In that case an admin or the owner has to take you off the ban list first. Then ask for an invite and try again.'),
+      h('button', { class: 'button quiet', onclick: () => attempt(api.cancelJoin()) }, 'Back')
+    ),
   syncing: () => card('Catching up', h('p', {}, 'Getting the community’s history from other members.')),
-  removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages.'),
+  removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages, and cannot rejoin unless an admin or the owner takes you off the ban list.'),
   'signed-out': () => over('This device is signed out', 'You signed it out from another of your devices, or recovered your account. It no longer receives messages.'),
   outdated: () => over('Made with an earlier version', 'This version of Aavant cannot open the community on this device. Erase it here, then start a new one or join with a new invite.'),
   purging: () =>
@@ -410,9 +416,40 @@ function renderMembers() {
           items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
         )
       })
-    )
+    ),
+    state.bans ? banList() : ''
   )
 }
+
+// Only admins and the owner get the list.
+const banList = () =>
+  h(
+    'section',
+    { class: 'bans', 'aria-label': 'Ban list' },
+    h('div', { class: 'section-title' }, h('h2', {}, 'Ban list')),
+    state.bans.length === 0 && h('p', { class: 'empty' }, 'Nobody is banned.'),
+    h(
+      'ul',
+      { class: 'members' },
+      state.bans.map((m) =>
+        h(
+          'li',
+          {},
+          avatar(m.name, m.key),
+          h('span', { class: 'member-text' }, h('strong', {}, m.name), h('small', {}, `By ${m.by} (${ROLES[m.role]}), ${when(m.ts)}`)),
+          h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unban ' + m.name, onclick: () => unban(m) }, 'Unban')
+        )
+      )
+    )
+  )
+
+const unban = (m) =>
+  dialog({
+    title: `Unban ${m.name}?`,
+    body: [h('p', {}, 'They can join again with an invite, as an ordinary member. Posts that were deleted do not come back.')],
+    action: 'Unban',
+    submit: () => api.unban({ key: m.key })
+  })
 
 function renderDevices() {
   layout.side.replaceChildren(
@@ -511,7 +548,7 @@ function memberActions(m) {
     if (m.role !== 'user') items.push({ label: `Remove as ${m.role}`, run: () => setRole('user') })
   }
   if (state.isOwner) items.push({ label: 'Transfer ownership', run: () => transfer(m) })
-  if (m.canRemove) items.push({ label: 'Remove from community', danger: true, run: () => removeMember(m) })
+  if (m.canRemove) items.push({ label: 'Remove and ban', danger: true, run: () => removeMember(m) })
   return items
 }
 
@@ -526,13 +563,13 @@ const transfer = (m) =>
 
 const removeMember = (m) =>
   dialog({
-    title: `Remove ${m.name}?`,
+    title: `Remove and ban ${m.name}?`,
     body: [
-      h('p', {}, 'They stop receiving messages, and current invites are cancelled. They keep any messages and files already on their device.'),
+      h('p', {}, 'They stop receiving messages, and cannot rejoin until an admin or the owner takes them off the ban list. Current invites are cancelled. They keep any messages and files already on their device.'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'posts' }), 'Also delete everything they posted'),
       h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')
     ],
-    action: 'Remove',
+    action: 'Remove and ban',
     danger: true,
     submit: (data) => api.removeMember({ key: m.key, posts: data.has('posts') })
   })
@@ -592,7 +629,7 @@ function communityMenu(event) {
               body: [
                 h('p', {}, 'You leave on all your devices, and this one is erased. To come back you need a new invite, and you join as a new person.'),
                 h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'purge' }), 'Also erase everything I posted here'),
-                h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Admins and the owner see that you removed something, but not what it said. Copies that people saved stay with them. This cannot be undone.')
+                h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Polls by others that have ended keep their results, without your name. Admins and the owner see that you removed something, but not what it said. Copies that people saved stay with them. This cannot be undone.')
               ],
               action: 'Leave',
               danger: true,

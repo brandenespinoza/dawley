@@ -1,0 +1,791 @@
+import { h, icon, iconButton, rich, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
+
+const root = document.getElementById('app')
+const REACTIONS = ['👍', '❤️', '😂', '🎉', '🔥', '👏', '🤔', '😢']
+const ROLES = { owner: 'Owner', admin: 'Admin', mod: 'Mod', user: 'Member', removed: 'Removed', left: 'Left' }
+const PICTURES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+const PAGE = 60
+
+const unwrap = ({ result, error }) => {
+  if (error !== undefined) throw new Error(error)
+  return result
+}
+const api = new Proxy({}, { get: (_, method) => async (args) => unwrap(await window.aavant.call(method, args)) })
+const attempt = (promise) => promise.catch((err) => toast(err.message))
+
+let state = null
+let layout = null // the main screen's fixed parts, once built
+let screen = null
+let selected = null // room id
+let side = null // null, { kind: 'members' } or { kind: 'comments', post }
+const drafts = new Map()
+const pictures = new Map()
+
+// ---- Refreshing ----
+
+// Only one refresh runs at a time. A request made meanwhile repeats it, and resolves with it.
+let refreshing = null
+let again = false
+function refresh() {
+  if (refreshing) again = true
+  else refreshing = runRefresh().finally(() => (refreshing = null))
+  return refreshing
+}
+
+async function runRefresh() {
+  try {
+    do {
+      again = false
+      const previous = state
+      state = await api.state()
+      await render()
+      notify(previous)
+    } while (again)
+  } catch (err) {
+    toast(err.message)
+  }
+}
+
+window.aavant.onEvent((message) => {
+  if (message.event === 'update') refresh()
+  else if (message.event === 'fatal') {
+    layout = null
+    screen = 'fatal'
+    root.replaceChildren(card('Aavant ran into a problem', h('p', {}, message.message)))
+  } else console.warn(message.message)
+})
+window.addEventListener('focus', refresh)
+
+function notify(previous) {
+  if (state.status !== 'ready') return
+  window.aavant.setBadge(state.rooms.reduce((n, r) => n + r.unread, 0))
+  if (!previous || previous.status !== 'ready' || document.hasFocus()) return
+  for (const room of state.rooms) {
+    const old = previous.rooms.find((r) => r.id === room.id)
+    if (!room.last || room.last.own || (old && room.unread <= old.unread)) continue
+    const note = new Notification(room.name, { body: `${room.last.name}: ${preview(room.last)}` })
+    note.onclick = () => (window.focus(), select(room.id))
+  }
+}
+
+async function render() {
+  if (screen === 'fatal') return
+  if (state.status === 'ready') {
+    if (!layout) buildLayout()
+    if (!state.rooms.some((r) => r.id === selected)) {
+      selected = state.rooms.length ? state.rooms[0].id : null
+      if (side && side.kind === 'comments') side = null
+    }
+    renderSidebar()
+    renderHeader()
+    await layout.main.update()
+    await renderSide()
+    return
+  }
+  layout = null
+  // Redrawing a form would lose what the person has typed.
+  if (screen === state.status) return
+  screen = state.status
+  root.replaceChildren(SCREENS[state.status]())
+}
+
+// ---- Before and after membership ----
+
+const card = (title, ...body) => h('main', { class: 'welcome' }, h('section', { class: 'card' }, h('h1', {}, title), ...body))
+
+const SCREENS = {
+  new() {
+    const form = (action, run, ...fields) => {
+      const error = h('p', { class: 'form-error', role: 'alert' })
+      const button = h('button', { class: 'button' }, action)
+      const el = h(
+        'form',
+        {
+          async onsubmit(event) {
+            event.preventDefault()
+            button.disabled = true
+            error.textContent = ''
+            try {
+              await run(Object.fromEntries(new FormData(el)))
+              await refresh()
+            } catch (err) {
+              error.textContent = err.message
+              button.disabled = false
+            }
+          }
+        },
+        ...fields,
+        error,
+        button
+      )
+      return el
+    }
+    return h(
+      'main',
+      { class: 'welcome' },
+      h(
+        'section',
+        { class: 'card' },
+        h('h1', {}, 'Join a community'),
+        h('p', {}, 'Paste the invite code that an admin or moderator sent you.'),
+        form(
+          'Join',
+          (v) => api.join(v),
+          field('Invite code', { name: 'invite', required: true, autocomplete: 'off', spellcheck: false }),
+          field('Your name', { name: 'name', required: true, maxLength: 48 })
+        )
+      ),
+      h(
+        'section',
+        { class: 'card' },
+        h('h2', {}, 'Start a community'),
+        h('p', {}, 'You become its owner. It lives on the members’ devices, not on a server.'),
+        form(
+          'Create community',
+          (v) => api.create(v),
+          field('Community name', { name: 'community', required: true, maxLength: 64 }),
+          field('Your name', { name: 'name', required: true, maxLength: 48 })
+        )
+      )
+    )
+  },
+  joining: () =>
+    card(
+      'Waiting to be let in',
+      h('p', {}, 'You join as soon as any member is online. You can leave this open, or quit and come back later.'),
+      h('p', {}, 'If this takes long, ask for a new invite. The old one may have been cancelled.'),
+      h('button', { class: 'button quiet', onclick: () => attempt(api.cancelJoin()) }, 'Cancel')
+    ),
+  syncing: () => card('Catching up', h('p', {}, 'Getting the community’s history from other members.')),
+  removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages.'),
+  left: () => over('You left', 'You are no longer a member of this community.')
+}
+
+const over = (title, text) =>
+  card(title, h('p', {}, text), h('button', { class: 'button', onclick: () => attempt(api.reset()) }, 'Erase it from this device'))
+
+// ---- Main screen ----
+
+function buildLayout() {
+  screen = 'main'
+  layout = {
+    sidebar: h('div', { class: 'sidebar-body' }),
+    title: h('button', { type: 'button', class: 'community-name', onclick: communityMenu }),
+    foot: h('button', { type: 'button', class: 'me', onclick: editProfile }),
+    search: h('input', { type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', oninput: () => runSearch() }),
+    header: h('header', { class: 'room-header' }),
+    pinned: h('div', { class: 'pinned', hidden: true }),
+    main: messageView(() => (selected ? { room: selected } : null)),
+    side: h('aside', { class: 'side', hidden: true })
+  }
+  root.replaceChildren(
+    h(
+      'div',
+      { class: 'layout' },
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.foot),
+      h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
+      layout.side
+    )
+  )
+}
+
+function renderSidebar() {
+  layout.title.replaceChildren(h('span', {}, state.community), icon('more'))
+  const link = state.peers === 0 ? 'Nobody else online' : `Connected to ${state.peers}`
+  layout.foot.replaceChildren(
+    avatar(state.me.name, state.me.key),
+    h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', { class: state.peers ? 'online' : '' }, `${ROLES[state.me.role]} · ${link}`))
+  )
+  if (layout.search.value.trim()) return
+  const section = (kind, title, empty) => {
+    const rooms = state.rooms.filter((r) => r.kind === kind)
+    return h(
+      'section',
+      {},
+      h('div', { class: 'section-title' }, h('h2', {}, title), state.canRunRooms && iconButton('plus', `New ${kind}`, () => editRoom(kind))),
+      rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, empty)
+    )
+  }
+  layout.sidebar.replaceChildren(
+    section('channel', 'Channels', state.canRunRooms ? 'Channels are for announcements. Only admins post in them.' : 'No channels yet'),
+    section('room', 'Rooms', state.canRunRooms ? 'Rooms are for conversation. Everyone can post.' : 'No rooms yet')
+  )
+}
+
+const preview = (m) => m.text.replace(/\s+/g, ' ').slice(0, 120) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
+
+function roomRow(room) {
+  return h(
+    'button',
+    { type: 'button', class: room.id === selected ? 'row current' : 'row', 'aria-current': room.id === selected ? 'true' : null, onclick: () => select(room.id), oncontextmenu: (e) => state.canRunRooms && roomMenu(e, room) },
+    h('span', { class: 'row-top' }, h('strong', {}, room.name), h('time', {}, room.last ? when(room.last.ts) : '')),
+    h(
+      'span',
+      { class: 'row-bottom' },
+      h('span', { class: 'row-preview' }, room.last ? `${room.last.own ? 'You' : room.last.name}: ${preview(room.last)}` : room.about || 'No messages yet'),
+      room.unread > 0 && h('span', { class: 'unread', 'aria-label': `${room.unread} unread` }, room.unread > 98 ? '99+' : room.unread)
+    )
+  )
+}
+
+let searchTimer = null
+function runSearch() {
+  clearTimeout(searchTimer)
+  const text = layout.search.value.trim()
+  if (!text) return renderSidebar()
+  searchTimer = setTimeout(async () => {
+    const found = await attempt(api.search({ text }))
+    if (!found || layout.search.value.trim() !== text) return
+    layout.sidebar.replaceChildren(
+      h('div', { class: 'section-title' }, h('h2', {}, found.length ? 'Messages' : 'No messages found')),
+      ...found.map((m) => {
+        const room = state.rooms.find((r) => r.id === m.room)
+        return h(
+          'button',
+          { type: 'button', class: 'row', onclick: () => openMessage(m) },
+          h('span', { class: 'row-top' }, h('strong', {}, room ? room.name : ''), h('time', {}, when(m.ts))),
+          h('span', { class: 'row-preview' }, `${m.name}: ${preview(m)}`)
+        )
+      })
+    )
+  }, 200)
+}
+
+async function openMessage(m) {
+  await select(m.room, m.parent ? { kind: 'comments', post: m.parent } : null)
+  await (m.parent ? side.view : layout.main).reveal(m.id)
+}
+
+async function select(id, panel) {
+  if (id !== selected || panel) side = panel || (side && side.kind === 'members' ? side : null)
+  selected = id
+  await refresh()
+}
+
+function renderHeader() {
+  const room = state.rooms.find((r) => r.id === selected)
+  if (!room) {
+    layout.header.replaceChildren(h('h1', {}, state.community), membersButton())
+    layout.pinned.hidden = true
+    return
+  }
+  layout.header.replaceChildren(
+    h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
+    membersButton(),
+    state.canRunRooms ? iconButton('more', 'Manage ' + room.name, (e) => roomMenu(e, room)) : ''
+  )
+  layout.pinned.hidden = !room.pin
+  if (room.pin) {
+    layout.pinned.replaceChildren(
+      icon('pin'),
+      h('button', { type: 'button', class: 'pinned-text', onclick: () => layout.main.reveal(room.pin.id) }, h('strong', {}, 'Pinned'), ' ' + preview({ ...room.pin, files: room.pin.files.length })),
+      room.canPin ? iconButton('close', 'Unpin', () => attempt(api.pin({ id: room.pin.id, on: false }))) : ''
+    )
+  }
+}
+
+const membersButton = () =>
+  h('button', { type: 'button', class: 'members-button', 'aria-expanded': String(!!side && side.kind === 'members'), onclick: () => ((side = side && side.kind === 'members' ? null : { kind: 'members' }), refresh()) }, icon('people'), `${state.members.length} member${state.members.length === 1 ? '' : 's'}`)
+
+const closeSide = () => ((side = null), refresh())
+
+async function renderSide() {
+  layout.side.hidden = !side
+  if (!side) return layout.side.replaceChildren()
+  if (side.kind === 'members') return renderMembers()
+  const post = await api.message(side.post)
+  if (!post) {
+    side = null
+    layout.side.hidden = true
+    return
+  }
+  if (!side.view || !layout.side.contains(side.view.el)) {
+    side.view = messageView(() => side && side.kind === 'comments' && { room: selected, parent: side.post })
+    layout.side.replaceChildren(h('header', { class: 'side-header' }, h('h2', {}, 'Comments'), iconButton('close', 'Close comments', closeSide)), h('div', { class: 'post-quote' }), side.view.el)
+  }
+  layout.side.querySelector('.post-quote').replaceChildren(h('strong', {}, post.name), h('p', {}, preview({ ...post, files: post.files.length })))
+  await side.view.update()
+}
+
+function renderMembers() {
+  const order = { owner: 0, admin: 1, mod: 2, user: 3 }
+  const members = [...state.members].sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
+  layout.side.replaceChildren(
+    h('header', { class: 'side-header' }, h('h2', {}, 'Members'), iconButton('close', 'Close members', closeSide)),
+    state.canModerate && h('button', { type: 'button', class: 'button wide', onclick: showInvite }, 'Invite people'),
+    h(
+      'ul',
+      { class: 'members' },
+      members.map((m) => {
+        const items = memberActions(m)
+        return h(
+          'li',
+          {},
+          avatar(m.name, m.key),
+          h('span', { class: 'member-text' }, h('strong', {}, m.name + (m.key === state.me.key ? ' (you)' : '')), h('small', {}, ROLES[m.role])),
+          items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
+        )
+      })
+    )
+  )
+}
+
+function memberActions(m) {
+  if (m.key === state.me.key) return []
+  const items = []
+  const setRole = (role) => attempt(api.setRole({ key: m.key, role }))
+  if (state.canRunRooms && m.role !== 'owner') {
+    if (m.role !== 'admin') items.push({ label: 'Make admin', run: () => setRole('admin') })
+    if (m.role !== 'mod') items.push({ label: 'Make mod', run: () => setRole('mod') })
+    if (m.role !== 'user') items.push({ label: `Remove as ${m.role}`, run: () => setRole('user') })
+  }
+  if (state.isOwner) items.push({ label: 'Transfer ownership', run: () => transfer(m) })
+  if (m.canRemove) items.push({ label: 'Remove from community', danger: true, run: () => removeMember(m) })
+  return items
+}
+
+const transfer = (m) =>
+  dialog({
+    title: `Make ${m.name} the owner?`,
+    body: [h('p', {}, `You become an admin, and only ${m.name} can give ownership back. Do this while ${m.name} is online: the change is complete once their app has received it.`)],
+    action: 'Transfer ownership',
+    danger: true,
+    submit: () => api.transferOwnership({ key: m.key })
+  })
+
+const removeMember = (m) =>
+  dialog({
+    title: `Remove ${m.name}?`,
+    body: [h('p', {}, 'They stop receiving messages, and current invites are cancelled. They keep any messages and files already on their device.')],
+    action: 'Remove',
+    danger: true,
+    submit: () => api.removeMember({ key: m.key })
+  })
+
+async function showInvite() {
+  const code = await attempt(api.createInvite())
+  if (!code) return
+  const copy = h('button', { type: 'button', class: 'button', onclick: async () => (unwrap(await window.aavant.copy(code)), (copy.textContent = 'Copied')) }, 'Copy code')
+  const cancelled = await dialog({
+    title: 'Invite people',
+    body: [
+      h('p', {}, 'Anyone with this code can join and read past messages. It works until it is cancelled or someone is removed.'),
+      h('textarea', { class: 'code', readOnly: true, rows: 4, value: code, onfocus: (e) => e.target.select() }),
+      copy
+    ],
+    action: 'Cancel this code',
+    danger: true,
+    submit: () => api.revokeInvites()
+  })
+  if (cancelled) toast('The invite code no longer works')
+}
+
+function communityMenu(event) {
+  menu(event, [
+    state.canModerate && { label: 'Invite people', run: showInvite },
+    state.canRunRooms && {
+      label: 'Rename community',
+      run: () =>
+        dialog({
+          title: 'Rename community',
+          body: [field('Community name', { name: 'name', value: state.community, required: true, maxLength: 64 })],
+          action: 'Save',
+          submit: (data) => api.setCommunity({ name: data.get('name') })
+        })
+    },
+    { label: 'Change your name', run: editProfile },
+    {
+      label: 'Leave community',
+      danger: true,
+      run: () =>
+        state.isOwner
+          ? toast('Transfer ownership to another member before you leave')
+          : dialog({
+              title: `Leave ${state.community}?`,
+              body: [h('p', {}, 'This erases its messages and files from this device. You need a new invite to come back.')],
+              action: 'Leave',
+              danger: true,
+              submit: () => api.reset()
+            })
+    }
+  ])
+}
+
+const editProfile = () =>
+  dialog({
+    title: 'Your name',
+    body: [field('Name shown to members', { name: 'name', value: state.me.name, required: true, maxLength: 48 })],
+    action: 'Save',
+    submit: (data) => api.setProfile({ name: data.get('name') })
+  })
+
+const roomMenu = (event, room) =>
+  menu(event, [
+    { label: `Edit ${room.kind}`, run: () => editRoom(room.kind, room) },
+    {
+      label: `Delete ${room.kind}`,
+      danger: true,
+      run: () =>
+        dialog({
+          title: `Delete ${room.name}?`,
+          body: [h('p', {}, 'It disappears for everyone, with all its messages. This cannot be undone.')],
+          action: 'Delete',
+          danger: true,
+          submit: () => api.deleteRoom({ id: room.id })
+        })
+    }
+  ])
+
+async function editRoom(kind, room) {
+  const id = await dialog({
+    title: room ? `Edit ${kind}` : `New ${kind}`,
+    body: [
+      !room && h('p', {}, kind === 'channel' ? 'Only admins post in a channel.' : 'Everyone can post in a room.'),
+      field('Name', { name: 'name', value: room ? room.name : '', required: true, maxLength: 64 }),
+      field('Description (optional)', { name: 'about', value: room ? room.about : '', maxLength: 300 }),
+      kind === 'channel' && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'comments', checked: room ? room.comments : true }), 'Let members comment on posts')
+    ].filter(Boolean),
+    action: room ? 'Save' : 'Create',
+    submit: (data) => {
+      const args = { kind, name: data.get('name'), about: data.get('about'), comments: data.has('comments') }
+      return room ? api.editRoom({ ...args, id: room.id }) : api.createRoom(args)
+    }
+  })
+  if (id && !room) select(id)
+}
+
+// ---- Messages ----
+
+// A message list with its composer. The main column and the comments panel each have one.
+// `where` returns { room, parent? }, or null when there is nothing to show.
+function messageView(where) {
+  const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages', tabIndex: 0 })
+  const compose = composer(where, () => (list.scrollTop = list.scrollHeight))
+  const el = h('div', { class: 'message-view' }, list, compose.el)
+  let rows = new Map() // message id -> { json, el }
+  let shown = null
+  let limit = PAGE
+
+  async function update() {
+    const at = where()
+    const place = at && at.room + '/' + (at.parent || '')
+    const changed = place !== shown
+    if (changed) limit = PAGE
+    if (!at) {
+      shown = place
+      list.replaceChildren(h('p', { class: 'blank' }, state.canRunRooms ? 'Create a room or a channel to get started.' : 'Nothing here yet. An admin can add rooms and channels.'))
+      compose.update(null)
+      return
+    }
+    const { messages, more } = await api.messages({ ...at, limit })
+    if (JSON.stringify(where()) !== JSON.stringify(at)) return
+    const room = state.rooms.find((r) => r.id === at.room)
+    const atEnd = changed || list.scrollHeight - list.scrollTop - list.clientHeight < 60
+    const fromEnd = list.scrollHeight - list.scrollTop
+
+    const next = new Map()
+    const out = []
+    if (more) out.push(h('button', { type: 'button', class: 'button quiet older', onclick: () => ((limit += PAGE), attempt(update())) }, 'Show older messages'))
+    let day = null
+    let before = null
+    for (const m of messages) {
+      const d = new Date(m.ts).toDateString()
+      if (d !== day) out.push(h('div', { class: 'day' }, h('span', {}, new Date(m.ts).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }))))
+      const grouped = d === day && before && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
+      day = d
+      before = m
+      const json = JSON.stringify([m, grouped, room.kind, room.canPost, room.canPin, room.comments, room.pin && room.pin.id])
+      const old = rows.get(m.id)
+      const row = old && old.json === json ? old : { json, el: messageRow(m, { grouped, room, compose, reveal, stick }) }
+      next.set(m.id, row)
+      out.push(row.el)
+    }
+    if (!messages.length) out.push(h('p', { class: 'blank' }, at.parent ? 'No comments yet.' : 'No messages yet.'))
+    rows = next
+    shown = place
+    // Leave the page alone when nothing changed, so text selections and focus survive.
+    if (out.length !== list.children.length || out.some((e, i) => e !== list.children[i])) {
+      const focus = document.activeElement
+      list.replaceChildren(...out)
+      if (focus && focus.isConnected && list.contains(focus)) focus.focus({ preventScroll: true })
+      list.scrollTop = atEnd ? list.scrollHeight : list.scrollHeight - fromEnd
+    }
+    compose.update(at, room)
+    if (!at.parent && document.hasFocus() && room.unread) api.markRead({ room: room.id }).catch(() => {})
+  }
+
+  // Pictures arrive after the list is drawn; keep the newest message in view as they do.
+  function stick(change) {
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60
+    change()
+    if (atEnd) list.scrollTop = list.scrollHeight
+  }
+
+  async function reveal(id) {
+    while (!rows.has(id)) {
+      const size = rows.size
+      limit += PAGE * 4
+      await update()
+      if (rows.size === size) return toast('That message is no longer there')
+    }
+    const target = rows.get(id).el
+    target.scrollIntoView({ block: 'center' })
+    target.classList.remove('flash')
+    void target.offsetWidth
+    target.classList.add('flash')
+  }
+
+  return { el, update, reveal }
+}
+
+function messageRow(m, { grouped, room, compose, reveal, stick }) {
+  const canReply = m.parent ? room.comments : room.canPost
+  const pinned = room.pin && room.pin.id === m.id
+  const react = (emoji, on) => attempt(api.react({ id: m.id, emoji, on }))
+  const mine = (emoji) => m.reactions.some((r) => r.emoji === emoji && r.mine)
+  const actions = [
+    canReply && { label: 'Reply', run: () => compose.reply(m) },
+    !m.locked && m.text && { label: 'Copy text', run: () => window.aavant.copy(m.text) },
+    m.own && !m.locked && canReply && { label: 'Edit', run: () => compose.edit(m) },
+    !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
+    m.canDelete && {
+      label: 'Delete',
+      danger: true,
+      run: () =>
+        dialog({
+          title: 'Delete this message?',
+          body: [h('p', {}, 'It disappears from the app for everyone. Someone who already copied it still has their copy.')],
+          action: 'Delete',
+          danger: true,
+          submit: () => api.remove({ id: m.id })
+        })
+    }
+  ].filter(Boolean)
+  const openMenu = (e) => actions.length && menu(e, actions)
+  const reactMenu = (e) => {
+    menu(e, REACTIONS.map((emoji) => ({ label: emoji, run: () => react(emoji, !mine(emoji)) })))
+    document.querySelector('.menu').classList.add('emoji-menu')
+  }
+
+  return h(
+    'article',
+    { class: 'message' + (grouped ? ' grouped' : '') + (m.own ? ' own' : ''), oncontextmenu: (e) => !String(getSelection()) && openMenu(e) },
+    grouped ? h('span', { class: 'avatar-space' }) : avatar(m.name, m.from),
+    h(
+      'div',
+      { class: 'message-body' },
+      !grouped && h('div', { class: 'byline' }, h('strong', {}, m.name), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts))),
+      m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
+      m.replyGone && h('div', { class: 'quote' }, 'Reply to a deleted message'),
+      m.locked
+        ? h('p', { class: 'locked' }, 'Waiting for the key to this message. It opens once a moderator is online.')
+        : m.text && h('div', { class: 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited')),
+      m.files.map((file, index) => attachment(m, file, index, stick)),
+      m.reactions.length > 0 &&
+        h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
+      room.kind === 'channel' && !m.parent && (room.comments || m.comments > 0) &&
+        h('button', { type: 'button', class: 'comments-link', onclick: () => select(m.room, { kind: 'comments', post: m.id }) }, icon('chat'), m.comments === 0 ? 'Comment' : m.comments === 1 ? '1 comment' : `${m.comments} comments`)
+    ),
+    h('div', { class: 'message-tools' }, iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu))
+  )
+}
+
+function attachment(m, file, index, stick) {
+  const save = async () => {
+    const { error, result } = await window.aavant.saveFile({ id: m.id, index, name: file.name })
+    if (error !== undefined) toast(error)
+    else if (result) toast(`Saved ${file.name}`)
+  }
+  const chip = () => h('button', { type: 'button', class: 'file', onclick: save }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, `${bytes(file.size)} · Save`)))
+  if (!PICTURES.includes(file.type) || file.size > 20 * 1024 * 1024) return chip()
+
+  const slot = h('div', { class: 'picture' }, h('span', { class: 'picture-wait' }, `Loading ${file.name}`))
+  loadPicture(m.id, index).then(
+    (url) => {
+      const img = h('img', { alt: file.name, onerror: () => stick(() => slot.replaceChildren(chip())) })
+      img.onload = () => stick(() => slot.replaceChildren(h('button', { type: 'button', title: `Save ${file.name}`, onclick: save }, img)))
+      img.src = url
+    },
+    (err) => stick(() => slot.replaceChildren(chip(), h('small', { class: 'form-error' }, err.message)))
+  )
+  return slot
+}
+
+function loadPicture(id, index) {
+  const key = id + '/' + index
+  if (!pictures.has(key)) {
+    const load = api.readImage({ id, index }).then(async ({ type, data }) => {
+      const raw = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+      return URL.createObjectURL(new Blob([raw], { type }))
+    })
+    load.catch(() => pictures.delete(key))
+    pictures.set(key, load)
+  }
+  return pictures.get(key)
+}
+
+function avatar(name, key) {
+  const initials = name.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()
+  return h('span', { class: 'avatar tone-' + (parseInt(key.slice(0, 4), 16) % 6), 'aria-hidden': 'true' }, initials)
+}
+
+// ---- Composer ----
+
+function composer(where, sent) {
+  let place = null
+  let reply = null
+  let editing = null
+  let files = []
+  let busy = false
+
+  const input = h('textarea', {
+    rows: 1,
+    'aria-label': 'Message',
+    maxLength: 8000,
+    oninput: fit,
+    onkeydown(e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault()
+        submit()
+      } else if (e.key === 'Escape' && (reply || editing)) {
+        clearContext()
+      }
+    },
+    onpaste(e) {
+      if (e.clipboardData.files.length) {
+        e.preventDefault()
+        addFiles(e.clipboardData.files)
+      }
+    }
+  })
+  const context = h('div', { class: 'compose-context', hidden: true })
+  const tray = h('div', { class: 'tray', hidden: true })
+  const attach = iconButton('clip', 'Attach files', async () => {
+    const { result, error } = await window.aavant.pickFiles()
+    if (error !== undefined) return toast(error)
+    files.push(...result)
+    drawTray()
+    input.focus()
+  })
+  const sendButton = iconButton('send', 'Send', submit, { class: 'icon-button send' })
+  const bar = h('div', { class: 'compose-bar' }, attach, input, sendButton)
+  const closed = h('p', { class: 'compose-closed', hidden: true })
+  const el = h(
+    'div',
+    {
+      class: 'composer',
+      ondragover: (e) => e.preventDefault(),
+      ondrop: (e) => (e.preventDefault(), !bar.hidden && addFiles(e.dataTransfer.files))
+    },
+    context,
+    tray,
+    bar,
+    closed
+  )
+
+  function fit() {
+    input.style.height = 'auto'
+    input.style.height = Math.min(input.scrollHeight + 2, 180) + 'px'
+  }
+
+  async function addFiles(dropped) {
+    if (editing) return toast('Finish editing before you attach files')
+    for (const file of dropped) {
+      const { result, error } = await window.aavant.fileInfo(file)
+      if (error !== undefined) toast(error)
+      else files.push(result)
+    }
+    drawTray()
+  }
+
+  function drawTray() {
+    tray.hidden = files.length === 0
+    tray.replaceChildren(...files.map((f) => h('span', { class: 'chip' }, `${f.name} (${bytes(f.size)})`, iconButton('close', 'Remove ' + f.name, () => ((files = files.filter((x) => x !== f)), drawTray())))))
+  }
+
+  function setContext(label, m) {
+    context.hidden = false
+    context.replaceChildren(h('div', {}, h('strong', {}, label), h('span', {}, preview({ ...m, files: m.files.length }))), iconButton('close', 'Cancel', clearContext))
+    attach.hidden = !!editing
+    input.focus()
+  }
+
+  function clearContext() {
+    if (editing) input.value = ''
+    reply = editing = null
+    context.hidden = true
+    attach.hidden = false
+    fit()
+  }
+
+  async function submit() {
+    const at = where()
+    const text = input.value
+    if (busy || !at || (!text.trim() && !files.length)) return
+    busy = true
+    sendButton.disabled = true
+    try {
+      if (editing) await api.edit({ id: editing.id, text })
+      else await api.send({ ...at, text, reply: reply ? reply.id : undefined, files })
+      input.value = ''
+      files = []
+      drawTray()
+      clearContext()
+      await refresh()
+      sent()
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      busy = false
+      sendButton.disabled = false
+      input.focus()
+    }
+  }
+
+  return {
+    el,
+    reply(m) {
+      if (editing) clearContext()
+      reply = m
+      setContext(`Reply to ${m.name}`, m)
+    },
+    edit(m) {
+      reply = null
+      editing = m
+      input.value = m.text
+      fit()
+      setContext('Edit message', m)
+    },
+    update(at, room) {
+      const next = at ? at.room + '/' + (at.parent || '') : null
+      if (next !== place) {
+        if (place) drafts.set(place, editing ? '' : input.value)
+        clearContext()
+        files = []
+        drawTray()
+        place = next
+        input.value = drafts.get(next) || ''
+        fit()
+        if (at) requestAnimationFrame(() => input.focus())
+      }
+      const allowed = at && (at.parent ? room.comments : room.canPost) && !state.locked
+      bar.hidden = !allowed
+      closed.hidden = !at || !!allowed
+      closed.textContent = state.locked
+        ? 'Waiting for a moderator to come online and share the new key.'
+        : at && at.parent
+          ? 'Comments are turned off in this channel.'
+          : 'Only admins post in this channel.'
+      input.placeholder = at && at.parent ? 'Write a comment' : room && room.kind === 'channel' ? 'Write a post' : 'Write a message'
+    }
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !document.querySelector('dialog, .menu') && side && layout.side.contains(e.target)) closeSide()
+})
+document.addEventListener('dragover', (e) => e.preventDefault())
+document.addEventListener('drop', (e) => e.preventDefault())
+window.addEventListener('resize', closeMenu)
+
+refresh()

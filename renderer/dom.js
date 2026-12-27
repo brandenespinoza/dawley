@@ -1,0 +1,181 @@
+// Small helpers for building the page. Everything other members write reaches the page as text
+// nodes or properties, never as HTML.
+
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag)
+  for (const [name, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue
+    if (name.startsWith('on')) el.addEventListener(name.slice(2), value)
+    else if (name === 'class') el.className = value
+    else if (name in el && name !== 'list') el[name] = value
+    else el.setAttribute(name, value === true ? '' : value)
+  }
+  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false))
+  return el
+}
+
+const ICONS = {
+  plus: 'M12 5v14M5 12h14',
+  people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 7M22 21a7 7 0 0 0-4-6.3',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  close: 'M6 6l12 12M18 6L6 18',
+  clip: 'M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7',
+  send: 'M4 12l16-8-6 16-3-6-7-2Z',
+  reply: 'M10 7L4 12l6 5M4 12h9a7 7 0 0 1 7 7',
+  smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01',
+  pin: 'M9 4h6l-1 6 3 3H7l3-3-1-6ZM12 13v7',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
+  edit: 'M4 20h4L19 9l-4-4L4 16z',
+  chat: 'M4 5h16v11H9l-5 4z'
+}
+
+export function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS(NS, 'path')
+  path.setAttribute('d', ICONS[name])
+  svg.append(path)
+  return svg
+}
+
+export const iconButton = (name, label, onclick, props = {}) =>
+  h('button', { type: 'button', class: 'icon-button', title: label, 'aria-label': label, onclick, ...props }, icon(name))
+
+const TOKENS =
+  /```([\s\S]+?)```|`([^`\n]+)`|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|(https?:\/\/[^\s<>"]+)/g
+
+// Turns **bold**, __italic__, ~~struck~~, `code`, ```blocks``` and links into elements.
+export function rich(text) {
+  const out = []
+  let at = 0
+  for (const m of text.matchAll(TOKENS)) {
+    if (m.index > at) out.push(text.slice(at, m.index))
+    at = m.index + m[0].length
+    if (m[1]) out.push(h('pre', {}, m[1].replace(/^\n/, '')))
+    else if (m[2]) out.push(h('code', {}, m[2]))
+    else if (m[3]) out.push(h('strong', {}, rich(m[3])))
+    else if (m[4]) out.push(h('em', {}, rich(m[4])))
+    else if (m[5]) out.push(h('s', {}, rich(m[5])))
+    else {
+      const url = m[6].replace(/[.,;:!?)\]]+$/, '')
+      out.push(h('a', { href: url, target: '_blank', rel: 'noreferrer' }, url), m[6].slice(url.length))
+    }
+  }
+  if (at < text.length) out.push(text.slice(at))
+  return out
+}
+
+// A modal form. Resolves once `submit` succeeds, or with null when the person cancels.
+export function dialog({ title, body = [], action, danger = false, submit }) {
+  return new Promise((resolve) => {
+    let result = null
+    const error = h('p', { class: 'form-error', role: 'alert' })
+    const button = action && h('button', { class: danger ? 'button danger' : 'button' }, action)
+    const form = h(
+      'form',
+      {
+        async onsubmit(event) {
+          event.preventDefault()
+          button.disabled = true
+          error.textContent = ''
+          try {
+            result = (await submit(new FormData(form))) ?? true
+            el.close()
+          } catch (err) {
+            error.textContent = err.message
+            button.disabled = false
+          }
+        }
+      },
+      h('h2', {}, title),
+      ...body,
+      error,
+      h(
+        'div',
+        { class: 'dialog-actions' },
+        h('button', { type: 'button', class: 'button quiet', onclick: () => el.close() }, action ? 'Cancel' : 'Close'),
+        button
+      )
+    )
+    const el = h('dialog', { 'aria-label': title, onclose: () => (el.remove(), resolve(result)) }, form)
+    document.body.append(el)
+    el.showModal()
+  })
+}
+
+export const field = (label, props) => {
+  const { multiline, ...rest } = props
+  return h('label', { class: 'field' }, h('span', {}, label), h(multiline ? 'textarea' : 'input', rest))
+}
+
+let openMenu = null
+export function closeMenu() {
+  if (openMenu) openMenu.remove()
+  openMenu = null
+}
+
+export function menu(event, items) {
+  event.preventDefault()
+  event.stopPropagation()
+  closeMenu()
+  const from = document.activeElement
+  const el = h(
+    'div',
+    {
+      class: 'menu',
+      role: 'menu',
+      onkeydown(e) {
+        const all = [...el.children]
+        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+        if (step) {
+          e.preventDefault()
+          all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus()
+        } else if (e.key === 'Escape') {
+          e.stopPropagation()
+          closeMenu()
+          if (from) from.focus()
+        }
+      }
+    },
+    items.filter(Boolean).map(({ label, run, danger }) =>
+      h('button', { type: 'button', role: 'menuitem', class: danger ? 'danger-text' : '', onclick: () => (closeMenu(), run()) }, label)
+    )
+  )
+  document.body.append(el)
+  const rect = event.currentTarget.getBoundingClientRect()
+  const pointer = event.type === 'contextmenu'
+  const x = pointer ? event.clientX : rect.right - el.offsetWidth
+  const y = pointer ? event.clientY : rect.bottom + 4
+  el.style.left = Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)) + 'px'
+  el.style.top = Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) + 'px'
+  openMenu = el
+  if (el.firstChild) el.firstChild.focus()
+}
+document.addEventListener('click', closeMenu)
+
+let toastTimer = null
+export function toast(text) {
+  const el = document.getElementById('toast')
+  el.textContent = text
+  el.classList.add('visible')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('visible'), 5000)
+}
+
+export function when(ts) {
+  const d = new Date(ts)
+  const today = new Date()
+  if (d.toDateString() === today.toDateString()) return time(ts)
+  const sameYear = d.getFullYear() === today.getFullYear()
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric' })
+}
+export const time = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+
+export function bytes(n) {
+  if (n < 1024) return n + ' B'
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB'
+  return (n / 1024 / 1024).toFixed(1) + ' MB'
+}

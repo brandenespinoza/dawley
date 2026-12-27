@@ -1,0 +1,246 @@
+const test = require('brittle')
+const fs = require('fs')
+const path = require('path')
+const { setup, until, texts, forge, synced } = require('./helpers')
+const box = require('../lib/crypto')
+
+const opts = { timeout: 120000 }
+const roleOf = async (viewer, peer) =>
+  ((await viewer.state()).members.find((m) => m.key === peer.me) || {}).role
+
+test('rooms: everyone posts, replies, edits, reacts and deletes their own', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, ana] = await community('ana')
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  await until(async () => (await ana.state()).rooms.length === 1)
+
+  const first = await ana.send({ room, text: 'hello' })
+  await until(async () => (await texts(owner, room)).includes('hello'))
+  const second = await owner.send({ room, text: 'welcome', reply: first })
+  await until(async () => (await texts(ana, room)).includes('welcome'))
+  t.is((await ana.messages({ room })).messages[1].reply.text, 'hello')
+  t.is((await ana.state()).rooms[0].unread, 1)
+  await ana.markRead({ room })
+  t.is((await ana.state()).rooms[0].unread, 0)
+
+  await ana.edit({ id: first, text: 'hello all' })
+  await ana.react({ id: second, emoji: '👍', on: true })
+  await synced(owner, ana)
+  const seen = (await owner.messages({ room })).messages
+  t.is(seen[0].text, 'hello all')
+  t.ok(seen[0].edited)
+  t.alike(seen[1].reactions, [{ emoji: '👍', count: 1, mine: false }])
+
+  await forge(ana, { t: 'delete', id: second })
+  await ana.remove({ id: first })
+  await synced(owner, ana)
+  t.alike(await texts(owner, room), ['welcome'], 'a user cannot delete the message of another')
+  t.alike([...owner.errors, ...ana.errors], [])
+})
+
+test('channels: only admins post, anyone comments, mods moderate comments', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, mod, ana] = await community('mod', 'ana')
+  await owner.setRole({ key: mod.me, role: 'mod' })
+  const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
+  const post = await owner.send({ room: channel, text: 'launch' })
+  await synced(owner, mod, ana)
+
+  await t.exception(ana.send({ room: channel, text: 'spam' }), /cannot post/)
+  await t.exception(mod.send({ room: channel, text: 'spam' }), /cannot post/)
+  const comment = await ana.send({ room: channel, parent: post, text: 'rude' })
+  await synced(owner, mod, ana)
+  t.alike(await texts(owner, channel), ['launch'])
+  t.alike(await texts(owner, channel, post), ['rude'])
+  t.is((await owner.messages({ room: channel })).messages[0].comments, 1)
+
+  await mod.remove({ id: comment })
+  await mod.remove({ id: post })
+  await synced(owner, mod, ana)
+  t.alike(await texts(ana, channel, post), [], 'a mod deletes a comment')
+  t.alike(await texts(ana, channel), ['launch'], 'a mod cannot delete an admin post')
+
+  await owner.editRoom({ id: channel, name: 'Updates', comments: false })
+  await synced(owner, mod, ana)
+  t.is((await ana.state()).rooms[0].name, 'Updates')
+  await t.exception(ana.send({ room: channel, parent: post, text: 'x' }), /cannot post/)
+
+  await owner.deleteRoom({ id: channel })
+  await synced(owner, mod, ana)
+  t.is((await ana.state()).rooms.length, 0)
+})
+
+test('roles: a modified app cannot exceed its role', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, admin, mod, ana] = await community('admin', 'mod', 'ana')
+  await owner.setRole({ key: admin.me, role: 'admin' })
+  await synced(owner, admin, mod, ana)
+  await admin.setRole({ key: mod.me, role: 'mod' })
+  await synced(owner, admin, mod, ana)
+  const before = { ...(await owner._meta()) }
+
+  const key = box.randomBytes(32)
+  const sealed = { epoch: before.epoch, box: box.seal({ name: 'x' }, key) }
+  for (const peer of [mod, ana]) {
+    await forge(peer, { t: 'room', id: box.randomId(), kind: 'room', ts: 1, ...sealed })
+    await forge(peer, { t: 'role', key: peer.me, role: 'admin' })
+    await forge(peer, { t: 'transfer', key: peer.me })
+    await forge(peer, { t: 'community', ...sealed })
+    await forge(peer, { t: 'remove', key: admin.me })
+  }
+  await forge(ana, { t: 'remove', key: mod.me })
+  await forge(ana, { t: 'init', boxKey: ana.me, files: ana.me, ts: 1, ...sealed })
+  await forge(admin, { t: 'remove', key: owner.me })
+  await forge(admin, { t: 'role', key: owner.me, role: 'user' })
+  await forge(admin, { t: 'transfer', key: admin.me })
+  // Malformed input must be skipped, not crash the community.
+  await ana.base.append(Buffer.from('not json'))
+  await ana.base.append(Buffer.from('null'))
+  for (const op of [
+    { t: '__proto__' },
+    { t: 'toString' },
+    { t: 'message' },
+    { t: 'message', id: { a: 1 }, room: [], ts: 'x', files: 7 },
+    { t: 'join', grants: null },
+    { t: 'react', id: 5, emoji: {} },
+    { t: 'grant', key: '../x' },
+    { t: 'edit', id: 'meta' }
+  ]) {
+    await forge(ana, op)
+  }
+  await synced(owner, admin, mod, ana)
+
+  t.is((await owner.state()).rooms.length, 0)
+  t.is(await roleOf(owner, owner), 'owner')
+  t.is(await roleOf(owner, admin), 'admin')
+  t.is(await roleOf(owner, mod), 'mod')
+  t.is(await roleOf(owner, ana), 'user')
+  t.alike(await owner._meta(), before)
+  for (const p of [owner, admin, mod, ana]) t.alike(p.errors, [])
+})
+
+test('removal: cut off from new messages, invites cancelled, key kept out', opts, async (t) => {
+  const { community, peer } = await setup(t)
+  const [owner, mod, ana, bad] = await community('mod', 'ana', 'bad')
+  await owner.setRole({ key: mod.me, role: 'mod' })
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  await owner.send({ room, text: 'before' })
+  await synced(owner, mod, ana, bad)
+  const oldInvite = await owner.createInvite()
+
+  await mod.removeMember({ key: bad.me })
+  await until(async () => (await bad.state()).status === 'removed')
+  await synced(owner, mod, ana)
+  await ana.send({ room, text: 'after' })
+  await synced(owner, mod, ana, bad)
+
+  t.alike(await texts(owner, room), ['before', 'after'])
+  const leaked = (await bad.messages({ room })).messages[1]
+  t.ok(leaked.locked, 'the removed member cannot decrypt new messages')
+  await t.exception(bad.send({ room, text: 'hi' }), /not a member/)
+  t.is(await owner.invite(), null)
+
+  const again = await peer('bad2')
+  await again.join({ invite: oldInvite, name: 'Bad again' })
+  await new Promise((resolve) => setTimeout(resolve, 3000))
+  t.is((await again.state()).status, 'joining', 'the old invite no longer works')
+})
+
+test('two moderators removing different people while offline', opts, async (t) => {
+  const { community, peer } = await setup(t)
+  let [owner, mod, x, y, ana] = await community('mod', 'x', 'y', 'ana')
+  await owner.setRole({ key: mod.me, role: 'mod' })
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  await synced(owner, mod, x, y, ana)
+  for (const p of [mod, x, y, ana]) await p.stop()
+
+  await owner.removeMember({ key: x.me })
+  await owner.stop()
+  mod = await peer('mod')
+  await mod.removeMember({ key: y.me })
+  owner = await peer('owner')
+  x = await peer('x')
+  y = await peer('y')
+  ana = await peer('ana')
+  await synced(owner, mod, ana)
+  await until(async () => !(await owner._meta()).rotate, 'key replaced')
+  await synced(owner, mod, ana, x, y)
+  await until(async () => !(await ana.state()).locked)
+  await ana.send({ room, text: 'secret' })
+  await synced(owner, mod, ana, x, y)
+  t.alike(await texts(owner, room), ['secret'])
+  t.ok((await x.messages({ room })).messages[0].locked)
+  t.ok((await y.messages({ room })).messages[0].locked)
+})
+
+test('ownership transfer, then the former owner disappears', opts, async (t) => {
+  const { community, member } = await setup(t)
+  const [owner, ana, ben] = await community('ana', 'ben')
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  await t.exception(owner.leave(), /Transfer ownership/)
+  await synced(owner, ana, ben)
+  await owner.transferOwnership({ key: ana.me })
+  await synced(owner, ana, ben)
+  t.is(await roleOf(ben, ana), 'owner')
+  t.is(await roleOf(ben, owner), 'admin')
+  await until(async () => ana.base.isIndexer && !owner.base.isIndexer, 'the new owner settles history')
+  await synced(owner, ana, ben)
+  await owner.stop()
+
+  await ana.removeMember({ key: owner.me })
+  for (let i = 0; i < 20; i++) await ben.send({ room, text: 'm' + i })
+  await synced(ana, ben)
+  const signed = ana.base.signedLength
+  await ben.send({ room, text: 'last' })
+  await until(() => ana.base.signedLength > signed, 'history keeps settling')
+  const cara = await member(ana, 'cara')
+  await synced(ana, ben, cara)
+  t.is((await texts(cara, room)).length, 21)
+  await cara.leave()
+  await until(async () => (await ana.state()).members.length === 2)
+  await until(async () => !(await ana._meta()).rotate)
+  t.pass()
+})
+
+test('an always-on peer delivers messages and files, and admits people', opts, async (t) => {
+  const { root, community, peer, member } = await setup(t)
+  let [owner, ana] = await community('ana')
+  const relay = await member(owner, 'relay', { mirror: true })
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  await synced(owner, ana, relay)
+  await ana.stop()
+
+  const data = box.randomBytes(200000)
+  const file = path.join(root, 'photo.png')
+  fs.writeFileSync(file, data)
+  const id = await owner.send({
+    room,
+    text: 'look',
+    files: [{ path: file, name: 'photo.png', type: 'image/png' }]
+  })
+  const invite = await owner.createInvite()
+  await synced(owner, relay)
+  await until(async () => {
+    const core = await relay._filesOf(owner.me)
+    return core.has(0, 4)
+  }, 'relay stores the file')
+  await owner.stop()
+
+  ana = await peer('ana')
+  await until(async () => (await texts(ana, room)).includes('look'))
+  const out = path.join(root, 'out.png')
+  await ana.saveFile({ id, index: 0, to: out })
+  t.ok(fs.readFileSync(out).equals(data), 'the file arrives intact')
+  const raw = await (await ana._filesOf(owner.me)).get(0)
+  t.absent(raw.includes(data.subarray(0, 32)), 'the file is encrypted in storage')
+
+  const ben = await peer('ben')
+  await ben.join({ invite, name: 'Ben' })
+  await until(async () => (await texts(ben, room)).includes('look'), 'ben joins without the owner')
+
+  owner = await peer('owner')
+  await owner.remove({ id })
+  await synced(owner, relay, ana)
+  await until(async () => !(await (await relay._filesOf(owner.me)).has(0)), 'copies are erased')
+  t.pass()
+})

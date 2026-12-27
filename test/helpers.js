@@ -1,0 +1,92 @@
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const createTestnet = require('hyperdht/testnet')
+const Community = require('../lib/community')
+const rules = require('../lib/rules')
+
+async function setup(t) {
+  const testnet = await createTestnet(4)
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aavant-'))
+  const open = new Set()
+  t.teardown(
+    async () => {
+      for (const peer of open) await peer.close()
+      await testnet.destroy()
+      fs.rmSync(root, { recursive: true, force: true })
+    },
+    { order: Infinity }
+  )
+
+  async function peer(name, opts = {}) {
+    const p = new Community(path.join(root, name), {
+      bootstrap: testnet.bootstrap,
+      maintainDelay: 300,
+      ...opts
+    })
+    p.errors = []
+    p.on('error', (err) => p.errors.push(err))
+    p.stop = async () => {
+      open.delete(p)
+      await p.close()
+    }
+    await p.open()
+    open.add(p)
+    return p
+  }
+
+  async function community(...names) {
+    const owner = await peer('owner')
+    await owner.create({ community: 'Test', name: 'Owner' })
+    const peers = [owner]
+    for (const name of names) peers.push(await member(owner, name))
+    return peers
+  }
+
+  async function member(host, name, opts) {
+    const p = await peer(name, opts)
+    await p.join({ invite: await host.createInvite(), name })
+    await until(async () => (await p.state()).status === 'ready' && !(await p.state()).locked, name + ' joins')
+    return p
+  }
+
+  return { root, peer, community, member }
+}
+
+async function until(check, what = 'condition', ms = 30000) {
+  const end = Date.now() + ms
+  let last
+  while (Date.now() < end) {
+    try {
+      last = null
+      const value = await check()
+      if (value) return value
+    } catch (err) {
+      last = err
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error('Timed out waiting for: ' + what + (last ? ' (' + last.message + ')' : ''))
+}
+
+const texts = async (peer, room, parent) =>
+  (await peer.messages({ room, parent })).messages.map((m) => m.text)
+
+// Appends an operation without going through the app's own checks, as a modified app could.
+const forge = (peer, op) => peer.base.append(rules.encode(op))
+
+// Waits until every peer has applied the same history.
+const synced = (...peers) =>
+  until(async () => {
+    for (const p of peers) await p.base.update()
+    const dumps = await Promise.all(peers.map(dump))
+    return dumps.every((d) => d === dumps[0])
+  }, 'peers agree')
+
+async function dump(peer) {
+  const out = []
+  for await (const { key, value } of peer.base.view.createReadStream()) out.push([key, value])
+  return JSON.stringify(out)
+}
+
+module.exports = { setup, until, texts, forge, synced }

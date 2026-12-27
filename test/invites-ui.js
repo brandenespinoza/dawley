@@ -1,4 +1,4 @@
-// Makes, copies and cancels persistent invite codes in the real app, before and after a ban.
+// Makes, copies, relabels and deletes invite codes in the real app, before and after a ban.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { person, until } = require('./helpers')
+const { copyInvite, inviteFrom, person, until } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -43,46 +43,38 @@ async function main() {
     await start.getByLabel('Your name').fill('Branden')
     await start.getByRole('button', { name: 'Create community' }).click()
     await page.getByRole('button', { name: /member/ }).click()
-    await button('Invite people').click()
-
-    const create = async (label) => {
-      await button('New persistent code').click()
-      await dialog.getByLabel('Name for this code').fill(label)
-      await dialog.getByRole('button', { name: 'Create code' }).click()
-      const code = await dialog.locator('textarea').inputValue()
-      if (label === 'Website') await shot('2-code')
-      await dialog.getByRole('button', { name: 'Close' }).click()
-      return code
-    }
-    const website = await create('Website')
-    await create('Spring flyer')
-    await button('Cancel Spring flyer').waitFor()
+    const website = await inviteFrom(app, page, 'Website')
+    await page.getByRole('button', { name: 'Close invite codes' }).click()
+    await page.getByRole('button', { name: /member/ }).click()
+    const flyer = await inviteFrom(app, page, 'Flyer')
+    assert.notEqual(flyer, website)
+    await button('Edit label of Flyer').click()
+    await dialog.getByLabel('Label').fill('Spring flyer')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    assert.equal(await copyInvite(app, page, 'Spring flyer'), flyer, 'the code stays the same')
     await shot('1-codes')
 
-    await join('Max Quick', website)
+    const max = await join('Max Quick', website)
     await page.getByRole('button', { name: /2 members/ }).click()
     await button('Manage Max Quick').click()
     await page.getByRole('menuitem', { name: 'Remove and ban' }).click()
-    await shot('3-ban')
+    await shot('2-ban')
     await dialog.getByRole('button', { name: 'Remove and ban' }).click()
     await button('Unban Max Quick').waitFor()
+    await until(async () => (await max.state()).status === 'removed', 'removed')
 
     // Both codes are still there, and one can go without the other.
     await button('Invite people').click()
-    await button('Show Website').click()
-    assert.equal(await dialog.locator('textarea').inputValue(), website)
-    await dialog.getByRole('button', { name: 'Close' }).click()
-    await button('Cancel Spring flyer').click()
-    await dialog.getByRole('button', { name: 'Cancel this code' }).click()
-    await button('Cancel Spring flyer').waitFor({ state: 'detached' })
-    await button('Show the temporary code').click()
-    assert.notEqual(await dialog.locator('textarea').inputValue(), website)
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    assert.equal(await copyInvite(app, page, 'Website'), website)
+    await button('Delete Spring flyer').click()
+    await shot('3-delete')
+    await dialog.getByRole('button', { name: 'Delete code' }).click()
+    await button('Delete Spring flyer').waitFor({ state: 'detached' })
     await join('Ana Ruiz', website)
     await page.getByRole('button', { name: /2 members/ }).waitFor()
 
     assert.deepEqual(problems, [])
-    console.log('ok: persistent codes can be made and cancelled in the app')
+    console.log('ok: invite codes can be made, copied, relabeled and deleted in the app')
   } finally {
     if (app) await app.close().catch(() => {})
     for (const p of peers) await p.close()

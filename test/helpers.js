@@ -68,7 +68,7 @@ async function setup(t) {
 
   async function member(host, name, opts) {
     const p = await peer(name, opts)
-    await p.join({ invite: await host.createInvite(), name })
+    await p.join({ invite: await host.createInvite({ label: 'Test' }), name })
     await until(async () => (await p.state()).status === 'ready' && !(await p.state()).locked, name + ' joins')
     return p
   }
@@ -167,4 +167,19 @@ async function dump(peer) {
   return JSON.stringify(out)
 }
 
-module.exports = { setup, person, until, texts, forge, synced }
+// Makes an invite code in a real app window, with the member list open, and copies it.
+async function inviteFrom(app, page, label) {
+  await page.getByRole('button', { name: 'Invite people' }).click()
+  await page.getByRole('button', { name: 'New invite code' }).click()
+  await page.locator('dialog').getByLabel('Label').fill(label)
+  await page.locator('dialog').getByRole('button', { name: 'Create code' }).click()
+  return copyInvite(app, page, label)
+}
+
+async function copyInvite(app, page, label) {
+  await app.evaluate(({ clipboard }) => clipboard.writeText(''))
+  await page.getByRole('button', { name: 'Copy ' + label }).click()
+  return until(() => app.evaluate(({ clipboard }) => clipboard.readText()), 'the code is copied')
+}
+
+module.exports = { inviteFrom, copyInvite, setup, person, until, texts, forge, synced }

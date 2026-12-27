@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-Choose **Start a community** to become its owner, then **Members > Invite people** for a code to share.
+Choose **Start a community** to become its owner, then **Members > Invite people > New invite code** for a code to share.
 
 To try it with two people on one computer, start a second copy with its own storage folder:
 
@@ -54,8 +54,7 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 | | Owner | Admin | Mod | Member |
 | --- | --- | --- | --- | --- |
 | Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
-| Invite people with a temporary code | yes | yes | yes | |
-| Make, see and cancel persistent invite codes | yes | yes | | |
+| Make invite codes, and manage their own | yes | yes | | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
 | Remove and ban members, with or without everything they posted | yes | yes | yes | |
 | See the ban list and unban people | yes | yes | | |
@@ -72,12 +71,15 @@ These rules are enforced by every member's copy of the app, in `lib/rules.js`. A
 
 ## Invite codes
 
-Any number of people can use a code, and codes have no expiry date. There are two kinds:
+Only admins and the owner can invite people. Under **Invite people** they see their own codes, and can create one with a label, copy it, change its label, or delete it.
 
-- **Temporary.** Each community has one at a time. It stops working when a mod, an admin or the owner cancels it, or when anyone is removed. **Invite people** then makes a new one.
-- **Persistent.** Admins and the owner can make several, each with a name, under **Invite people**. A persistent code keeps working after people are removed, until an admin or the owner cancels it. Codes are also cancelled when the person who made them is demoted, removed or leaves. An owner who hands over ownership becomes an admin, so theirs stay.
+- A code has no expiry date, and any number of people can use it. It works until it is deleted.
+- Removing or banning someone who joined with a code does not affect the code. No code lets in someone on the ban list.
+- An admin's codes stop working when that admin is demoted, removed or leaves. Nobody else sees or manages them.
+- When ownership is transferred, the former owner's codes keep working. They move to the new owner's list.
+- Any member who is online can let a newcomer in, such as the always-on peer, so a code also works while every admin is offline.
 
-Neither kind lets in someone on the ban list. Any member who is online can let a newcomer in, such as the always-on peer, so a code also works while every admin is offline. The app hides persistent codes from mods and members, but someone with a modified app could read them.
+The app hides codes from everybody else, but someone with a modified app could read them.
 
 ## Moderating posts and people
 
@@ -87,7 +89,7 @@ Neither kind lets in someone on the ban list. Any member who is online can let a
 - **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
 - **Removing everything by someone who is gone** is also possible later, whether they were banned or left by themselves. Admins and the owner find **Remove All (name)'s Posts** in the ban list. Mods, admins and the owner also find it in the menu of any message by that person.
 - **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. Admins and the owner see the same markers as for messages that you delete yourself. Your name stays in the community's records.
-- A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone cancels the temporary code but not the persistent ones, so cancel those too if you expect that person to try. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
+- A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone does not affect the invite codes of others. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
@@ -124,7 +126,7 @@ The limits of deleting by hand apply here too, see below.
 ## What privacy means here
 
 - Messages, names and files are encrypted. Only members hold the keys.
-- Removing someone or signing out a device replaces the community key, and removal cancels the temporary invite code. The new key is made by the first mod, admin or owner online. Those devices cannot read anything sent afterwards. They can still see that activity happens, and keep what they already received.
+- Removing someone or signing out a device replaces the community key. The new key is made by the first mod, admin or owner online. Those devices cannot read anything sent afterwards. They can still see that activity happens, and keep what they already received.
 - Deleting a message, or a whole room or channel, removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
 - New members can read past messages.
 - Keys are stored unencrypted in the app's data folder, so protect the device itself.

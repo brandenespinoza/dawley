@@ -683,7 +683,9 @@ function composer(where, sent) {
     closed
   )
 
+  // Needs the box to be on screen: a hidden one measures as zero.
   function fit() {
+    if (bar.hidden) return
     input.style.height = 'auto'
     input.style.height = Math.min(input.scrollHeight + 2, 180) + 'px'
   }
@@ -765,12 +767,12 @@ function composer(where, sent) {
         drawTray()
         place = next
         input.value = drafts.get(next) || ''
-        fit()
         if (at) requestAnimationFrame(() => input.focus())
       }
       const allowed = at && (at.parent ? room.comments : room.canPost) && !state.locked
       bar.hidden = !allowed
       closed.hidden = !at || !!allowed
+      if (allowed) fit()
       closed.textContent = state.locked
         ? 'Waiting for a moderator to come online and share the new key.'
         : at && at.parent

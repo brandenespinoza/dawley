@@ -121,6 +121,7 @@ async function main() {
     await ben.locator('.picture img').waitFor()
     await say(ben, 'I joined while everyone was away')
     await shot(ben, '4-room')
+    assert.ok((await ben.locator('.conversation textarea').boundingBox()).height > 30)
 
     // The moderator comes back, reads that, and removes Ben.
     const { page: mod } = await launch('ana')

@@ -383,3 +383,44 @@ test('one always-on peer serves several communities', opts, async (t) => {
   await until(async () => (await texts(ben.get(id), room)).join() === 'while others sleep')
   await peer.stop()
 })
+
+test('a banned person cannot rejoin from the same open app, with an old or a new code', opts, async (t) => {
+  const { client } = await setup(t)
+  const ana = await client('ana')
+  const david = await client('david')
+  const books = ana.get(await ana.create({ community: 'Books', name: 'Ana' }))
+  const old = await books.createInvite()
+  await david.join({ invite: old, name: 'David' })
+  const first = await inside(david, 'Books')
+  const { member } = david.account
+  const room = await books.createRoom({ kind: 'room', name: 'General' })
+  await synced(books, david.get(first))
+  await david.get(first).send({ room, text: 'hello' })
+  await synced(books, david.get(first))
+  await books.removeMember({ key: member, posts: true })
+  await until(async () => (await statusOf(david, first)) === 'removed')
+  const fresh = await books.createInvite()
+  t.not(fresh, old, 'the code from before the ban was cancelled')
+
+  const refused = async (id) => (await statusOf(david, id)) === 'refused'
+  const alone = async (what) => {
+    const { members, bans } = await books.state()
+    t.alike([members.map((m) => m.name), bans.map((m) => m.key)], [['Ana'], [member]], what)
+  }
+  // Straight from the "You were removed" screen, with the new code.
+  let id = await david.join({ invite: fresh })
+  await until(() => refused(id), 'refused with a new code')
+  await alone('new code')
+  // Then after erasing the community, which leaves none, with either code.
+  await david.forget({ id })
+  t.is(david.account.member, member, 'erasing it keeps the identity')
+  id = await david.join({ invite: fresh, name: 'David' })
+  await until(() => refused(id), 'refused after erasing')
+  await alone('new code after erasing')
+  await david.forget({ id })
+  id = await david.join({ invite: old, name: 'David' })
+  await wait(4000)
+  t.not(await statusOf(david, id), 'ready')
+  await alone('old code')
+  for (const p of [ana, david]) t.alike(p.errors, [])
+})

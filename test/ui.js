@@ -157,6 +157,19 @@ async function main() {
     await ben.getByRole('button', { name: 'Erase it from this device' }).click()
     await ben.getByRole('heading', { name: 'Join a community' }).waitFor()
 
+    // The ban still holds there, in the same open window and with a new code.
+    await mod.getByRole('button', { name: 'Invite people' }).click()
+    const later = await mod.locator('dialog textarea').inputValue()
+    assert.notEqual(later, invite)
+    await mod.keyboard.press('Escape')
+    await ben.getByLabel('Invite code').fill(later)
+    await ben.getByRole('button', { name: 'Join' }).click()
+    await ben.getByRole('heading', { name: 'You can’t join this community' }).waitFor()
+    assert.equal(await mod.locator('.members li', { hasText: 'Ben' }).count(), 0)
+    await shot(ben, '8-refused')
+    await ben.getByRole('button', { name: 'Back' }).click()
+    await ben.getByRole('heading', { name: 'Join a community' }).waitFor()
+
     // Ana links a second device, which has her name and role, then loses the first one.
     await mod.locator('.me').click()
     await mod.getByRole('menuitem', { name: 'Your devices' }).click()

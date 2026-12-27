@@ -183,7 +183,7 @@ test('ownership transfer, then the former owner disappears', opts, async (t) => 
   await synced(owner, ana, ben)
   t.is(await roleOf(ben, ana), 'owner')
   t.is(await roleOf(ben, owner), 'admin')
-  await until(async () => ana.base.isIndexer && !owner.base.isIndexer, 'the new owner settles history')
+  await until(() => ana.base.isIndexer && !owner.base.isIndexer, 'the new owner settles history')
   await synced(owner, ana, ben)
   await owner.stop()
 
@@ -221,7 +221,7 @@ test('an always-on peer delivers messages and files, and admits people', opts, a
   const invite = await owner.createInvite()
   await synced(owner, relay)
   await until(async () => {
-    const core = await relay._filesOf(owner.me)
+    const core = await relay._filesOf(owner.device)
     return core.has(0, 4)
   }, 'relay stores the file')
   await owner.stop()
@@ -231,7 +231,7 @@ test('an always-on peer delivers messages and files, and admits people', opts, a
   const out = path.join(root, 'out.png')
   await ana.saveFile({ id, index: 0, to: out })
   t.ok(fs.readFileSync(out).equals(data), 'the file arrives intact')
-  const raw = await (await ana._filesOf(owner.me)).get(0)
+  const raw = await (await ana._filesOf(owner.device)).get(0)
   t.absent(raw.includes(data.subarray(0, 32)), 'the file is encrypted in storage')
 
   const ben = await peer('ben')
@@ -241,6 +241,6 @@ test('an always-on peer delivers messages and files, and admits people', opts, a
   owner = await peer('owner')
   await owner.remove({ id })
   await synced(owner, relay, ana)
-  await until(async () => !(await (await relay._filesOf(owner.me)).has(0)), 'copies are erased')
+  await until(async () => !(await (await relay._filesOf(owner.device)).has(0)), 'copies are erased')
   t.pass()
 })

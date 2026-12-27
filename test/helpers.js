@@ -50,7 +50,21 @@ async function setup(t) {
     return p
   }
 
-  return { root, peer, community, member }
+  const ready = (p, what) =>
+    until(async () => {
+      const state = await p.state()
+      return state.status === 'ready' && !state.locked
+    }, what)
+
+  // Another device for `host`, which is one of the person's devices.
+  async function device(host, folder, opts) {
+    const p = await peer(folder, opts)
+    await p.link({ code: await host.createLinkCode() })
+    await ready(p, folder + ' links')
+    return p
+  }
+
+  return { root, peer, community, member, device, ready }
 }
 
 async function until(check, what = 'condition', ms = 30000) {

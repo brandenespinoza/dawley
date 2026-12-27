@@ -15,8 +15,14 @@ const { values } = parseArgs({
 
 async function main() {
   const bootstrap = values.bootstrap ? values.bootstrap.split(',') : undefined
-  const community = new Community(values.storage, { mirror: true, bootstrap })
+  const community = new Community(values.storage, {
+    mirror: true,
+    bootstrap,
+    deviceName: values.name
+  })
   community.on('error', (err) => console.error(new Date().toISOString(), err.message))
+  // Exit with an error, so that whatever keeps this running starts it again.
+  community.on('crash', () => process.exit(1))
   await community.open()
 
   let state = await community.state()
@@ -40,6 +46,8 @@ async function main() {
       const line = `${state.status}${where}, connected to ${state.peers}`
       if (line !== last) console.log(new Date().toISOString(), line)
       last = line
+      // Nobody will write this peer's recovery phrase down. If it is lost, invite a new one.
+      if (state.status === 'ready' && state.unsavedPhrase) await community.confirmPhrase()
       if (state.status === 'removed') {
         console.error('This peer was removed from the community.')
         await stop()

@@ -7,22 +7,27 @@ const Community = require('../lib/community')
 
 const [dir, bootstrap] = Bare.argv.slice(2)
 const pipe = new FramedStream(Bare.IPC)
+const KINDS = { darwin: 'Mac', win32: 'Windows PC', linux: 'Linux computer' }
+const deviceName = KINDS[Bare.platform] || 'Computer'
 const options = bootstrap ? { bootstrap: bootstrap.split(',') } : {}
 
 const METHODS = new Set([
-  'state', 'messages', 'message', 'search', 'markRead', 'create', 'join', 'cancelJoin', 'send', 'edit',
+  'state', 'messages', 'message', 'search', 'markRead', 'create', 'join', 'link', 'recover',
+  'cancelJoin', 'send', 'edit',
   'remove', 'react', 'pin', 'createRoom', 'editRoom', 'deleteRoom', 'setCommunity', 'setProfile',
   'setRole', 'transferOwnership', 'removeMember', 'leave', 'invite', 'createInvite',
-  'revokeInvites', 'saveFile', 'readImage'
+  'revokeInvites', 'createLinkCode', 'cancelLinkCode', 'signOut', 'recoveryPhrase',
+  'confirmPhrase', 'saveFile', 'readImage'
 ])
 
 let community = null
 let timer = null
+let crashes = 0
 let opening = start()
 opening.catch((err) => write({ event: 'fatal', message: err.message }))
 
 async function start() {
-  const next = new Community(dir, options)
+  const next = new Community(dir, { ...options, deviceName })
   next.on('update', () => {
     // Many changes can arrive at once while catching up; the window needs only one nudge.
     if (timer === null) {
@@ -33,20 +38,33 @@ async function start() {
     }
   })
   next.on('error', (err) => write({ event: 'problem', message: err.message }))
+  next.once('crash', (err) => {
+    if (crashes++ >= 3) return write({ event: 'fatal', message: err.message })
+    opening = next.close().then(start)
+    opening.then(
+      () => write({ event: 'update' }),
+      (err) => write({ event: 'fatal', message: err.message })
+    )
+  })
   await next.open()
   community = next
 }
 
-// Forgets this community on this device, so that the person can start or join another.
-async function reset() {
-  const { status } = await community.state()
+// Forgets this community on this device, so that the person can start or join another. Before
+// that, a member either leaves for good or signs out just this device.
+async function reset({ leave = false }) {
+  const { status, devices } = await community.state()
   if (status === 'ready') {
-    await community.leave()
+    if (leave) await community.leave()
+    else await community.signOut({ key: devices.find((d) => d.current).key })
     await new Promise((resolve) => setTimeout(resolve, 1500)) // let the news reach a peer
   }
-  await community.close()
-  await fs.promises.rm(dir, { recursive: true, force: true })
-  await start()
+  opening = (async () => {
+    await community.close()
+    await fs.promises.rm(dir, { recursive: true, force: true })
+    await start()
+  })()
+  await opening
 }
 
 pipe.on('data', async (data) => {
@@ -55,8 +73,7 @@ pipe.on('data', async (data) => {
     await opening
     let result = null
     if (method === 'reset') {
-      opening = reset()
-      await opening
+      await reset(args || {})
     } else if (METHODS.has(method)) {
       result = await community[method](args || {})
     } else {

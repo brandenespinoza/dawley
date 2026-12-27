@@ -54,7 +54,9 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 | | Owner | Admin | Mod | Member |
 | --- | --- | --- | --- | --- |
 | Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
-| Make invite codes, and manage their own | yes | yes | | |
+| Make invite codes, and manage their own | yes | unless turned off | if turned on | if turned on |
+| Rename the community, turn User Invite Codes on or off | yes | yes | | |
+| Turn Admin Invite Codes on or off | yes | | | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
 | Remove and ban members, with or without everything they posted | yes | yes | yes | |
 | See the ban list and unban people | yes | yes | | |
@@ -71,15 +73,29 @@ These rules are enforced by every member's copy of the app, in `lib/rules.js`. A
 
 ## Invite codes
 
-Only admins and the owner can invite people. Under **Invite people** they see their own codes, and can create one with a label, copy it, change its label, or delete it.
+The owner can always invite people. Whether admins, mods and members can depends on two settings, see below. Under **Invite people** each person sees their own codes, and can create one with a label, copy it, change its label, or delete it.
 
 - A code has no expiry date, and any number of people can use it. It works until it is deleted.
 - Removing or banning someone who joined with a code does not affect the code. No code lets in someone on the ban list.
-- An admin's codes stop working when that admin is demoted, removed or leaves. Nobody else sees or manages them.
+- A person's codes stop working when they are removed or leave, and an admin's also when they are demoted. Nobody else sees or manages them.
 - When ownership is transferred, the former owner's codes keep working. They move to the new owner's list.
 - Any member who is online can let a newcomer in, such as the always-on peer, so a code also works while every admin is offline.
 
 The app hides codes from everybody else, but someone with a modified app could read them.
+
+### Who can invite
+
+Admins and the owner find these switches under **Community settings**, in the menu of the community's name.
+
+| | Who can change it | In a new community |
+| --- | --- | --- |
+| **Admin Invite Codes** | only the owner, and nobody else sees it | on |
+| **User Invite Codes**, for mods and members | admins and the owner | off |
+
+- While a switch is on, those people can make and manage codes of their own.
+- Turning it off deletes all their codes for good, after a confirmation. Turning it on again does not bring any back.
+- The switches are independent, and the owner's codes are never affected.
+- What counts is the role that someone has at that moment. If a member becomes an admin, their codes are an admin's codes from then on. If Admin Invite Codes is off by then, they stop working.
 
 ## Moderating posts and people
 

@@ -27,7 +27,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
 const pictures = new Map()
@@ -231,7 +231,7 @@ const SCREENS = {
         'section',
         { class: 'card' },
         h('h1', {}, 'Join a community'),
-        h('p', {}, 'Paste the invite code that an admin sent you.'),
+        h('p', {}, 'Paste the invite code that someone sent you.'),
         form(
           'Join',
           (v) => app.join(v),
@@ -469,6 +469,7 @@ async function renderSide() {
   if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'devices') return renderDevices()
   if (side.kind === 'invites') return state.invites ? renderInvites() : closeSide()
+  if (side.kind === 'settings') return state.canRunRooms ? renderSettings() : closeSide()
   const post = await api.message(side.post)
   if (!post || post.removed) {
     side = null
@@ -709,7 +710,7 @@ const removeMember = (m) =>
     title: `Remove and ban ${m.name}?`,
     body: [
       h('p', {}, 'They stop receiving messages, and cannot rejoin with any invite code until an admin or the owner takes them off the ban list. They keep any messages and files already on their device.'),
-      m.role === 'admin' && h('p', {}, 'The invite codes they made stop working.'),
+      state.inviteSettings[m.role === 'admin' ? 'admin' : 'user'] && h('p', {}, 'Any invite codes they made stop working.'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'posts' }), 'Also delete everything they posted'),
       h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')
     ],
@@ -720,12 +721,13 @@ const removeMember = (m) =>
 
 const openInvites = () => ((side = { kind: 'invites' }), refresh())
 
-// Only admins and the owner get here, and each sees only the codes that they manage.
+// Each person sees only the codes that they manage. Admins, and mods and
+// members, get here only while the setting for them is on.
 function renderInvites() {
   layout.side.replaceChildren(
     h('header', { class: 'side-header' }, h('h2', {}, 'Invite codes'), iconButton('close', 'Close invite codes', closeSide)),
     h('button', { type: 'button', class: 'button wide', onclick: newInvite }, 'New invite code'),
-    h('p', { class: 'note' }, 'Anyone with a code can join and read past messages, except people on the ban list. A code works until you delete it.'),
+    h('p', { class: 'note' }, 'Anyone with a code can join and read past messages, except people on the ban list. A code works until you delete it' + (state.isOwner ? '.' : state.canRunRooms ? ', or until the owner turns off Admin Invite Codes.' : ', or until an admin turns off User Invite Codes.')),
     state.invites.length === 0 ? h('p', { class: 'note' }, 'You have no invite codes yet.') : '',
     h(
       'ul',
@@ -777,6 +779,97 @@ const deleteInvite = (invite) =>
     submit: () => api.deleteInvite({ id: invite.id })
   })
 
+// ---- Community settings ----
+
+const openSettings = () => ((side = { kind: 'settings' }), refresh())
+
+const INVITE_SETTINGS = {
+  admin: {
+    title: 'Admin Invite Codes',
+    note: 'Admins can make their own invite codes. Turning this off deletes all their codes. The owner can always invite. Only you see this setting.',
+    lost: 'Every invite code that belongs to an admin stops working.',
+    kept: 'Your own codes keep working, and so do those of mods and members.'
+  },
+  user: {
+    title: 'User Invite Codes',
+    note: 'Mods and members can make their own invite codes. Turning this off deletes all their codes.',
+    lost: 'Every invite code that belongs to a mod or member stops working.',
+    kept: 'Codes of admins and the owner keep working.'
+  }
+}
+
+// For admins and the owner. Drawn again only when something changed, so that the keyboard focus
+// stays where it is.
+function renderSettings() {
+  const drawn = JSON.stringify([community, state.community, state.isOwner, state.inviteSettings])
+  const old = layout.side.querySelector('.settings')
+  if (old && old.dataset.drawn === drawn) return
+  const focused = old && old.contains(document.activeElement) && document.activeElement.id
+  const inviteSetting = (group) => {
+    const { title, note } = INVITE_SETTINGS[group]
+    const id = group + '-invites'
+    const toggle = h('input', {
+      type: 'checkbox',
+      role: 'switch',
+      class: 'switch',
+      id,
+      checked: state.inviteSettings[group],
+      'aria-describedby': id + '-note',
+      onclick(event) {
+        // It moves once the change is made.
+        event.preventDefault()
+        setInvites(group, !state.inviteSettings[group])
+      }
+    })
+    return h('li', {}, h('label', {}, h('strong', {}, title), toggle), h('small', { id: id + '-note' }, note))
+  }
+  const list = h(
+    'ul',
+    { class: 'settings' },
+    h(
+      'li',
+      {},
+      h('span', { class: 'member-text' }, h('strong', {}, 'Community name'), h('small', {}, state.community)),
+      h('button', { type: 'button', class: 'button quiet small', id: 'rename-community', onclick: renameCommunity }, 'Rename')
+    ),
+    state.isOwner && inviteSetting('admin'),
+    inviteSetting('user')
+  )
+  list.dataset.drawn = drawn
+  layout.side.replaceChildren(
+    h('header', { class: 'side-header' }, h('h2', {}, 'Community settings'), iconButton('close', 'Close community settings', closeSide)),
+    list
+  )
+  const again = focused && document.getElementById(focused)
+  if (again) again.focus()
+}
+
+const renameCommunity = () =>
+  dialog({
+    title: 'Rename community',
+    body: [field('Community name', { name: 'name', value: state.community, required: true, maxLength: 64 })],
+    action: 'Save',
+    submit: (data) => api.setCommunity({ name: data.get('name') })
+  })
+
+async function setInvites(group, on) {
+  if (on) return attempt(api.setInvites({ group, on }))
+  const count = await attempt(api.countInvites({ group }))
+  if (count === undefined) return
+  const { title, lost, kept } = INVITE_SETTINGS[group]
+  const now = count === 0 ? 'There are none right now.' : count === 1 ? 'There is 1 such code now.' : `There are ${count} such codes now.`
+  await dialog({
+    title: `Turn off ${title}?`,
+    body: [
+      h('p', {}, `${lost} ${now}`),
+      h('p', {}, `Turning this on again does not bring them back. People who already joined stay. ${kept}`)
+    ],
+    action: 'Turn off',
+    danger: true,
+    submit: () => api.setInvites({ group, on })
+  })
+}
+
 const codeBox = (code) => h('textarea', { class: 'code', 'aria-label': 'Code', readOnly: true, rows: 4, value: code, onfocus: (e) => e.target.select() })
 
 function copyButton(code) {
@@ -794,16 +887,7 @@ const accountMenu = (event) =>
 function communityMenu(event) {
   menu(event, [
     state.invites && { label: 'Invite people', run: openInvites },
-    state.canRunRooms && {
-      label: 'Rename community',
-      run: () =>
-        dialog({
-          title: 'Rename community',
-          body: [field('Community name', { name: 'name', value: state.community, required: true, maxLength: 64 })],
-          action: 'Save',
-          submit: (data) => api.setCommunity({ name: data.get('name') })
-        })
-    },
+    state.canRunRooms && { label: 'Community settings', run: openSettings },
     {
       label: 'Leave community',
       danger: true,

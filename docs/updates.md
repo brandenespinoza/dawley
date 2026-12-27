@@ -1,6 +1,6 @@
 # Updates
 
-An installed copy on a Mac looks for a new version when it starts and every hour after that. It downloads the new version by itself and offers to restart. Without that, the new version is installed the next time the app quits. Copies that run from source don't update themselves.
+An installed copy on a Mac looks for a new version when it starts and every hour after that. It downloads the new version by itself and offers to restart. Without that, the new version is installed the next time the app quits. An app that keeps a community available while it has no window restarts by itself, without a window. It tries that once for each version, and after that waits until somebody restarts or quits it. Copies that run from source don't update themselves.
 
 ## How it stays safe
 

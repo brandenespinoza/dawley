@@ -56,7 +56,7 @@ Mods can remove a member's post, or ban a member and, if needed, delete everythi
 
 One download works on both Apple silicon and Intel Macs, with macOS 13 or later.
 
-1. **Download** the `.dmg` file from the [latest release](https://github.com/brandenespinoza/dawley/releases/latest).
+1. **Download** the newest `.dmg` file at the top of the [releases page](https://github.com/brandenespinoza/dawley/releases).
 2. **Install it.** Open the file and drag **Dawley** onto **Applications**.
 3. **Open Dawley** from Applications. The first time, macOS says that it could not verify the app. Click **Done**, not **Move to Trash**.
 4. **Allow it.** Open **System Settings > Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to Dawley. The button is there for about an hour after step 3. Confirm, and enter your Mac's password if it asks.

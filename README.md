@@ -90,7 +90,7 @@ The limits of deleting by hand apply here too, see below.
 
 - Messages, names and files are encrypted. Only members hold the keys.
 - Removing someone or signing out a device replaces the community key, and removal cancels open invites. The new key is made by the first mod, admin or owner online. Those devices cannot read anything sent afterwards. They can still see that activity happens, and keep what they already received.
-- Deleting a message removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
+- Deleting a message, or a whole room or channel, removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
 - New members can read past messages.
 - Keys are stored unencrypted in the app's data folder, so protect the device itself.
 

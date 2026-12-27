@@ -92,7 +92,7 @@ Stay online while your friend joins, because somebody in the community has to le
 
 ## Good to know
 
-**Somebody has to be online.** Messages travel between members' computers, so they arrive when someone who has them is connected. For a community that is always reachable, leave a spare computer or small server running as an [always-on member](docs/technical-notes.md#keep-an-always-on-peer-running). It keeps a copy of everything and can read it, so choose a machine you trust.
+**Somebody has to be online.** Messages travel between members' computers, so they arrive when someone who has them is connected. For a community that is always reachable, the owner or an admin turns on **Keep this community available** in the community settings and leaves their computer on. The app explains what to expect. Without the app, a small server can do the same as an [always-on member](docs/technical-notes.md#run-an-always-on-peer-without-the-app).
 
 **It is independent, not unstoppable.** No single company can switch your community off, but a network or a government could still try to block it. Members' computers also find each other through a shared public network.
 

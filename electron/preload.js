@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('bridge', {
     return ipcRenderer.invoke('temp-file', file.name, file.type, await file.arrayBuffer())
   },
   copy: (text) => ipcRenderer.invoke('copy', text),
+  availableStatus: () => ipcRenderer.invoke('available-status'),
   setBadge: (count) => ipcRenderer.send('badge', count),
   onEvent: (listener) => ipcRenderer.on('event', (_, message) => listener(message))
 })

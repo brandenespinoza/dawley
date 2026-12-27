@@ -41,9 +41,21 @@ One phrase covers all your communities, also those you join later. It leads to o
 
 Linking needs the device that shows the code to be online. Recovery needs any other device online in each community, such as its always-on peer. A signed-out device keeps what it already received.
 
-## Keep an always-on peer running
+## Keep a community available
 
-Messages travel directly between members, so somebody who has them must be online. Run this on any computer that stays on, such as a small server or a spare machine:
+Messages travel directly between members, so somebody who has them must be online. Admins and the owner can make their own computer that somebody: **Community settings > Keep this community available**. It is off at first, and is a choice for one computer and one community. Other members are not told.
+
+While it is on for any community, that computer:
+
+- keeps a copy of every file in it, not only of the messages, and lets invited people in at any hour
+- opens the app when the person logs in, without a window, and keeps it running when the window is closed. On a Mac, click it in the Dock to get the window back. Elsewhere, use its icon in the system tray
+- does not go to sleep by itself while it is plugged in. On battery, and when a laptop's lid is closed, it sleeps as usual
+
+Quitting the app stops all of it until the app is opened again. Losing the admin role turns it off. Opening at login works in an installed copy on a Mac, not when the app runs from source or with `--storage`. Turn it on for several admins, so that one can be off.
+
+## Run an always-on peer without the app
+
+Run this on any computer that stays on, such as a small server or a spare machine:
 
 ```sh
 npm run peer -- --storage ./peer-data --invite <code>
@@ -198,4 +210,5 @@ npm run test:ui:expiry
 npm run test:ui:moderation
 npm run test:ui:invites
 npm run test:ui:pictures
+npm run test:ui:available
 ```

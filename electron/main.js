@@ -4,6 +4,7 @@ const fs = require('fs')
 const path = require('path')
 const FramedStream = require('framed-stream')
 const PearRuntime = require('pear-runtime')
+const createAvailable = require('./available')
 
 // The only place that has the app's name. Nothing that is stored or sent depends on it.
 const { productName: APP_NAME } = require('../package.json')
@@ -28,6 +29,8 @@ if (typeof flags.storage === 'string') app.setPath('userData', path.resolve(flag
 
 let win = null
 let worker = null
+let available = null
+let hidden = false // started without a window, and nobody asked for one yet
 let nextId = 1
 let quitting = false
 const pending = new Map()
@@ -37,8 +40,10 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else app.whenReady().then(start)
 
 function start() {
+  available = createAvailable({ login: typeof flags.storage !== 'string', onOpen: showWindow })
+  hidden = available.startsHidden()
   startWorker()
-  createWindow()
+  if (!hidden) createWindow()
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
@@ -48,7 +53,7 @@ function start() {
       { role: 'windowMenu' }
     ])
   )
-  app.on('activate', () => win || createWindow())
+  app.on('activate', showWindow)
 }
 
 function startWorker() {
@@ -61,6 +66,7 @@ function startWorker() {
   worker.on('error', (err) => console.error('Chat backend pipe:', err.message))
   worker.on('data', (data) => {
     const message = JSON.parse(data.toString())
+    if (message.event === 'available') return onAvailable(message.on)
     if (message.event) return emit(message)
     const request = pending.get(message.id)
     if (!request) return
@@ -73,8 +79,20 @@ function startWorker() {
     for (const { reject } of pending.values()) reject(new Error('The chat backend stopped'))
     pending.clear()
     if (quitting) return
+    if (!win) return void setTimeout(reviveWorker, 10000)
     emit({ event: 'fatal', message: `The chat backend stopped (code ${code}). Restart ${APP_NAME}.` })
   })
+}
+
+// Nobody would notice that the backend stopped while there is no window.
+function reviveWorker() {
+  if (!quitting && !worker && !win && available.isOn()) startWorker()
+}
+
+function onAvailable(on) {
+  available.set(on)
+  // It opened at login, but no longer has a reason to stay out of sight.
+  if (hidden && !on) showWindow()
 }
 
 function call(method, args, community) {
@@ -90,7 +108,15 @@ function emit(message) {
   if (win && !win.isDestroyed()) win.webContents.send('event', message)
 }
 
+function showWindow() {
+  if (!win) return createWindow()
+  if (win.isMinimized()) win.restore()
+  win.focus()
+}
+
 function createWindow() {
+  hidden = false
+  if (!worker) startWorker()
   win = new BrowserWindow({
     width: 1120,
     height: 760,
@@ -107,7 +133,10 @@ function createWindow() {
       spellcheck: true
     }
   })
-  win.on('closed', () => (win = null))
+  win.on('closed', () => {
+    win = null
+    reviveWorker()
+  })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url)
@@ -178,15 +207,12 @@ handle('temp-file', async (name, type, data) => {
 })
 
 handle('copy', (text) => clipboard.writeText(String(text)))
+handle('available-status', () => available.status())
 ipcMain.on('badge', (_, count) => app.setBadgeCount(Number(count) || 0))
 
-app.on('second-instance', () => {
-  if (!win) return
-  if (win.isMinimized()) win.restore()
-  win.focus()
-})
+app.on('second-instance', () => app.isReady() && showWindow())
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  if (process.platform !== 'darwin' && !available.isOn()) app.quit()
 })
 app.on('before-quit', () => {
   quitting = true

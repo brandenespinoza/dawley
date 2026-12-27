@@ -25,7 +25,7 @@ npm start -- --storage /tmp/chat-second
 
 You can start and join as many communities as you like. They are listed on the left, with the number of unread messages. Click one to switch to it, or press Command or Ctrl with its number. The **+** below them adds another.
 
-- **You are the same person in all of them.** Your name is the same everywhere, and changing it in one changes it in all. Someone who is in two communities with you can see that you are in both.
+- **You are the same person in all of them.** Your name and picture are the same everywhere, and changing them in one changes them in all. Someone who is in two communities with you can see that you are in both.
 - **Everything else is separate:** your role, the members, the rooms, invites, bans and leaving. You can own one community and be banned from another.
 - **Each has its own storage and connections**, so erasing one, or a problem in one, does not touch the others.
 
@@ -57,10 +57,11 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 | --- | --- | --- | --- | --- |
 | Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
 | Make invite codes, and manage their own | yes | unless turned off | if turned on | if turned on |
-| Rename the community, turn User Invite Codes on or off | yes | yes | | |
+| Rename the community, set or remove its icon, turn User Invite Codes on or off | yes | yes | | |
 | Turn Admin Invite Codes on or off | yes | | | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
 | Remove and ban members, with or without everything they posted | yes | yes | yes | |
+| Remove the picture of someone whose role is not above theirs | yes | yes | yes | |
 | See the ban list and unban people | yes | yes | | |
 | See that a message was removed, and by whom | yes | yes | | |
 | Pin in rooms | yes | yes | yes | |
@@ -98,6 +99,15 @@ Admins and the owner find these switches under **Community settings**, in the me
 - Turning it off deletes all their codes for good, after a confirmation. Turning it on again does not bring any back.
 - The switches are independent, and the owner's codes are never affected.
 - What counts is the role that someone has at that moment. If a member becomes an admin, their codes are an admin's codes from then on. If Admin Invite Codes is off by then, they stop working.
+
+## Pictures
+
+- **Community icon.** Admins and the owner upload, change or remove it under **Community settings**. Every member sees it in their list of communities.
+- **Your picture.** Click your name, then **Add your picture**. You set it once, and it shows beside your name in all your communities and on all your devices. Only you can set it.
+- **Removing somebody's picture.** Mods, admins and the owner can do that from the member list, without banning the person. It covers only that community, and does not work on someone with a higher role. The person can choose another picture.
+- The app cuts out the middle square and makes it at most 256 pixels wide. That also drops hidden details of a photo, such as where it was taken.
+- Every member's app fetches the pictures as soon as it can, so they reach people while whoever set them is offline. Without a picture, the initials show.
+- A picture that was changed or removed disappears at once, and is erased from members' devices about a minute later, or when they are next online. The same goes for the picture of someone who leaves or is banned.
 
 ## Moderating posts and people
 
@@ -160,6 +170,7 @@ The limits of deleting by hand apply here too, see below.
 - Files can be up to 100 MB each, ten to a message.
 - There are no installers yet; it runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
+- Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
 - Every member must run a version with the same rules. Changing `lib/rules.js` after launch needs a planned upgrade, because peers that disagree on the rules see different histories.
 
 ## How it is put together
@@ -186,4 +197,5 @@ npm run test:ui:polls
 npm run test:ui:expiry
 npm run test:ui:moderation
 npm run test:ui:invites
+npm run test:ui:pictures
 ```

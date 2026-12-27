@@ -58,7 +58,8 @@
     "test:ui:polls": "node test/polls-ui.js",
     "test:ui:expiry": "node test/expiry-ui.js",
     "test:ui:moderation": "node test/moderation-ui.js",
-    "test:ui:invites": "node test/invites-ui.js"
+    "test:ui:invites": "node test/invites-ui.js",
+    "test:ui:pictures": "node test/pictures-ui.js"
   },
   "engines": {
     "node": ">=22"

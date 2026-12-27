@@ -2,12 +2,15 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
+const Account = require('../lib/account')
+const Client = require('../lib/client')
 const Community = require('../lib/community')
+const identity = require('../lib/identity')
 const rules = require('../lib/rules')
 
 async function setup(t) {
   const testnet = await createTestnet(4)
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aavant-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-'))
   const open = new Set()
   t.teardown(
     async () => {
@@ -19,9 +22,29 @@ async function setup(t) {
   )
 
   async function peer(name, opts = {}) {
-    const p = new Community(path.join(root, name), {
+    const p = await person(path.join(root, name), {
       bootstrap: testnet.bootstrap,
       maintainDelay: 300,
+      ...opts
+    })
+    p.errors = []
+    p.on('error', (err) => p.errors.push(err))
+    p.stop = async () => {
+      open.delete(p)
+      await p.close()
+    }
+    await p.open()
+    open.add(p)
+    return p
+  }
+
+  // A whole device, which can be in several communities.
+  async function client(name, opts = {}) {
+    const p = new Client(path.join(root, name), {
+      bootstrap: testnet.bootstrap,
+      maintainDelay: 300,
+      linger: 300,
+      syncDelay: 50,
       ...opts
     })
     p.errors = []
@@ -64,7 +87,36 @@ async function setup(t) {
     return p
   }
 
-  return { root, peer, community, member, device, ready }
+  const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
+  return { root, bootstrap, client, peer, community, member, device, ready }
+}
+
+// One community and its account, without the client that normally connects the two.
+async function person(dir, opts) {
+  const account = new Account(path.join(dir, 'account.json'), opts)
+  await account.open()
+  const p = new Community(dir, { ...opts, account })
+  const { create, join, link, recover } = p
+  p.create = async ({ community, name }) => {
+    await account.start(name)
+    await create.call(p, { community })
+  }
+  p.join = async ({ invite, name }) => {
+    await account.start(name)
+    await join.call(p, { invite })
+  }
+  p.link = async ({ code }) => {
+    await account.adopt(Community.parseLink(code).member)
+    await link.call(p, { code })
+  }
+  p.recover = async ({ phrase, others }) => {
+    const { locator, secret } = identity.fromPhrase(phrase)
+    await account.recover(secret)
+    await recover.call(p, { locator, secret, others })
+  }
+  p.recoveryPhrase = () => ({ phrase: account.phrase(Buffer.from(p.locator, 'hex')) })
+  p.confirmPhrase = () => account.confirmPhrase()
+  return p
 }
 
 async function until(check, what = 'condition', ms = 30000) {
@@ -103,4 +155,4 @@ async function dump(peer) {
   return JSON.stringify(out)
 }
 
-module.exports = { setup, until, texts, forge, synced }
+module.exports = { setup, person, until, texts, forge, synced }

@@ -1,61 +1,58 @@
 #!/usr/bin/env node
-// An always-on member. Leave it running on any computer so that messages and files reach people
-// who are never online at the same time, and so that new members can join at any hour.
+// An always-on member of one or more communities. Leave it running on any computer so that
+// messages and files reach people who are never online at the same time, and so that new members
+// can join at any hour.
 const { parseArgs } = require('util')
-const Community = require('../lib/community')
+const Client = require('../lib/client')
 
 const { values } = parseArgs({
   options: {
-    storage: { type: 'string', default: './aavant-peer' },
-    invite: { type: 'string' },
+    storage: { type: 'string', default: './peer-data' },
+    invite: { type: 'string', multiple: true, default: [] },
     name: { type: 'string', default: 'Always-on peer' },
     bootstrap: { type: 'string' }
   }
 })
 
+const log = (...args) => console.log(new Date().toISOString(), ...args)
+
 async function main() {
-  const bootstrap = values.bootstrap ? values.bootstrap.split(',') : undefined
-  const community = new Community(values.storage, {
+  const client = new Client(values.storage, {
     mirror: true,
-    bootstrap,
+    bootstrap: values.bootstrap ? values.bootstrap.split(',') : undefined,
     deviceName: values.name
   })
-  community.on('error', (err) => console.error(new Date().toISOString(), err.message))
-  // Exit with an error, so that whatever keeps this running starts it again.
-  community.on('crash', () => process.exit(1))
-  await community.open()
+  client.on('error', (err) => console.error(new Date().toISOString(), err.message))
+  await client.open()
 
-  let state = await community.state()
-  if (state.status === 'outdated') {
-    console.error('This folder holds a community from an earlier version. Use an empty folder and a new invite.')
-    await community.close()
+  // The same command can be run again and again, so an invite that was used already is no problem.
+  for (const invite of values.invite) {
+    if (!client.has({ invite })) await client.join({ invite, name: values.name })
+  }
+  if ((await client.state()).communities.length === 0) {
+    console.error('First run: pass an invite code with --invite <code>')
+    await client.close()
     process.exit(1)
   }
-  if (state.status === 'new') {
-    if (!values.invite) {
-      console.error('First run: pass an invite code with --invite <code>')
-      await community.close()
-      process.exit(1)
-    }
-    await community.join({ invite: values.invite, name: values.name })
-  }
 
-  let last = ''
+  const last = new Map()
   let checking = false
   const report = async () => {
-    if (checking || community.closed) return
+    if (checking || client.closed) return
     checking = true
     try {
-      state = await community.state()
-      const where = state.community ? ` in ${state.community}` : ''
-      const line = `${state.status}${where}, connected to ${state.peers}`
-      if (line !== last) console.log(new Date().toISOString(), line)
-      last = line
+      const { communities, unsavedPhrase } = await client.state()
+      for (const { id, status, community, peers, message } of communities) {
+        const where = community ? ` in ${community}` : ''
+        const line = `${status}${where}, connected to ${peers}${message ? ': ' + message : ''}`
+        if (line !== last.get(id)) log(line)
+        last.set(id, line)
+      }
       // Nobody will write this peer's recovery phrase down. If it is lost, invite a new one.
-      if (state.status === 'ready' && state.unsavedPhrase) await community.confirmPhrase()
-      if (state.status === 'removed') {
-        console.error('This peer was removed from the community.')
-        await stop()
+      if (unsavedPhrase) await client.confirmPhrase()
+      if (communities.every((c) => !['ready', 'syncing', 'joining'].includes(c.status))) {
+        console.error('This peer is not in any community. Use an empty folder and a new invite.')
+        await stop(1)
       }
     } finally {
       checking = false
@@ -63,13 +60,13 @@ async function main() {
   }
   const timer = setInterval(() => report().catch(console.error), 2000)
 
-  async function stop() {
+  async function stop(code) {
     clearInterval(timer)
-    await community.close()
-    process.exit(0)
+    await client.close()
+    process.exit(code)
   }
-  process.on('SIGINT', stop)
-  process.on('SIGTERM', stop)
+  process.on('SIGINT', () => stop(0))
+  process.on('SIGTERM', () => stop(0))
 }
 
 main().catch((err) => {

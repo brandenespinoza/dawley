@@ -32,7 +32,7 @@ export function newPoll({ isPicture, create }) {
 
   async function choose(check) {
     problem.textContent = ''
-    const { result, error } = await window.aavant.pickFiles()
+    const { result, error } = await window.bridge.pickFiles()
     if (error !== undefined) problem.textContent = error
     else if (result.length && check && !isPicture(result[0])) problem.textContent = 'Choose a picture'
     else return result[0] || null

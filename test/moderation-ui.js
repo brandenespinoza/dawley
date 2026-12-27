@@ -7,12 +7,12 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const Community = require('../lib/community')
-const { until, texts, synced } = require('./helpers')
+const Client = require('../lib/client')
+const { person, until, texts, synced } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aavant-moderation-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-moderation-'))
 const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
 async function main() {
@@ -21,16 +21,17 @@ async function main() {
   const peers = []
   let app = null
   const open = async (folder) => {
-    const p = new Community(path.join(dir, folder), { bootstrap: testnet.bootstrap, maintainDelay: 300 })
+    const p = await person(path.join(dir, folder), { bootstrap: testnet.bootstrap, maintainDelay: 300 })
     await p.open()
     return p
   }
   try {
     const file = path.join(dir, 'offer.png')
     fs.writeFileSync(file, picture)
-    const owner = await open('owner/community')
-    await owner.create({ community: 'Aavant', name: 'Branden' })
-    await owner.confirmPhrase()
+    const client = new Client(path.join(dir, 'owner', 'data'), { bootstrap: testnet.bootstrap })
+    await client.open()
+    const owner = client.get(await client.create({ community: 'Maple Street', name: 'Branden' }))
+    await client.confirmPhrase()
     const invite = await owner.createInvite()
     for (const name of ['Dana Fox', 'Ana Ruiz', 'Max Quick']) {
       const p = await open(name)
@@ -54,7 +55,7 @@ async function main() {
     await synced(owner, ...peers)
     await dana.remove({ id: offer })
     await synced(owner, ...peers)
-    await owner.close()
+    await client.close()
 
     const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
     const args = [root, '--storage', path.join(dir, 'owner'), '--bootstrap', bootstrap]
@@ -121,7 +122,7 @@ async function main() {
     await until(async () => (await texts(ana, room)).includes('Goodbye'), 'the message arrives')
     await page.locator('.community-name').click()
     await page.getByRole('menuitem', { name: 'Leave community' }).click()
-    const leave = page.locator('dialog', { hasText: 'Leave Aavant?' })
+    const leave = page.locator('dialog', { hasText: 'Leave Maple Street?' })
     assert.equal(await leave.getByLabel('Also erase everything I posted here').isChecked(), false)
     await leave.getByLabel('Also erase everything I posted here').check()
     await shot('5-leave')

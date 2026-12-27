@@ -1,6 +1,6 @@
-# Aavant
+# Peer-to-peer community chat
 
-Peer-to-peer community chat for the desktop. There is no chat server: the community lives on its members' devices, built on [Pear's peer-to-peer modules](https://docs.pears.com/p2p/).
+Community chat for the desktop. There is no chat server: each community lives on its members' devices, built on [Pear's peer-to-peer modules](https://docs.pears.com/p2p/).
 
 ## Run it
 
@@ -16,28 +16,38 @@ Choose **Start a community** to become its owner, then **Members > Invite people
 To try it with two people on one computer, start a second copy with its own storage folder:
 
 ```sh
-npm start -- --storage /tmp/aavant-second
+npm start -- --storage /tmp/chat-second
 ```
+
+## Several communities
+
+You can start and join as many communities as you like. They are listed on the left, with the number of unread messages. Click one to switch to it, or press Command or Ctrl with its number. The **+** below them adds another.
+
+- **You are the same person in all of them.** Your name is the same everywhere, and changing it in one changes it in all. Someone who is in two communities with you can see that you are in both.
+- **Everything else is separate:** your role, the members, the rooms, invites, bans and leaving. You can own one community and be banned from another.
+- **Each has its own storage and connections**, so erasing one, or a problem in one, does not touch the others.
 
 ## Your devices and your recovery phrase
 
-You are one person on all your devices, with the same name, role and messages, on up to ten devices.
+You are one person on all your devices, with the same name, communities, roles and messages, on up to ten devices.
 
-- **Add a device.** On a device you already use, click your name, then **Your devices > Link a device**. Paste the code into **Link this device** on the new one. The code works once and stops working when you close the window.
+- **Add a device.** On a device you already use, click your name, then **Your devices > Link a device**. Paste the code into **Link this device** on the new one. The code works once and stops working when you close the window. The new device gets all your communities. What you join or create later on one device appears on the others.
 - **Save your recovery phrase.** The app asks for this on your first device. The 24 words are the only way back in if you lose every device, and whoever has them can act as you. Once you confirm that you wrote them down, they are erased from the device and cannot be shown again. A lost phrase cannot be replaced.
-- **Lose a device.** Sign it out from **Your devices** on another one. If you have no other, choose **Use your recovery phrase** on a new device and leave **Sign out all my other devices** on. An owner gets ownership back the same way.
+- **Lose a device.** Sign it out from **Your devices** on another one, which covers all your communities. If you have no other, choose **Use your recovery phrase** on a new device and leave **Sign out all my other devices** on. An owner gets ownership back the same way.
 
-Linking needs the device that shows the code to be online. Recovery needs any other device in the community online, such as the always-on peer. A signed-out device keeps what it already received.
+One phrase covers all your communities, also those you join later. It leads to one of them, and a list that only your phrase can open is kept there and leads to the others. The list is kept in each of your communities. If nobody in the first one is online, or it no longer exists, add an invite code from any other of your communities to your phrase.
+
+Linking needs the device that shows the code to be online. Recovery needs any other device online in each community, such as its always-on peer. A signed-out device keeps what it already received.
 
 ## Keep an always-on peer running
 
 Messages travel directly between members, so somebody who has them must be online. Run this on any computer that stays on, such as a small server or a spare machine:
 
 ```sh
-npm run peer -- --storage ./aavant-peer --invite <code>
+npm run peer -- --storage ./peer-data --invite <code>
 ```
 
-It joins as a member named "Always-on peer", keeps a copy of every message and file, and lets invited people in at any hour. After the first run it needs only `--storage`. Make it a mod, so that it can also replace the community key when someone signs out a device while no mod, admin or owner is online. It can read the community's messages, so run it on a machine you trust.
+It joins as a member named "Always-on peer", keeps a copy of every message and file, and lets invited people in at any hour. After the first run it needs only `--storage`. One peer can serve several communities: give it one `--invite` for each, at the start or later. Make it a mod, so that it can also replace the community key when someone signs out a device while no mod, admin or owner is online. It can read the community's messages, so run it on a machine you trust.
 
 ## Roles
 
@@ -66,7 +76,7 @@ These rules are enforced by every member's copy of the app, in `lib/rules.js`. A
 - **Removing a person** also bans them from this community. They cannot rejoin, even with a new invite, until an admin or the owner chooses **Unban** in the ban list, below the members. After that they need an invite and come back as an ordinary member.
 - **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
 - **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. Admins and the owner see the same markers as for messages that you delete yourself. Your name stays in the community's records.
-- A ban recognises a person by their identity, the one behind their recovery phrase. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone cancels all open invites, so be careful who gets the next one. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
+- A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone cancels all open invites, so be careful who gets the next one. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
@@ -111,7 +121,10 @@ The limits of deleting by hand apply here too, see below.
 ## Known limits
 
 - Link a second device instead of copying the data folder to it. A copied folder corrupts that member's log.
-- Erasing the community from a device also erases the person's identity there. For now, someone who does that and is invited back joins as a new person, also after a ban.
+- A device belongs to one person. To use a device that already has communities as somebody else, sign it out or leave those communities first.
+- To sign out a device, another of your devices has to be in all the same communities.
+- Whoever has one of your devices can join new communities as you, even after you sign it out. They cannot get back into yours.
+- Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - Files can be up to 100 MB each, ten to a message.
 - There are no installers yet; it runs from source.
@@ -122,17 +135,22 @@ The limits of deleting by hand apply here too, see below.
 
 | Folder | What it does |
 | --- | --- |
-| `lib/` | The community itself: rules, keys, files, connections. Runs on Bare and on Node.js, with no desktop code, so an Android app can reuse it. |
+| `lib/` | `client.js` holds all communities on a device, `account.js` the person, and `community.js` one community: keys, files, connections. `rules.js` is what every member enforces. Runs on Bare and on Node.js, with no desktop code, so an Android app can reuse it. |
 | `workers/` | Runs `lib/` in a Bare process beside the window |
 | `electron/` | The window, file dialogs and the bridge between the two |
 | `renderer/` | The interface: plain HTML, CSS and JavaScript, no build step |
 | `bin/peer.js` | The always-on peer |
+
+## The app's name
+
+The name is only in `productName` in `package.json`. Folders, network protocols and keys use neutral names, so changing it breaks nothing.
 
 ## Test
 
 ```sh
 npm test          # rules, encryption, offline delivery, ownership, devices and recovery, with several peers
 npm run test:ui   # drives real app windows; on Linux without a screen, prefix with xvfb-run -a
+npm run test:ui:communities
 npm run test:ui:polls
 npm run test:ui:expiry
 npm run test:ui:moderation

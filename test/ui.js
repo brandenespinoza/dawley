@@ -10,7 +10,7 @@ const createTestnet = require('hyperdht/testnet')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aavant-ui-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-ui-'))
 const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
 async function main() {
@@ -44,7 +44,7 @@ async function main() {
     const { app: ownerApp, page: owner } = await launch('owner')
     await owner.getByRole('heading', { name: 'Start a community' }).waitFor()
     await shot(owner, '1-welcome')
-    await owner.locator('form').nth(1).getByLabel('Community name').fill('Aavant')
+    await owner.locator('form').nth(1).getByLabel('Community name').fill('Maple Street')
     await owner.locator('form').nth(1).getByLabel('Your name').fill('Branden')
     await owner.getByRole('button', { name: 'Create community' }).click()
 
@@ -157,6 +157,19 @@ async function main() {
     await ben.getByRole('button', { name: 'Erase it from this device' }).click()
     await ben.getByRole('heading', { name: 'Join a community' }).waitFor()
 
+    // The ban still holds there, in the same open window and with a new code.
+    await mod.getByRole('button', { name: 'Invite people' }).click()
+    const later = await mod.locator('dialog textarea').inputValue()
+    assert.notEqual(later, invite)
+    await mod.keyboard.press('Escape')
+    await ben.getByLabel('Invite code').fill(later)
+    await ben.getByRole('button', { name: 'Join' }).click()
+    await ben.getByRole('heading', { name: 'You can’t join this community' }).waitFor()
+    assert.equal(await mod.locator('.members li', { hasText: 'Ben' }).count(), 0)
+    await shot(ben, '8-refused')
+    await ben.getByRole('button', { name: 'Back' }).click()
+    await ben.getByRole('heading', { name: 'Join a community' }).waitFor()
+
     // Ana links a second device, which has her name and role, then loses the first one.
     await mod.locator('.me').click()
     await mod.getByRole('menuitem', { name: 'Your devices' }).click()
@@ -183,8 +196,10 @@ async function main() {
     await mod.getByText('This device is signed out').waitFor()
 
     // Leftovers from a version with other rules can be erased.
-    const leftovers = path.join(dir, 'old', 'community')
+    const data = path.join(dir, 'old', 'data')
+    const leftovers = path.join(data, 'communities', 'aa')
     fs.mkdirSync(leftovers, { recursive: true })
+    fs.writeFileSync(path.join(data, 'communities.json'), JSON.stringify({ communities: ['aa'] }))
     fs.writeFileSync(path.join(leftovers, 'local.json'), JSON.stringify({ key: '00', encryptionKey: '00' }))
     const { page: old } = await launch('old')
     await old.getByRole('heading', { name: 'Made with an earlier version' }).waitFor()

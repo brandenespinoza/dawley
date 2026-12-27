@@ -5,6 +5,9 @@ const path = require('path')
 const FramedStream = require('framed-stream')
 const PearRuntime = require('pear-runtime')
 
+// The only place that has the app's name. Nothing that is stored or sent depends on it.
+const { productName: APP_NAME } = require('../package.json')
+
 const TYPES = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
@@ -17,8 +20,10 @@ const { values: flags } = parseArgs({
   strict: false
 })
 
-app.setName('Aavant')
-// A separate storage folder makes a separate member, so two copies can run side by side.
+app.setName(APP_NAME)
+// This stays the same if the app gets another name, so that nobody loses their data.
+app.setPath('userData', path.join(app.getPath('appData'), 'p2p-community'))
+// A separate storage folder makes a separate person, so two copies can run side by side.
 if (typeof flags.storage === 'string') app.setPath('userData', path.resolve(flags.storage))
 
 let win = null
@@ -47,7 +52,7 @@ function start() {
 }
 
 function startWorker() {
-  const args = [path.join(app.getPath('userData'), 'community')]
+  const args = [path.join(app.getPath('userData'), 'data')]
   if (typeof flags.bootstrap === 'string') args.push(flags.bootstrap)
   const child = PearRuntime.run(require.resolve('../workers/main.js'), args)
   child.stderr.on('data', (data) => console.error(data.toString().trimEnd()))
@@ -68,16 +73,16 @@ function startWorker() {
     for (const { reject } of pending.values()) reject(new Error('The chat backend stopped'))
     pending.clear()
     if (quitting) return
-    emit({ event: 'fatal', message: `The chat backend stopped (code ${code}). Restart Aavant.` })
+    emit({ event: 'fatal', message: `The chat backend stopped (code ${code}). Restart ${APP_NAME}.` })
   })
 }
 
-function call(method, args) {
+function call(method, args, community) {
   return new Promise((resolve, reject) => {
-    if (!worker) return reject(new Error('The chat backend is not running. Restart Aavant.'))
+    if (!worker) return reject(new Error(`The chat backend is not running. Restart ${APP_NAME}.`))
     const id = nextId++
     pending.set(id, { resolve, reject })
-    worker.write(JSON.stringify({ id, method, args }))
+    worker.write(JSON.stringify({ id, method, args, community }))
   })
 }
 
@@ -91,10 +96,11 @@ function createWindow() {
     height: 760,
     minWidth: 720,
     minHeight: 480,
-    title: 'Aavant',
+    title: APP_NAME,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#141917' : '#f3f6f4',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: ['--app-name=' + APP_NAME],
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -127,12 +133,12 @@ const handle = (channel, fn) =>
     }
   })
 
-handle('call', (method, args) => {
+handle('call', (method, args, community) => {
   if (method === 'saveFile') throw new Error('Unknown request')
   for (const file of filesIn(method, args)) {
     if (!allowedFiles.has(file.path)) throw new Error('Choose that file again')
   }
-  return call(method, args)
+  return call(method, args, community)
 })
 
 handle('pick-files', async () => {
@@ -152,19 +158,19 @@ function describeFile(file, type) {
   return { path: file, name: path.basename(file), type, size: stat.size }
 }
 
-handle('save-file', async ({ id, index, name }) => {
+handle('save-file', async ({ community, id, index, name }) => {
   // The name was chosen by another member, so keep only its last part.
   const safe = path.basename(String(name).replace(/[\\/:*?"<>|\0]/g, '_')).replace(/^\.+/, '')
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
     defaultPath: path.join(app.getPath('downloads'), safe || 'file')
   })
   if (canceled) return false
-  await call('saveFile', { id, index, to: filePath })
+  await call('saveFile', { id, index, to: filePath }, community)
   return true
 })
 
 handle('temp-file', async (name, type, data) => {
-  const dir = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'aavant-'))
+  const dir = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'attachment-'))
   const file = path.join(dir, path.basename(name) || 'pasted')
   await fs.promises.writeFile(file, Buffer.from(data))
   allowedFiles.add(file)

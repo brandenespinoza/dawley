@@ -32,10 +32,10 @@ You can start and join as many communities as you like. They are listed on the l
 You are one person on all your devices, with the same name, communities, roles and messages, on up to ten devices.
 
 - **Add a device.** On a device you already use, click your name, then **Your devices > Link a device**. Paste the code into **Link this device** on the new one. The code works once and stops working when you close the window. The new device gets all your communities. What you join or create later on one device appears on the others.
-- **Save your recovery phrase.** The app asks for this on your first device. The 24 words are the only way back in if you lose every device, and whoever has them can act as you. Once you confirm that you wrote them down, they are erased from the device and cannot be shown again. A lost phrase cannot be replaced.
+- **Save your recovery phrase.** The app asks for this on your first device. The 12 words are the only way back in if you lose every device, and whoever has them can act as you. Once you confirm that you wrote them down, they are erased from the device and cannot be shown again. A lost phrase cannot be replaced.
 - **Lose a device.** Sign it out from **Your devices** on another one, which covers all your communities. If you have no other, choose **Use your recovery phrase** on a new device and leave **Sign out all my other devices** on. An owner gets ownership back the same way.
 
-One phrase covers all your communities, also those you join later. It leads to one of them, and a list that only your phrase can open is kept there and leads to the others. The list is kept in each of your communities. If nobody in the first one is online, or it no longer exists, add an invite code from any other of your communities to your phrase.
+One phrase covers all your communities, also those you join later. It leads to one of them, through a small record on the public network that Hyperswarm uses, which only your phrase can open. A list that only your phrase can open is kept in that community and leads to the others. The list is kept in each of your communities. The network drops the record after two days, so the members' devices keep putting it back. If nobody in the first one is online, or it no longer exists, add an invite code from any other of your communities to your phrase.
 
 Linking needs the device that shows the code to be online. Recovery needs any other device online in each community, such as its always-on peer. A signed-out device keeps what it already received.
 

@@ -78,7 +78,7 @@ async function main() {
     // Save the recovery phrase, after getting the check wrong once.
     await ana.getByRole('button', { name: 'Save your recovery phrase' }).click()
     const words = await ana.locator('.phrase li').allTextContents()
-    assert.equal(words.length, 24)
+    assert.equal(words.length, 12)
     await shot(ana, '5-phrase')
     await ana.getByRole('button', { name: 'I wrote them down' }).click()
     await ana.getByRole('heading', { name: 'Check your phrase' }).waitFor()
@@ -189,7 +189,7 @@ async function main() {
 
     const { page: fresh } = await launch('fresh')
     await fresh.getByRole('button', { name: 'Use your recovery phrase' }).click()
-    await fresh.getByLabel('Your 24 words, in order').fill(words.join(' '))
+    await fresh.getByLabel('Your 12 words, in order').fill(words.join(' '))
     await shot(fresh, '7-recover')
     await fresh.locator('dialog').getByRole('button', { name: 'Recover' }).click()
     await fresh.locator('.me', { hasText: 'Ana Ruiz' }).waitFor()

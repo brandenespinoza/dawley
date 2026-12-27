@@ -68,7 +68,7 @@ After that, Dawley opens like any other app.
 
 If macOS asks whether Dawley may find devices on your local network, or whether `bare` may accept incoming connections, click **Allow**. `bare` is the part of Dawley that connects to other members.
 
-**To update,** quit Dawley, drag the new version onto Applications, and choose **Replace**. Dawley does not update itself, and everyone in a community should use the same version. macOS will probably ask you to allow the new version again.
+**Updates.** Versions after 0.1.2 update themselves: Dawley downloads a new version and offers to restart. To get from 0.1.2 or earlier to a newer version, quit Dawley, drag the new version onto Applications, and choose **Replace**. macOS will probably ask you to allow it again.
 
 ### On Linux, or from the source code
 

@@ -32,6 +32,7 @@ const lastRooms = new Map() // community id -> room id
 let side = null
 const drafts = new Map()
 const pictures = new Map()
+let newVersion = null // of the app itself, once it is downloaded
 let faces = new Map() // member -> their picture, in the community on screen
 
 // ---- Refreshing ----
@@ -91,6 +92,7 @@ const show = (id) => {
 
 window.bridge.onEvent((message) => {
   if (message.event === 'update') refresh()
+  else if (message.event === 'app-update') showUpdate(message.version)
   else if (message.event === 'fatal') {
     layout = null
     screen = 'fatal'
@@ -98,6 +100,19 @@ window.bridge.onEvent((message) => {
   } else console.warn(message.message)
 })
 window.addEventListener('focus', refresh)
+window.bridge.appUpdate().then(({ result }) => showUpdate(result))
+
+// The new version is installed when the app quits. This only offers to do that now.
+function showUpdate(version) {
+  newVersion = version || null
+  if (layout) layout.update.hidden = newVersion === null
+  if (state && state.status === 'update-needed') {
+    screen = null
+    refresh()
+  }
+}
+const updateButton = (attrs) =>
+  h('button', { type: 'button', ...attrs, onclick: () => attempt(window.bridge.restart().then(unwrap)) }, h('strong', {}, `Restart to update ${APP}`))
 
 function notify(previous) {
   const ready = client.communities.filter((c) => c.status === 'ready')
@@ -282,6 +297,12 @@ const SCREENS = {
   syncing: () => card('Catching up', h('p', {}, 'Getting the community’s history from other members.')),
   removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages, and cannot rejoin unless an admin or the owner takes you off the ban list.'),
   'signed-out': () => over('This device is signed out', 'You signed it out from another of your devices, or recovered your account. It no longer receives messages.', forgetSignedOut),
+  'update-needed': () =>
+    card(
+      `This community needs a newer ${APP}`,
+      h('p', {}, newVersion ? 'It is ready. Your messages and settings stay as they are.' : `${APP} looks for it every hour, and downloads it by itself. Your messages and settings stay as they are.`),
+      newVersion && updateButton({ class: 'button' })
+    ),
   outdated: () => over('Made with an earlier version', `This version of ${APP} cannot open the community on this device. Erase it here, then start a new one or join with a new invite.`),
   purging: () =>
     over('You left', `Nobody has received your request to erase your content yet. Keep ${APP} open until this message changes; you can use your other communities meanwhile. If you erase the community from this device now, your content stays with the others.`),
@@ -344,6 +365,7 @@ function buildLayout() {
     sidebar: h('div', { class: 'sidebar-body' }),
     title: h('button', { type: 'button', class: 'community-name', onclick: communityMenu }),
     foot: h('button', { type: 'button', class: 'me', onclick: accountMenu }),
+    update: updateButton({ class: 'update-notice', hidden: newVersion === null }),
     phrase: h('button', { type: 'button', class: 'phrase-notice', hidden: true, onclick: savePhrase }, h('strong', {}, 'Save your recovery phrase'), h('span', {}, 'Without it, losing this device means losing your account.')),
     search: h('input', { type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', oninput: () => runSearch() }),
     header: h('header', { class: 'room-header' }),
@@ -355,7 +377,7 @@ function buildLayout() {
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.phrase, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.update, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )

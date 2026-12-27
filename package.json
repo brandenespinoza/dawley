@@ -5,6 +5,10 @@
   "description": "Peer-to-peer community chat: rooms, broadcast channels and moderation, with no central server",
   "private": true,
   "license": "MIT",
+  "updates": {
+    "url": "https://github.com/brandenespinoza/dawley/releases/latest/download/",
+    "key": "MCowBQYDK2VwAyEAr3pm+N+3Hr8pXaPcS9+KLl/gpmeolawMAKRGahPluDo="
+  },
   "type": "commonjs",
   "main": "electron/main.js",
   "dependencies": {

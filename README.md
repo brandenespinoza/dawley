@@ -73,11 +73,24 @@ A person has one vote, however many devices they use. Polls cannot be edited aft
 
 The app hides unfinished results and quiz answers, but there is no server to keep them secret. **Someone with a modified app can see both.** They could also backdate a vote to get past a time limit. Ending a poll by hand stops votes from everyone.
 
+## Deleting old content automatically
+
+Each room and channel can have its own time limit, in days, weeks or months of 30 days. Any admin can set, change or remove it when creating or editing the room or channel, and everyone sees it at the top.
+
+- It covers everything: messages, files, polls with their votes, and pinned messages. A channel post takes its comments with it.
+- Unlike in Telegram, it also covers what was posted before the limit was set. The app says how many messages that deletes and asks first.
+- The time counts from posting. Editing a message or reacting to it does not extend it.
+- Making the limit longer or removing it does not bring anything back.
+
+Every app hides expired messages on time by its own clock, and erases their files from its own storage within about an hour, or when it next starts. The always-on peer does the same. An admin's app then deletes the messages from the community's current data. Until one has been online, they are hidden, not deleted. The same goes for the last messages in a room that has gone quiet, until somebody posts again: the time counts only up to the newest message, so that an admin's computer with a wrong clock cannot empty a room for everyone.
+
+The limits of deleting by hand apply here too, see below.
+
 ## What privacy means here
 
 - Messages, names and files are encrypted. Only members hold the keys.
 - Removing someone or signing out a device replaces the community key, and removal cancels open invites. The new key is made by the first mod, admin or owner online. Those devices cannot read anything sent afterwards. They can still see that activity happens, and keep what they already received.
-- Deleting a message removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original also stays in the history that members store.
+- Deleting a message removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
 - New members can read past messages.
 - Keys are stored unencrypted in the app's data folder, so protect the device itself.
 
@@ -107,4 +120,5 @@ The app hides unfinished results and quiz answers, but there is no server to kee
 npm test          # rules, encryption, offline delivery, ownership, devices and recovery, with several peers
 npm run test:ui   # drives real app windows; on Linux without a screen, prefix with xvfb-run -a
 npm run test:ui:polls
+npm run test:ui:expiry
 ```

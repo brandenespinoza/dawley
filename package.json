@@ -52,7 +52,8 @@
     "peer": "node bin/peer.js",
     "test": "brittle-node test/*.test.js",
     "test:ui": "node test/ui.js",
-    "test:ui:polls": "node test/polls-ui.js"
+    "test:ui:polls": "node test/polls-ui.js",
+    "test:ui:expiry": "node test/expiry-ui.js"
   },
   "engines": {
     "node": ">=22"

@@ -105,3 +105,7 @@ Stay online while your friend joins, because somebody in the community has to le
 ## Learn more
 
 The [technical notes](docs/technical-notes.md) cover every feature, the full list of roles and permissions, privacy, known limits, and how the app is built. Dawley is built on [Pear](https://docs.pears.com/p2p/), a set of open-source tools for peer-to-peer apps.
+
+## License
+
+[MIT](LICENSE). Anyone may use, change and share the code, as long as they keep the copyright notice.

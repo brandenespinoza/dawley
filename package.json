@@ -4,6 +4,7 @@
   "version": "0.1.2",
   "description": "Peer-to-peer community chat: rooms, broadcast channels and moderation, with no central server",
   "private": true,
+  "license": "MIT",
   "type": "commonjs",
   "main": "electron/main.js",
   "dependencies": {

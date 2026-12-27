@@ -79,7 +79,7 @@ jobs:
     needs: [version, tests]
     if: ${{ !cancelled() && !failure() && needs.version.outputs.build == 'true' }}
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -108,7 +108,7 @@ jobs:
     needs: [version, mac]
     if: ${{ !cancelled() && needs.mac.result == 'success' }}
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:

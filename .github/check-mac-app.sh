@@ -24,3 +24,5 @@ for arch in arm64 x86_64; do lipo "$app/Contents/MacOS/Dawley" -verify_arch "$ar
 
 node test/installed-ui.js "$app/Contents/MacOS/Dawley"
 node test/installed-pictures-ui.js "$app/Contents/MacOS/Dawley"
+# This one changes login items and real app data, so only on a machine that is thrown away.
+[ -z "${CI:-}" ] || node test/installed-available-ui.js "$app/Contents/MacOS/Dawley"

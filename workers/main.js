@@ -19,9 +19,8 @@ const COMMUNITY = new Set([
   'messages', 'message', 'search', 'markRead', 'send', 'edit', 'remove', 'react', 'createPoll',
   'vote', 'closePoll', 'addOption', 'deleteOption', 'polls', 'pollVoters', 'pin', 'createRoom',
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setRole', 'transferOwnership',
-  'removeMember', 'unban', 'deleteAll', 'countPosts', 'invite', 'createInvite', 'revokeInvites',
-  'createLastingInvite', 'revokeLastingInvite', 'createLinkCode', 'cancelLinkCode', 'saveFile',
-  'readImage'
+  'removeMember', 'unban', 'deleteAll', 'countPosts', 'createInvite', 'editInvite', 'deleteInvite',
+  'createLinkCode', 'cancelLinkCode', 'saveFile', 'readImage'
 ])
 
 const client = new Client(dir, { ...options, deviceName })

@@ -6,6 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
+const { inviteFrom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -59,10 +60,7 @@ async function main() {
       await owner.locator('.room-title h1', { hasText: name }).waitFor()
     }
     await owner.getByRole('button', { name: /member/ }).click()
-    await owner.getByRole('button', { name: 'Invite people' }).click()
-    await owner.getByRole('button', { name: 'Show the temporary code' }).click()
-    const invite = await form(owner).locator('textarea').inputValue()
-    await owner.keyboard.press('Escape')
+    const invite = await inviteFrom(ownerApp, owner, 'Website')
 
     const { page: ana } = await launch('ana', 'dark')
     await ana.getByLabel('Invite code').fill(invite)

@@ -32,7 +32,7 @@ async function main() {
     await client.open()
     const owner = client.get(await client.create({ community: 'Maple Street', name: 'Branden' }))
     await client.confirmPhrase()
-    const invite = await owner.createInvite()
+    const invite = await owner.createInvite({ label: 'Test' })
     for (const name of ['Dana Fox', 'Ana Ruiz', 'Max Quick', 'Lee Park']) {
       const p = await open(name)
       peers.push(p)

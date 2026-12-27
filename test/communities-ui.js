@@ -60,7 +60,7 @@ async function main() {
     await ana.getByRole('heading', { name: 'Join a community' }).waitFor()
     assert.equal(await ana.getByLabel('Your name').count(), 0)
     await shot(ana, '1-add')
-    await ana.getByLabel('Invite code').fill(await garden.createInvite())
+    await ana.getByLabel('Invite code').fill(await garden.createInvite({ label: 'Test' }))
     await ana.getByRole('button', { name: 'Join' }).click()
     await title(ana, 'Garden Club')
     await ana.locator('.text', { hasText: 'The tomatoes are in' }).waitFor()

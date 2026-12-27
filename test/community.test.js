@@ -34,7 +34,7 @@ test('rooms: everyone posts, replies, edits, reacts and deletes their own', opts
   await forge(ana, { t: 'delete', id: second, ts: Date.now() })
   await ana.remove({ id: first })
   await synced(owner, ana)
-  t.alike(await texts(owner, room), ['welcome'], 'a user cannot delete the message of another')
+  t.alike(await texts(ana, room), ['welcome'], 'a user cannot delete the message of another')
   t.alike([...owner.errors, ...ana.errors], [])
 })
 

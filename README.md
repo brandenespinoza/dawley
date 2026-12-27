@@ -47,7 +47,7 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 | Invite people | yes | yes | yes | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
 | Remove members, with or without everything they posted | yes | yes | yes | |
-| See, restore and permanently erase what was removed | yes | yes | | |
+| See that a message was removed, and by whom | yes | yes | | |
 | Pin in rooms | yes | yes | yes | |
 | Post and pin in channels | yes | yes | | |
 | Create, edit and delete rooms and channels | yes | yes | | |
@@ -60,15 +60,13 @@ These rules are enforced by every member's copy of the app, in `lib/rules.js`. A
 
 ## Moderating posts and people
 
-- **Deleting somebody else's message** hides it from members and mods. Admins and the owner still see it in place, marked with who removed it and that person's role at the time. They can **restore** it for everyone or **erase it permanently**.
-- **Deleting your own message** erases it at once, for admins too.
-- **Deleting a channel post** takes its comments with it. They come back if the post is restored, except those that were removed before it.
-- **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Options that they added to other people's polls stay, and can be removed one by one. Afterwards, admins restore or erase the messages one by one.
-- A time limit also deletes removed messages, on the same day as it would have otherwise.
+- **Deleting a message**, your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Admins and the owner see a marker in its place: "REMOVED BY" with the name and role of whoever removed it, or "REMOVED BY USER" if its author did.
+- **Deleting a channel post** erases its comments too.
+- **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
+- **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. This also changes the results of polls that have ended. Admins and the owner see the same markers as for messages that you delete yourself. Your name stays in the community's records.
+- A time limit also deletes the markers, on the day that the message would have expired.
 
-The text of a removed message can always be restored. Its files stay on the always-on peer, on the device that they were posted from, and on devices of admins and the owner that had already opened them. Every other device erases them. **Without an always-on peer, a file can be lost before an admin has seen it.** Pictures in removed messages are not shown until an admin asks for them.
-
-Hiding is done by the app: someone with a modified app can still read removed messages, and get their files while a device that holds them is online.
+To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
 
 ## Polls
 
@@ -103,7 +101,7 @@ The limits of deleting by hand apply here too, see below.
 
 - Messages, names and files are encrypted. Only members hold the keys.
 - Removing someone or signing out a device replaces the community key, and removal cancels open invites. The new key is made by the first mod, admin or owner online. Those devices cannot read anything sent afterwards. They can still see that activity happens, and keep what they already received.
-- Deleting your own message, erasing a removed one, or deleting a whole room or channel removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
+- Deleting a message, or a whole room or channel, removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
 - New members can read past messages.
 - Keys are stored unencrypted in the app's data folder, so protect the device itself.
 

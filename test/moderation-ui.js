@@ -1,5 +1,5 @@
-// Moderates a small community in the real app: deletes a post, reviews what a mod removed, and
-// removes a person with everything they posted.
+// Moderates a small community in the real app: deletes a post, sees who removed what,
+// removes a person with everything they posted, and leaves with a purge.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -67,16 +67,12 @@ async function main() {
     const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
     const row = (text) => page.locator('.conversation .message', { hasText: text })
 
-    // What a mod removed is marked, and its picture shows only when asked for.
+    // The owner sees who removed something, but not what it was.
     await page.locator('.row', { hasText: 'General' }).click()
-    await row('90% off').getByText('REMOVED BY Dana Fox (MOD)').waitFor()
+    await page.getByText('REMOVED BY Dana Fox (MOD)').waitFor()
     assert.equal(await page.locator('.removed-by').count(), 1)
-    assert.equal(await page.locator('.picture img').count(), 0)
+    assert.equal(await row('90% off').count(), 0)
     await shot('1-removed')
-    await row('90% off').hover()
-    assert.equal(await row('90% off').getByRole('button', { name: 'Reply' }).count(), 0)
-    await page.getByRole('button', { name: 'Show offer.png' }).click()
-    await page.locator('.picture img').waitFor()
 
     // Remove a person with everything they posted.
     await page.getByRole('button', { name: /member/ }).click()
@@ -87,23 +83,10 @@ async function main() {
     await remove.getByLabel('Also delete everything they posted').check()
     await shot('2-remove-person')
     await remove.getByRole('button', { name: 'Remove', exact: true }).click()
-    await row('Last chance').getByText('REMOVED BY Branden (OWNER)').waitFor()
+    await page.getByText('REMOVED BY Branden (OWNER)').waitFor()
+    await row('Last chance').waitFor({ state: 'detached' })
     await until(async () => (await texts(ana, room)).join() === 'Who is bringing snacks?', 'members see it gone')
     await shot('3-person-removed')
-
-    // Restore one of the two, and erase the other for good.
-    const choose = async (text, label) => {
-      await row(text).hover()
-      await row(text).getByRole('button', { name: 'More actions' }).click()
-      if (label === 'Restore') await shot('5-review-menu')
-      await page.getByRole('menuitem', { name: label }).click()
-    }
-    await choose('Last chance', 'Restore')
-    await row('Last chance').locator('.removed-by').waitFor({ state: 'detached' })
-    await until(async () => (await texts(ana, room)).length === 2, 'members see it again')
-    await choose('90% off', 'Erase permanently')
-    await page.locator('dialog').getByRole('button', { name: 'Erase permanently' }).click()
-    await row('90% off').waitFor({ state: 'detached' })
 
     // Comments: one removed with the person, then the rest with the post.
     await page.locator('.row', { hasText: 'News' }).click()
@@ -117,6 +100,35 @@ async function main() {
     await page.locator('dialog').getByRole('button', { name: 'Delete' }).click()
     await row('meetup').waitFor({ state: 'detached' })
     await until(async () => (await ana._list('msg/' + post + '/')).length === 0, 'comments are erased')
+    await page.getByText('REMOVED BY USER').waitFor()
+
+    // Hand over ownership, then leave with a purge.
+    const own = await until(async () => (await ana.state()).members.find((m) => m.name === 'Branden'))
+    await page.getByRole('button', { name: /member/ }).click()
+    await page.getByRole('button', { name: 'Manage Ana Ruiz' }).click()
+    await page.getByRole('menuitem', { name: 'Transfer ownership' }).click()
+    await page.locator('dialog').getByRole('button', { name: 'Transfer ownership' }).click()
+    await until(() => ana.base.isIndexer && ana.base.system.indexers.length === 1, 'handover')
+    await page.locator('.me', { hasText: 'Admin' }).waitFor()
+    await page.waitForTimeout(3000) // until the app itself knows that the handover is over
+    await page.locator('.row', { hasText: 'General' }).click()
+    await page.locator('.conversation textarea').fill('Goodbye')
+    await page.keyboard.press('Enter')
+    await until(async () => (await texts(ana, room)).includes('Goodbye'), 'the message arrives')
+    await page.locator('.community-name').click()
+    await page.getByRole('menuitem', { name: 'Leave community' }).click()
+    const leave = page.locator('dialog', { hasText: 'Leave Aavant?' })
+    assert.equal(await leave.getByLabel('Also erase everything I posted here').isChecked(), false)
+    await leave.getByLabel('Also erase everything I posted here').check()
+    await shot('5-leave')
+    await leave.getByRole('button', { name: 'Leave' }).click()
+    await page.getByRole('heading', { name: 'Start a community' }).waitFor()
+    const seen = await until(async () => {
+      const { messages } = await ana.messages({ room })
+      return messages.some((m) => m.from === own.key) && messages
+    }, 'the new owner sees markers')
+    assert.ok(seen.filter((m) => m.from === own.key).every((m) => m.removed.self && !m.text))
+    assert.deepEqual((await texts(dana, room)), ['Who is bringing snacks?'])
 
     assert.deepEqual(problems, [])
     console.log('ok: posts and people can be moderated in the app')

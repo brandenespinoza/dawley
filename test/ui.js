@@ -56,6 +56,19 @@ async function main() {
       await owner.locator('.room-title h1', { hasText: name }).waitFor()
     }
     await say(owner, 'Welcome! Say hello **here** or read https://docs.pears.com.')
+    await owner.locator('.row-preview', { hasText: 'You: Welcome! Say hello here or read https://docs.pears.com.' }).waitFor()
+    const previews = {
+      '**bold** __italic__ ~~struck~~ `code`': 'bold italic struck code',
+      '**bold with __italic__ inside**': 'bold with italic inside',
+      'before```a **b**```after': 'before a **b** after',
+      '2 ** 3, snake__case and ~~ alone': '2 ** 3, snake__case and ~~ alone',
+      'see https://example.com/a__b__c.': 'see https://example.com/a__b__c.'
+    }
+    const shown = await owner.evaluate(async (texts) => {
+      const { plain } = await import('./dom.js')
+      return texts.map(plain)
+    }, Object.keys(previews))
+    assert.deepEqual(shown, Object.values(previews))
 
     await owner.getByRole('button', { name: /member/ }).click()
     const invite = await inviteFrom(ownerApp, owner, 'Website')

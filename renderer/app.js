@@ -1,4 +1,4 @@
-import { h, icon, iconButton, rich, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
+import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
@@ -383,7 +383,9 @@ function renderSidebar() {
   )
 }
 
-const preview = (m) => (m.poll ? 'Poll: ' + m.poll.question : '') || m.text.replace(/\s+/g, ' ').slice(0, 120) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
+const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
+// Text that is nothing but formatting marks is shown as typed.
+const preview = (m) => (m.poll ? 'Poll: ' + m.poll.question : '') || oneLine(plain(m.text)) || oneLine(m.text) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
 
 function roomRow(room) {
   return h(

@@ -88,8 +88,16 @@ async function setup(t) {
   }
 
   const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
-  return { root, bootstrap, client, peer, community, member, device, ready }
+  // Makes the DHT lose every record that it keeps, as it does in time.
+  const forget = () => {
+    for (const { _persistent: kept } of testnet.nodes) if (kept) kept.mutables.clear()
+  }
+
+  return { root, bootstrap, forget, client, peer, community, member, device, ready }
 }
+
+// Where each person's phrase leads. Client looks that up on the DHT.
+const homes = new Map()
 
 // One community and its account, without the client that normally connects the two.
 async function person(dir, opts) {
@@ -110,11 +118,15 @@ async function person(dir, opts) {
     await link.call(p, { code })
   }
   p.recover = async ({ phrase, others }) => {
-    const { locator, secret } = identity.fromPhrase(phrase)
+    const secret = identity.fromPhrase(phrase)
     await account.recover(secret)
+    const locator = Buffer.from(homes.get(account.member), 'hex')
     await recover.call(p, { locator, secret, others })
   }
-  p.recoveryPhrase = () => ({ phrase: account.phrase(Buffer.from(p.locator, 'hex')) })
+  p.recoveryPhrase = () => {
+    homes.set(account.member, p.locator)
+    return { phrase: account.phrase() }
+  }
   p.confirmPhrase = () => account.confirmPhrase()
   return p
 }

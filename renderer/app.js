@@ -318,7 +318,7 @@ const recover = async () => {
   const id = await dialog({
     title: 'Use your recovery phrase',
     body: [
-      field('Your 24 words, in order', { name: 'phrase', multiline: true, rows: 4, required: true, autocomplete: 'off', spellcheck: false }),
+      field('Your 12 words, in order', { name: 'phrase', multiline: true, rows: 4, required: true, autocomplete: 'off', spellcheck: false }),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'others', checked: true }), 'Sign out all my other devices'),
       h('p', {}, 'Leave this on if a device was lost or stolen.'),
       field('Invite code (optional)', { name: 'invite', autocomplete: 'off', spellcheck: false }),
@@ -655,15 +655,15 @@ async function savePhrase() {
   const written = await dialog({
     title: 'Your recovery phrase',
     body: [
-      h('p', {}, 'Write these 24 words down in order and keep them somewhere safe. They are the only way back in if you lose all your devices. Whoever has them can act as you.'),
+      h('p', {}, 'Write these 12 words down in order and keep them somewhere safe. They are the only way back in if you lose all your devices. Whoever has them can act as you.'),
       h('ol', { class: 'phrase' }, words.map((w) => h('li', {}, w)))
     ],
     action: 'I wrote them down',
     submit: () => true
   })
   if (!written) return
-  const first = Math.floor(Math.random() * 12)
-  const asked = [first, first + 1 + Math.floor(Math.random() * 11)]
+  const first = Math.floor(Math.random() * 6)
+  const asked = [first, first + 1 + Math.floor(Math.random() * 6)]
   const saved = await dialog({
     title: 'Check your phrase',
     body: [

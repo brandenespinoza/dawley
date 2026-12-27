@@ -3,8 +3,9 @@ const path = require('path')
 const { spawn } = require('child_process')
 const test = require('brittle')
 const crypto = require('hypercore-crypto')
-const { setup, until, texts, synced } = require('./helpers')
+const { setup, until, texts, forge, synced } = require('./helpers')
 const Community = require('../lib/community')
+const identity = require('../lib/identity')
 const rules = require('../lib/rules')
 
 const opts = { timeout: 120000 }
@@ -230,6 +231,41 @@ test('a recovery phrase brings back every community', opts, async (t) => {
   await inside(third, 'Chess')
   await inside(third, 'Garden')
   for (const p of [ana, cara, fresh, second, third]) t.alike(p.errors, [])
+})
+
+test('members keep a phrase working after the network forgot where it leads', opts, async (t) => {
+  const { client, forget } = await setup(t)
+  const ana = await client('ana')
+  let ben = await client('ben')
+  await ben.create({ community: 'Books', name: 'Ben' })
+  const books = await enter(ben, ana, 'Books', 'Ana')
+  const { phrase } = await ana.recoveryPhrase()
+  t.is(phrase.split(' ').length, 12)
+  await ana.confirmPhrase()
+  const { pointer, member } = ana.account.data
+  t.ok(pointer, 'the pointer outlasts the phrase')
+  const at = ben.get(await inside(ben, 'Books'))
+  await until(() => at._published.has(member), 'Ben keeps the pointer')
+
+  // Whoever has a device but not the phrase cannot lead it astray.
+  const { locator, ...signed } = pointer
+  await forge(ana.get(books), { t: 'pointer', ...signed, seq: signed.seq + 1 })
+  await forge(ana.get(books), { t: 'pointer', ...signed, seq: signed.seq + 1, sig: null, value: {} })
+  await synced(ana.get(books), at)
+  t.alike(await at._get(rules.keys.pointer(member)), signed)
+  await ana.stop()
+
+  await ben.stop()
+  forget()
+  const fresh = await client('fresh')
+  const recovering = fresh.recover({ phrase, others: true })
+  await wait(1500)
+  ben = await client('ben')
+  await recovering
+  await inside(fresh, 'Books')
+  t.is(fresh.account.member, member)
+  await t.exception((await client('other')).recover({ phrase: identity.toPhrase(identity.newSecret()) }), /Nothing was found/)
+  for (const p of [ana, ben, fresh]) t.alike(p.errors, [])
 })
 
 test('nobody can pass for someone else in a community of their own', opts, async (t) => {

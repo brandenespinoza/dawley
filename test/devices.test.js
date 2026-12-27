@@ -73,7 +73,7 @@ test('the owner loses their only device and recovers with the phrase', opts, asy
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
   for (let i = 0; i < 10; i++) await owner.send({ room, text: 'm' + i })
   const { phrase } = owner.recoveryPhrase()
-  t.is(phrase.split(' ').length, 24)
+  t.is(phrase.split(' ').length, 12)
   await owner.confirmPhrase()
   await t.exception(async () => owner.recoveryPhrase(), /no longer on this device/)
   await synced(owner, ana, ben)

@@ -58,6 +58,7 @@ async function main() {
 
     await owner.getByRole('button', { name: /member/ }).click()
     await owner.getByRole('button', { name: 'Invite people' }).click()
+    await owner.getByRole('button', { name: 'Show the temporary code' }).click()
     const invite = await owner.locator('dialog textarea').inputValue()
     await owner.locator('dialog').getByRole('button', { name: 'Close' }).click().catch(() => {})
     if (await owner.locator('dialog').count()) await owner.keyboard.press('Escape')

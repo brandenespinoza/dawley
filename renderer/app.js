@@ -27,7 +27,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
 const pictures = new Map()
@@ -468,6 +468,7 @@ async function renderSide() {
   if (side.kind === 'members') return renderMembers()
   if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'devices') return renderDevices()
+  if (side.kind === 'invites') return state.invites ? renderInvites() : closeSide()
   const post = await api.message(side.post)
   if (!post || post.removed) {
     side = null
@@ -517,7 +518,7 @@ function renderMembers() {
   const members = [...state.members].sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
   layout.side.replaceChildren(
     h('header', { class: 'side-header' }, h('h2', {}, 'Members'), iconButton('close', 'Close members', closeSide)),
-    state.canModerate && h('button', { type: 'button', class: 'button wide', onclick: showInvite }, 'Invite people'),
+    state.canModerate && h('button', { type: 'button', class: 'button wide', onclick: invitePeople }, 'Invite people'),
     h(
       'ul',
       { class: 'members' },
@@ -707,7 +708,7 @@ const removeMember = (m) =>
   dialog({
     title: `Remove and ban ${m.name}?`,
     body: [
-      h('p', {}, 'They stop receiving messages, and cannot rejoin until an admin or the owner takes them off the ban list. Current invites are cancelled. They keep any messages and files already on their device.'),
+      h('p', {}, 'They stop receiving messages, and cannot rejoin until an admin or the owner takes them off the ban list. That holds for every invite code. Temporary codes are cancelled. They keep any messages and files already on their device.'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'posts' }), 'Also delete everything they posted'),
       h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')
     ],
@@ -716,13 +717,72 @@ const removeMember = (m) =>
     submit: (data) => api.removeMember({ key: m.key, posts: data.has('posts') })
   })
 
+// Admins and the owner choose between persistent codes and the temporary one, which is all that mods
+// can give out.
+const invitePeople = () => (state.invites ? ((side = { kind: 'invites' }), refresh()) : showInvite())
+
+function renderInvites() {
+  layout.side.replaceChildren(
+    h('header', { class: 'side-header' }, h('h2', {}, 'Invite codes'), iconButton('close', 'Close invite codes', closeSide)),
+    h('button', { type: 'button', class: 'button wide', onclick: newInvite }, 'New persistent code'),
+    h('p', { class: 'note' }, 'Persistent codes work until an admin or the owner cancels them, also after someone is banned. They are cancelled too if whoever made them stops being an admin.'),
+    h(
+      'ul',
+      { class: 'members' },
+      state.invites.map((invite) =>
+        h(
+          'li',
+          {},
+          h('span', { class: 'member-text' }, h('strong', {}, invite.label), h('small', {}, `By ${invite.by}, ${when(invite.ts)}`)),
+          h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Show ' + invite.label, onclick: () => showPersistent(invite) }, 'Show'),
+          h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Cancel ' + invite.label, onclick: () => cancelInvite(invite) }, 'Cancel')
+        )
+      )
+    ),
+    h('button', { type: 'button', class: 'button quiet wide', onclick: showInvite }, 'Show the temporary code')
+  )
+}
+
+async function newInvite() {
+  let label
+  const code = await dialog({
+    title: 'New persistent code',
+    body: [
+      field('Name for this code', { name: 'label', required: true, maxLength: 48, autocomplete: 'off', placeholder: 'Website, spring event…' }),
+      h('p', {}, 'Only admins and the owner see the name. It tells you which code to cancel if one gets into the wrong hands.')
+    ],
+    action: 'Create code',
+    submit: (data) => api.createLastingInvite({ label: (label = data.get('label')) })
+  })
+  if (code) showPersistent({ label, code })
+}
+
+const showPersistent = ({ label, code }) =>
+  dialog({
+    title: label,
+    body: [
+      h('p', {}, 'Anyone with this code can join and read past messages, except people on the ban list. It works until it is cancelled.'),
+      codeBox(code),
+      copyButton(code)
+    ]
+  })
+
+const cancelInvite = (invite) =>
+  dialog({
+    title: `Cancel ${invite.label}?`,
+    body: [h('p', {}, 'Nobody can join with this code any more, and it cannot be brought back. People who already joined stay.')],
+    action: 'Cancel this code',
+    danger: true,
+    submit: () => api.revokeLastingInvite({ id: invite.id })
+  })
+
 async function showInvite() {
   const code = await attempt(api.createInvite())
   if (!code) return
   const cancelled = await dialog({
     title: 'Invite people',
     body: [
-      h('p', {}, 'Anyone with this code can join and read past messages. It works until it is cancelled or someone is removed.'),
+      h('p', {}, 'Anyone with this code can join and read past messages. It works until it is cancelled or anyone is banned.'),
       codeBox(code),
       copyButton(code)
     ],
@@ -749,7 +809,7 @@ const accountMenu = (event) =>
 
 function communityMenu(event) {
   menu(event, [
-    state.canModerate && { label: 'Invite people', run: showInvite },
+    state.canModerate && { label: 'Invite people', run: invitePeople },
     state.canRunRooms && {
       label: 'Rename community',
       run: () =>

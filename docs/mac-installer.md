@@ -6,6 +6,7 @@ On a Mac:
 npm ci
 npm run dist:mac
 node test/installed-ui.js dist/mac-universal/Dawley.app/Contents/MacOS/Dawley   # add --public to use the real network
+node test/installed-pictures-ui.js dist/mac-universal/Dawley.app/Contents/MacOS/Dawley
 ```
 
 This writes one `.dmg` to `dist/`, for both Apple silicon and Intel, macOS 13 or later. The settings are in `electron-builder.yml`.

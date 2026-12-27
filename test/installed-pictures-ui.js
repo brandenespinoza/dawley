@@ -122,6 +122,7 @@ const apps = {},
     await o.locator('#toast.visible', { hasText: 'can’t be used' }).waitFor()
     step('a file that is no picture gives a message')
     if (HEIC) {
+      await o.locator('#toast.visible').waitFor({ state: 'detached' })
       await choose(o, () => button(o, 'Upload icon').click(), HEIC)
       const r = await Promise.race([
         o

@@ -50,7 +50,7 @@ async function main() {
       }
       // Nobody will write this peer's recovery phrase down. If it is lost, invite a new one.
       if (unsavedPhrase) await client.confirmPhrase()
-      if (communities.every((c) => !['ready', 'syncing', 'joining'].includes(c.status))) {
+      if (communities.every((c) => !['ready', 'syncing', 'joining', 'update-needed'].includes(c.status))) {
         console.error('This peer is not in any community. Use an empty folder and a new invite.')
         await stop(1)
       }

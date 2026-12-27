@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('bridge', {
   },
   copy: (text) => ipcRenderer.invoke('copy', text),
   availableStatus: () => ipcRenderer.invoke('available-status'),
+  // The version that is downloaded and waits for a restart, or null.
+  appUpdate: () => ipcRenderer.invoke('app-update'),
+  restart: () => ipcRenderer.invoke('restart'),
   setBadge: (count) => ipcRenderer.send('badge', count),
   onEvent: (listener) => ipcRenderer.on('event', (_, message) => listener(message))
 })

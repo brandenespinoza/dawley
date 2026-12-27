@@ -1,13 +1,14 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, powerMonitor, shell } = require('electron')
 const { parseArgs } = require('util')
 const fs = require('fs')
 const path = require('path')
 const FramedStream = require('framed-stream')
 const PearRuntime = require('pear-runtime')
-const createAvailable = require('./available')
+const { createAvailable, BACKGROUND } = require('./available')
+const { Updates } = require('./updates')
 
 // The only place that has the app's name. Nothing that is stored or sent depends on it.
-const { productName: APP_NAME } = require('../package.json')
+const { productName: APP_NAME, version, updates: source } = require('../package.json')
 
 const TYPES = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
@@ -17,7 +18,7 @@ const TYPES = {
 
 const { values: flags } = parseArgs({
   args: process.argv.slice(app.isPackaged ? 1 : 2),
-  options: { storage: { type: 'string' }, bootstrap: { type: 'string' } },
+  options: { storage: { type: 'string' }, bootstrap: { type: 'string' }, 'tried-update': { type: 'string' } },
   strict: false
 })
 
@@ -31,8 +32,13 @@ let win = null
 let worker = null
 let available = null
 let hidden = false // started without a window, and nobody asked for one yet
+let workerExit = null
 let nextId = 1
 let quitting = false
+let updates = null
+let restart = false // whether to start again after quitting
+let background = false // and whether to do that without a window
+let shuttingDown = false // the computer is, so there is no time to install anything
 const pending = new Map()
 const allowedFiles = new Set() // files the person picked, dropped or pasted themselves
 
@@ -43,6 +49,7 @@ function start() {
   available = createAvailable({ login: typeof flags.storage !== 'string', onOpen: showWindow })
   hidden = available.startsHidden()
   startWorker()
+  startUpdates()
   if (!hidden) createWindow()
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -54,6 +61,50 @@ function start() {
     ])
   )
   app.on('activate', showWindow)
+  powerMonitor.on('shutdown', () => (shuttingDown = true))
+}
+
+// Only an installed copy updates itself, so not one that runs from source, straight from the disk
+// image, or from the temporary place where macOS puts an app that was not moved out of Downloads.
+function installedApp() {
+  if (!app.isPackaged || process.platform !== 'darwin') return null
+  const file = path.join(process.resourcesPath, '..', '..')
+  if (file.startsWith('/Volumes/') || file.includes('/AppTranslocation/')) return null
+  return file
+}
+
+function startUpdates() {
+  const file = installedApp()
+  if (!file || !source.key) return
+  updates = new Updates({
+    ...source,
+    version,
+    app: file,
+    dir: path.join(app.getPath('userData'), 'app-update'),
+    fetch: (...args) => net.fetch(...args)
+  })
+  updates.on('ready', (version) => {
+    emit({ event: 'app-update', version })
+    updateUnattended()
+  })
+  updates.on('error', (err) => console.error('Update:', err.message))
+  updates.start()
+}
+
+// Without a window nobody would restart the app for an update, so it does that by itself. It tries
+// each version once, because an update that can't be installed would restart the app forever.
+function updateUnattended() {
+  if (win || quitting || !available.isOn() || !updates || !updates.ready) return
+  if (updates.ready === flags['tried-update']) return
+  restart = true
+  background = true
+  app.quit()
+}
+
+// What to start again with: the same as now, except for whether there is a window.
+function restartArgs(tried) {
+  const args = process.argv.slice(1).filter((a) => a !== BACKGROUND && !a.startsWith('--tried-update='))
+  return background ? [...args, BACKGROUND, '--tried-update=' + tried] : args
 }
 
 function startWorker() {
@@ -74,6 +125,7 @@ function startWorker() {
     if (message.error !== undefined) request.reject(new Error(message.error))
     else request.resolve(message.result)
   })
+  workerExit = new Promise((resolve) => child.once('exit', resolve))
   child.once('exit', (code) => {
     worker = null
     for (const { reject } of pending.values()) reject(new Error('The chat backend stopped'))
@@ -93,6 +145,7 @@ function onAvailable(on) {
   available.set(on)
   // It opened at login, but no longer has a reason to stay out of sight.
   if (hidden && !on) showWindow()
+  updateUnattended()
 }
 
 function call(method, args, community) {
@@ -109,6 +162,8 @@ function emit(message) {
 }
 
 function showWindow() {
+  // Too late for this run, so the next one opens with a window.
+  if (quitting) return void (background = false)
   if (!win) return createWindow()
   if (win.isMinimized()) win.restore()
   win.focus()
@@ -208,13 +263,30 @@ handle('temp-file', async (name, type, data) => {
 
 handle('copy', (text) => clipboard.writeText(String(text)))
 handle('available-status', () => available.status())
+handle('app-update', () => updates && updates.ready)
+handle('restart', () => {
+  restart = true
+  app.quit()
+})
 ipcMain.on('badge', (_, count) => app.setBadgeCount(Number(count) || 0))
 
 app.on('second-instance', () => app.isReady() && showWindow())
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin' && !available.isOn()) app.quit()
+  else updateUnattended()
 })
 app.on('before-quit', () => {
   quitting = true
   if (worker) worker.end()
+})
+app.on('will-quit', async (event) => {
+  if (!updates || !updates.ready || shuttingDown) return
+  event.preventDefault()
+  // The next start needs what the chat backend holds open, and nothing may run from the old files
+  // once they are gone.
+  if (worker) await Promise.race([workerExit, new Promise((resolve) => setTimeout(resolve, 10000))])
+  const version = updates.ready
+  await updates.install().catch((err) => console.error('The update was not installed:', err.message))
+  if (restart) app.relaunch({ args: restartArgs(version) })
+  app.exit()
 })

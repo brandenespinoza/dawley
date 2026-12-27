@@ -11,7 +11,7 @@ const BACKGROUND = '--background' // starts the app without a window
 // `login` is whether this copy of the app may add itself to what opens at login. A copy that runs
 // from source or with its own storage may not: it would come back every day after a short test. Nor
 // may one that was not moved to Applications, because it will not be there next time.
-module.exports = function createAvailable({ login, onOpen }) {
+function createAvailable({ login, onOpen }) {
   let on = null // not known until the backend has opened the communities
   let blocker = null
   let tray = null
@@ -83,3 +83,5 @@ module.exports = function createAvailable({ login, onOpen }) {
     })
   }
 }
+
+module.exports = { createAvailable, BACKGROUND }

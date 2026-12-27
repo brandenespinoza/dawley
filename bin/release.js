@@ -10,10 +10,10 @@
 // The key is in ~/.p2p-community-release, or in the folder given with --dir.
 const { parseArgs } = require('util')
 const crypto = require('crypto')
+const { on } = require('events')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const readline = require('readline')
 const { payload, verify } = require('../electron/updates')
 
 const { values, positionals } = parseArgs({
@@ -32,11 +32,12 @@ const unlock = (password, salt) => crypto.scryptSync(password.normalize(), salt,
 
 async function makeKey() {
   if (fs.existsSync(keyFile)) throw new Error(`There is a key already: ${keyFile}`)
-  const password = await ask('Choose a password for the release key, of 12 characters or more: ')
+  const password = await ask('Choose a password for the release key, of 12 characters or more:')
   if (password.length < 12) throw new Error('That is too short. No key was made')
-  if (process.stdin.isTTY && (await ask('Type it again: ')) !== password) {
+  if (process.stdin.isTTY && (await ask('Type the password again:')) !== password) {
     throw new Error('Those are not the same. No key was made')
   }
+  console.log('Making the key')
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519')
   const [salt, iv] = [crypto.randomBytes(16), crypto.randomBytes(12)]
   const cipher = crypto.createCipheriv('aes-256-gcm', unlock(password, salt), iv)
@@ -63,7 +64,7 @@ async function sign() {
   const info = { version, size: fs.statSync(file).size, sha256: hash.digest('hex') }
   console.log(`Version ${version}, SHA-256 ${info.sha256}`)
 
-  const password = await ask('Password of the release key, to offer this version to everyone: ')
+  const password = await ask('Password of the release key, to offer this version to everyone:')
   const bytes = (name) => Buffer.from(saved[name], 'base64')
   const decipher = crypto.createDecipheriv('aes-256-gcm', unlock(password, bytes('salt')), bytes('iv'))
   decipher.setAuthTag(bytes('tag'))
@@ -84,13 +85,26 @@ async function sign() {
 async function ask(question) {
   // Without a terminal, as in tests, the password is all there is to read.
   if (!process.stdin.isTTY) return fs.readFileSync(0, 'utf8').trim()
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true })
-  process.stdout.write(question)
-  rl._writeToOutput = () => {} // the password stays off the screen
-  const answer = await new Promise((resolve) => rl.question('', resolve))
-  rl.close()
-  process.stdout.write('\n')
-  return answer
+  console.log(question)
+  console.log('(Nothing shows while you type. Press Return when you are done.)')
+  const { stdin } = process
+  stdin.setRawMode(true)
+  stdin.setEncoding('utf8')
+  stdin.resume()
+  let answer = ''
+  try {
+    for await (const chunk of on(stdin, 'data')) {
+      for (const c of chunk[0]) {
+        if (c === '\r' || c === '\n') return answer
+        if (c === '\x03') throw new Error('Stopped') // Control-C
+        if (c === '\x7f' || c === '\b') answer = [...answer].slice(0, -1).join('')
+        else if (c >= ' ') answer += c
+      }
+    }
+  } finally {
+    stdin.setRawMode(false)
+    stdin.pause()
+  }
 }
 
 const command = { key: makeKey, sign }[positionals[0]]

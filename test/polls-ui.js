@@ -69,10 +69,9 @@ async function main() {
     await ana.getByRole('button', { name: 'Join' }).click()
     await ana.locator('.row', { hasText: 'General' }).click()
 
-    // An ordinary member makes a visible poll with several answers, and others add an option.
+    // An ordinary member makes a poll with several answers, and others add an option.
     await startPoll(ana, 'Where should we meet?', 'Park', 'Library', 'Online')
-    await setting(ana, 'Show who voted').check()
-    await setting(ana, 'Let others add options (needs “Show who voted”)').check()
+    await setting(ana, 'Let others add options').check()
     await setting(ana, 'Allow multiple answers').check()
     await form(ana).locator('select').selectOption({ label: '1 day' })
     await shot(ana, '1-new-poll')
@@ -119,7 +118,6 @@ async function main() {
       dialog.showOpenDialog = async () => ({ filePaths: [f] })
     }, file)
     await startPoll(owner, 'Which planet is largest?', 'Saturn', 'Jupiter')
-    assert.equal(await setting(owner, 'Show who voted').count(), 0, 'channels are always anonymous')
     await setting(owner, 'Quiz: mark correct answers').check()
     await form(owner).getByRole('button', { name: 'Create poll' }).click()
     await form(owner).getByText('Mark the correct answer').waitFor()

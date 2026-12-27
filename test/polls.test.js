@@ -14,7 +14,7 @@ const pick = async (peer, id, ...texts) => {
 const count = async (peer, id) =>
   Object.fromEntries((await pollOf(peer, id)).options.map((o) => [o.text, o.votes]))
 
-test('polls: one anonymous vote each, which can be changed or taken back', opts, async (t) => {
+test('polls: one vote each, which can be changed or taken back', opts, async (t) => {
   const { community, device } = await setup(t)
   const [owner, ana, ben] = await community('ana', 'ben')
   const phone = await device(ana, 'ana-phone')
@@ -30,7 +30,8 @@ test('polls: one anonymous vote each, which can be changed or taken back', opts,
   t.alike(await count(ben, id), { Pizza: 1, Soup: 0 })
   t.is((await pollOf(owner, id)).voters, 1)
   await t.exception(ben.vote({ id, choices: ['0', '1'] }), /not be counted/)
-  await t.exception(ana.pollVoters({ id }), /not shown/)
+  await t.exception(owner.pollVoters({ id }), /not shown yet/, 'not before voting')
+  t.is((await ben.pollVoters({ id }))[0].voters[0].name, 'ben', 'anyone who voted sees who voted')
 
   // The same person on two devices still has one vote.
   await pick(ana, id, 'Pizza')
@@ -82,13 +83,12 @@ test('quizzes: fixed votes, answers and explanation only afterwards', opts, asyn
   await t.exception(owner.createPoll({ ...quiz, multiple: false }), /only one/)
   await t.exception(owner.createPoll({ ...quiz, options: options('a', 'b') }), /correct answer/)
   await t.exception(owner.createPoll({ ...quiz, options: options('a', 'A') }), /same/)
-  const id = await owner.createPoll({ ...quiz, visible: true, open: true })
+  const id = await owner.createPoll({ ...quiz, open: true })
   await synced(owner, ana)
 
   const before = await ana.message(id)
   t.is(before.text, 'Pick all')
-  t.is(before.poll.visible, false, 'channel polls are always anonymous')
-  t.is(before.poll.canAdd, false)
+  t.is(before.poll.canAdd, false, 'nobody adds options to a quiz')
   t.is(before.files[before.poll.file].name, 'q.png')
   t.is(before.files[before.poll.options.find((o) => o.text === '2').file].name, 'two.png')
   t.is(before.poll.explanation, '')
@@ -102,16 +102,18 @@ test('quizzes: fixed votes, answers and explanation only afterwards', opts, asyn
   t.is((await ana.message(id)).files[after.explanationFile].name, 'e.png')
   t.alike(after.options.filter((o) => o.correct).map((o) => o.text).sort(), ['2', '3'])
   t.is(after.canVote, false)
+  await synced(owner, ana)
+  t.is((await owner.pollVoters({ id })).find((o) => o.text === '4').voters[0].name, 'ana', 'also in channels')
   await t.exception(pick(ana, id, '2', '3'), /not be counted/)
 })
 
-test('visible polls: voters, added options and hidden results', opts, async (t) => {
+test('voters, added options and hidden results', opts, async (t) => {
   const { community } = await setup(t)
   const [owner, ana, ben] = await community('ana', 'ben')
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
   await synced(owner, ana, ben)
   const id = await owner.createPoll({
-    room, question: 'Colour?', options: options('Red'), visible: true, open: true, multiple: true, revote: true, hide: true
+    room, question: 'Colour?', options: options('Red'), open: true, multiple: true, revote: true, hide: true
   })
   await synced(owner, ana, ben)
 

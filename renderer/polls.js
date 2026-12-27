@@ -25,7 +25,7 @@ function localTime(ts) {
 // ---- Making a poll ----
 
 // Asks for a new poll and passes it to `create`. Resolves with null when the person cancels.
-export function newPoll({ inChannel, isPicture, create }) {
+export function newPoll({ isPicture, create }) {
   const problem = h('p', { class: 'form-error', role: 'alert' })
   const rows = h('div', { class: 'poll-options-edit' })
   let options = []
@@ -101,10 +101,9 @@ export function newPoll({ inChannel, isPicture, create }) {
 
   // Some settings rule others out.
   function settle() {
-    addable.disabled = !visible.checked || quiz.checked
+    addable.disabled = quiz.checked
     if (addable.disabled) addable.checked = false
     addable.row.classList.toggle('off', addable.disabled)
-    anonymity.hidden = visible.checked
     rows.classList.toggle('quiz', quiz.checked)
     explanationPart.hidden = !quiz.checked
     if (!multiple.checked) {
@@ -117,10 +116,8 @@ export function newPoll({ inChannel, isPicture, create }) {
   const more = h('button', { type: 'button', class: 'button quiet', onclick: () => addOption() })
   const media = filePicker('Attach a picture or file')
   const explanationMedia = filePicker('Attach a picture or file')
-  const visible = check('Show who voted', { onchange: settle })
-  const anonymity = h('small', {}, 'Anonymous means that the app hides who voted for what. Someone with technical skill could still find out.')
   const multiple = check('Allow multiple answers', { onchange: settle })
-  const addable = check('Let others add options (needs “Show who voted”)')
+  const addable = check('Let others add options')
   const revote = check('Allow people to change their vote', { checked: true })
   const shuffle = check('Shuffle options for each person')
   const quiz = check('Quiz: mark correct answers', {
@@ -155,8 +152,7 @@ export function newPoll({ inChannel, isPicture, create }) {
         'div',
         { class: 'poll-part' },
         h('strong', { class: 'poll-label' }, 'Settings'),
-        inChannel ? h('p', {}, 'Votes in a channel are always anonymous.') : [visible.row, addable.row],
-        anonymity,
+        addable.row,
         multiple.row,
         revote.row,
         shuffle.row,
@@ -179,7 +175,6 @@ export function newPoll({ inChannel, isPicture, create }) {
         description: data.get('description'),
         file: media.file,
         options: options.map((o) => ({ text: o.input.value, file: o.picker.file, correct: quiz.checked && o.correct.checked })),
-        visible: visible.checked,
         multiple: multiple.checked,
         open: addable.checked,
         revote: revote.checked,
@@ -199,7 +194,7 @@ export function newPoll({ inChannel, isPicture, create }) {
 const ticked = new Map() // poll id -> the options ticked, but not voted for yet
 const peeking = new Set() // own polls whose results are shown before voting
 
-const kindOf = (poll) => (poll.quiz ? (poll.visible ? 'Quiz' : 'Anonymous quiz') : poll.visible ? 'Poll' : 'Anonymous poll')
+const kindOf = (poll) => (poll.quiz ? 'Quiz' : 'Poll')
 
 const isToday = (ts) => new Date(ts).toDateString() === new Date().toDateString()
 const stamp = (ts) => (isToday(ts) ? time(ts) : `${when(ts)}, ${time(ts)}`)
@@ -265,6 +260,7 @@ export function pollCard(m, { api, attempt, attachment, redraw }) {
   if (poll.closed) notes.push('Final results')
   else if (poll.closes) notes.push(`Ends ${isToday(poll.closes) ? 'at ' : ''}${stamp(poll.closes)}`)
   if (!poll.closed && poll.hide) notes.push('Results are shown when it ends')
+  if (voting) notes.push('Everyone can see who voted for what')
   if (voting && poll.multiple) notes.push('Choose one or more')
 
   const link = (label, onclick) => h('button', { type: 'button', class: 'poll-link', onclick }, label)
@@ -298,7 +294,7 @@ export function pollCard(m, { api, attempt, attachment, redraw }) {
       voting && poll.multiple && submit,
       poll.canVote && poll.voted && link('Retract vote', () => vote([])),
       m.own && poll.canVote && !poll.voted && link(peek ? 'Back to voting' : 'View results', () => (peek ? peeking.delete(m.id) : peeking.add(m.id), redraw())),
-      poll.visible && poll.results && poll.voters > 0 && link('Show votes', () => showVotes(m, api, attempt)),
+      poll.results && poll.voters > 0 && link('Show votes', () => showVotes(m, api, attempt)),
       poll.canAdd && link('Add an option', () => addOption(m, api))
     )
   )

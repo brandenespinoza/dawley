@@ -62,16 +62,16 @@ These rules are enforced by every member's copy of the app, in `lib/rules.js`. A
 Anyone who can post somewhere can make a poll there, with the chart button beside the message box. Polls follow Telegram's:
 
 - Up to 12 options, a description, and a picture or file for the question and a picture for each option.
-- Anonymous or showing who voted. Channel polls are always anonymous.
+- Everyone can see who voted for what, in rooms and in channels, as soon as they can see the results.
 - One answer or several, votes that can be changed or are final, and a different order of options for each person.
-- Options added by others, in polls that show who voted. People can take back their own option until somebody else votes for it.
+- Options added by others, if the creator allows it. People can take back their own option until somebody else votes for it.
 - Quizzes with one or more correct answers and an explanation.
 - A time limit of up to 31 days, and results that stay hidden until the end. The creator always sees them, and can end the poll early.
-- A list of each room's polls, and a notification to the creator for each vote in a poll that shows who voted.
+- A list of each room's polls, and a notification to the creator for each vote.
 
-A person has one vote, however many devices they use. Polls cannot be edited after posting. Telegram's locations, limits by country and statistics graphs are not included, and an option added later cannot have a picture.
+A person has one vote, however many devices they use. Polls cannot be edited after posting. Telegram's anonymous polls, locations, limits by country and statistics graphs are not included, and an option added later cannot have a picture.
 
-The app hides anonymous votes, unfinished results and quiz answers, but there is no server to keep them secret. **Someone with a modified app can see all of them.** They could also backdate a vote to get past a time limit. Ending a poll by hand stops votes from everyone.
+The app hides unfinished results and quiz answers, but there is no server to keep them secret. **Someone with a modified app can see both.** They could also backdate a vote to get past a time limit. Ending a poll by hand stops votes from everyone.
 
 ## What privacy means here
 

@@ -860,7 +860,6 @@ function composer(where, sent) {
     const at = where()
     const to = reply
     const made = await newPoll({
-      inChannel: !at.parent && state.rooms.find((r) => r.id === at.room).kind === 'channel',
       isPicture: (file) => PICTURES.includes(file.type),
       create: (args) => api.createPoll({ ...args, ...at, reply: to ? to.id : undefined })
     })

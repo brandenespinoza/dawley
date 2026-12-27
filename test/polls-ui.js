@@ -9,7 +9,7 @@ const createTestnet = require('hyperdht/testnet')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aavant-polls-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-polls-'))
 const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
 async function main() {
@@ -49,7 +49,7 @@ async function main() {
 
   try {
     const { app: ownerApp, page: owner } = await launch('owner', 'light')
-    await owner.locator('form').nth(1).getByLabel('Community name').fill('Aavant')
+    await owner.locator('form').nth(1).getByLabel('Community name').fill('Maple Street')
     await owner.locator('form').nth(1).getByLabel('Your name').fill('Owner')
     await owner.getByRole('button', { name: 'Create community' }).click()
     for (const [kind, name] of [['channel', 'News'], ['room', 'General']]) {
@@ -147,11 +147,12 @@ async function main() {
     await owner.locator('.row', { hasText: 'Poll: Which planet' }).waitFor()
 
     // A poll ends by itself, while nothing else happens.
-    await owner.evaluate(() => window.aavant.call('state')).then(async ({ result }) => {
-      const room = result.rooms.find((r) => r.name === 'News').id
+    await owner.evaluate(() => window.bridge.call('state')).then(async ({ result }) => {
+      const [community] = result.communities
+      const room = community.rooms.find((r) => r.name === 'News').id
       const { error } = await owner.evaluate(
-        (args) => window.aavant.call('createPoll', args),
-        { room, question: 'Quick one', options: [{ text: 'Yes' }], hide: true, closes: Date.now() + 7000 }
+        ([args, id]) => window.bridge.call('createPoll', args, id),
+        [{ room, question: 'Quick one', options: [{ text: 'Yes' }], hide: true, closes: Date.now() + 7000 }, community.id]
       )
       assert.equal(error, undefined)
     })

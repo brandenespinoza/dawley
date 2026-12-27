@@ -225,7 +225,7 @@ test('a removed person is banned until an admin or the owner lifts it', opts, as
   await synced(...peers)
   await bad.send({ room, text: 'hello' })
   await synced(...peers)
-  const { secret } = bad.local
+  const { secret } = bad.account.data
   await mod.removeMember({ key: bad.me })
   const rest = [owner, admin, mod, ana]
   await synced(...rest)
@@ -238,7 +238,8 @@ test('a removed person is banned until an admin or the owner lifts it', opts, as
   // The same person, on a wiped device and with a new invite.
   const join = async (folder, name = 'bad') => {
     const p = await peer(folder)
-    await p._beginJoining({ t: 'join', invite: await owner.createInvite(), name, secret })
+    await p.account.recover(Buffer.from(secret, 'hex'))
+    await p.join({ invite: await owner.createInvite(), name })
     return p
   }
   const again = await join('again')
@@ -275,12 +276,13 @@ test('a removed person is banned until an admin or the owner lifts it', opts, as
   t.alike(await texts(ana, room), ['hello', 'sorry'])
 
   // Someone who leaves is not banned.
-  const own = ana.local.secret
+  const own = ana.account.data.secret
   await ana.leave()
   await synced(owner, admin, mod, back)
   t.alike((await owner.state()).bans, [])
   const returned = await peer('returned')
-  await returned._beginJoining({ t: 'join', invite: await owner.createInvite(), name: 'ana', secret: own })
+  await returned.account.recover(Buffer.from(own, 'hex'))
+  await returned.join({ invite: await owner.createInvite(), name: 'ana' })
   await ready(returned, 'joins again after leaving')
   t.is(returned.me, ana.me)
   for (const p of [owner, admin, mod, back]) t.alike(p.errors, [])

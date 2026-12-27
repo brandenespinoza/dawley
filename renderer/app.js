@@ -11,13 +11,22 @@ const unwrap = ({ result, error }) => {
   if (error !== undefined) throw new Error(error)
   return result
 }
-const api = new Proxy({}, { get: (_, method) => async (args) => unwrap(await window.aavant.call(method, args)) })
+// Requests about the person and all their communities, and requests to the community on screen.
+const app = new Proxy({}, { get: (_, method) => async (args) => unwrap(await window.bridge.call(method, args)) })
+const api = new Proxy({}, { get: (_, method) => async (args) => unwrap(await window.bridge.call(method, args, community)) })
 const attempt = (promise) => promise.catch((err) => toast(err.message))
 
-let state = null
-let layout = null // the main screen's fixed parts, once built
+const APP = window.bridge.appName
+document.title = APP
+
+let client = null // the person's name, devices and communities
+let community = localStorage.getItem('community') // the id of the one on screen, or null to add one
+let state = null // that community
+let shell = null // the list of communities and the space beside it
+let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
+const lastRooms = new Map() // community id -> room id
 // null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
@@ -38,9 +47,20 @@ async function runRefresh() {
   try {
     do {
       again = false
-      const previous = state
-      state = await api.state()
-      await render()
+      const previous = client
+      const wanted = community
+      client = await app.state({ selected: community })
+      if (community !== wanted) {
+        again = true
+        continue
+      }
+      const { communities } = client
+      if (previous === null && community === null && communities.length) open(communities[0])
+      if (community !== null && !communities.some((c) => c.id === community)) open(communities[0])
+      state = communities.find((c) => c.id === community) || { status: 'new' }
+      // Only the community that was asked for comes with all it takes to show it.
+      if (state.status === 'ready' && !state.members) again = true
+      else await render()
       notify(previous)
     } while (again)
   } catch (err) {
@@ -48,36 +68,69 @@ async function runRefresh() {
   }
 }
 
-window.aavant.onEvent((message) => {
+// Puts another community on screen, or with none, the ways to add one. Needs a refresh to show.
+function open(next) {
+  const id = next ? next.id : null
+  if (id === community) return
+  lastRooms.set(community, selected)
+  community = id
+  selected = lastRooms.get(id) || null
+  side = null
+  if (layout) layout.search.value = ''
+  if (id === null) localStorage.removeItem('community')
+  else localStorage.setItem('community', id)
+}
+
+const show = (id) => {
+  open(id && { id })
+  return refresh()
+}
+
+window.bridge.onEvent((message) => {
   if (message.event === 'update') refresh()
   else if (message.event === 'fatal') {
     layout = null
     screen = 'fatal'
-    root.replaceChildren(card('Aavant ran into a problem', h('p', {}, message.message)))
+    root.replaceChildren(card(APP + ' ran into a problem', h('p', {}, message.message)))
   } else console.warn(message.message)
 })
 window.addEventListener('focus', refresh)
 
 function notify(previous) {
-  if (state.status !== 'ready') return
-  window.aavant.setBadge(state.rooms.reduce((n, r) => n + r.unread, 0))
-  if (!previous || previous.status !== 'ready' || document.hasFocus()) return
-  const known = new Set(previous.votes.map((v) => v.key))
-  for (const vote of state.votes) {
-    if (known.has(vote.key)) continue
-    const note = new Notification(vote.question, { body: `${vote.name} voted for ${vote.choices.join(', ')}` })
-    note.onclick = () => (window.focus(), openMessage({ id: vote.poll, room: vote.room, parent: vote.parent }))
+  const ready = client.communities.filter((c) => c.status === 'ready')
+  window.bridge.setBadge(ready.reduce((n, c) => n + unreadIn(c), 0))
+  if (!previous || document.hasFocus()) return
+  for (const c of ready) {
+    const old = previous.communities.find((p) => p.id === c.id)
+    if (old && old.status === 'ready') notifyFrom(c, old)
   }
-  for (const room of state.rooms) {
+}
+
+const unreadIn = (c) => (c.rooms || []).reduce((n, r) => n + r.unread, 0)
+
+function notifyFrom(c, previous) {
+  const tell = (title, body, run) => {
+    const note = new Notification(client.communities.length > 1 ? `${title} (${c.community})` : title, { body })
+    note.onclick = () => {
+      window.focus()
+      attempt(show(c.id).then(run))
+    }
+  }
+  const known = new Set(previous.votes.map((v) => v.key))
+  for (const vote of c.votes) {
+    if (known.has(vote.key)) continue
+    tell(vote.question, `${vote.name} voted for ${vote.choices.join(', ')}`, () => openMessage({ id: vote.poll, room: vote.room, parent: vote.parent }))
+  }
+  for (const room of c.rooms) {
     const old = previous.rooms.find((r) => r.id === room.id)
     if (!room.last || room.last.own || (old && room.unread <= old.unread)) continue
-    const note = new Notification(room.name, { body: `${room.last.name}: ${preview(room.last)}` })
-    note.onclick = () => (window.focus(), select(room.id))
+    tell(room.name, `${room.last.name}: ${preview(room.last)}`, () => select(room.id))
   }
 }
 
 async function render() {
   if (screen === 'fatal') return
+  renderRail()
   if (state.status === 'ready') {
     if (!layout) buildLayout()
     if (!state.rooms.some((r) => r.id === selected)) {
@@ -93,12 +146,55 @@ async function render() {
   layout = null
   // Redrawing a form would lose what the person has typed.
   const next = state.purging ? 'purging' : state.status
-  if (screen === next) return
-  screen = next
-  root.replaceChildren(SCREENS[next]())
+  const key = [community, next, state.community].join('/')
+  if (screen === key) return
+  screen = key
+  shell.stage.replaceChildren(SCREENS[next]())
+}
+
+// ---- The list of communities ----
+
+function renderRail() {
+  if (!shell) {
+    shell = { rail: h('nav', { class: 'rail', 'aria-label': 'Communities' }), stage: h('div', { class: 'stage' }) }
+    root.replaceChildren(h('div', { class: 'shell' }, shell.rail, shell.stage))
+  }
+  const { communities } = client
+  shell.rail.hidden = communities.length === 0
+  const drawn = JSON.stringify([community, communities.map((c) => [c.id, c.key, c.community, c.status, unreadIn(c)])])
+  if (shell.drawn === drawn) return
+  shell.drawn = drawn
+  const focused = document.activeElement && document.activeElement.dataset.community
+  shell.rail.replaceChildren(
+    ...communities.map((c) => {
+      const unread = unreadIn(c)
+      const name = c.community || (c.status === 'joining' ? 'Waiting to join' : 'Community')
+      const tile = h(
+        'button',
+        {
+          type: 'button',
+          class: c.id === community ? 'tile current' : 'tile',
+          title: name,
+          'aria-label': unread ? `${name}, ${unread} unread` : name,
+          'aria-current': c.id === community ? 'true' : null,
+          onclick: () => show(c.id)
+        },
+        c.status === 'ready' || c.community ? avatar(name, c.key) : h('span', { class: 'avatar waiting' }, '…'),
+        unread > 0 && h('span', { class: 'unread' }, unread > 98 ? '99+' : unread)
+      )
+      tile.dataset.community = c.id
+      if (c.status !== 'ready') tile.classList.add('inactive')
+      return tile
+    }),
+    iconButton('plus', 'Add a community', () => show(null), { class: community === null ? 'icon-button add current' : 'icon-button add' })
+  )
+  const again = focused && shell.rail.querySelector(`[data-community="${focused}"]`)
+  if (again) again.focus()
 }
 
 // ---- Before and after membership ----
+
+const nameField = () => !client.name && field('Your name', { name: 'name', required: true, maxLength: 48 })
 
 const card = (title, ...body) => h('main', { class: 'welcome' }, h('section', { class: 'card' }, h('h1', {}, title), ...body))
 
@@ -115,8 +211,7 @@ const SCREENS = {
             button.disabled = true
             error.textContent = ''
             try {
-              await run(Object.fromEntries(new FormData(el)))
-              await refresh()
+              await show(await run(Object.fromEntries(new FormData(el))))
             } catch (err) {
               error.textContent = err.message
               button.disabled = false
@@ -139,9 +234,9 @@ const SCREENS = {
         h('p', {}, 'Paste the invite code that an admin or moderator sent you.'),
         form(
           'Join',
-          (v) => api.join(v),
+          (v) => app.join(v),
           field('Invite code', { name: 'invite', required: true, autocomplete: 'off', spellcheck: false }),
-          field('Your name', { name: 'name', required: true, maxLength: 48 })
+          nameField()
         )
       ),
       h(
@@ -151,16 +246,16 @@ const SCREENS = {
         h('p', {}, 'You become its owner. It lives on the members’ devices, not on a server.'),
         form(
           'Create community',
-          (v) => api.create(v),
+          (v) => app.create(v),
           field('Community name', { name: 'community', required: true, maxLength: 64 }),
-          field('Your name', { name: 'name', required: true, maxLength: 48 })
+          nameField()
         )
       ),
       h(
         'section',
         { class: 'card' },
         h('h2', {}, 'Already a member?'),
-        h('p', {}, 'Use this computer as the same person, with your name, role and messages.'),
+        h('p', {}, 'Use this computer as the same person, with your name and all your communities.'),
         h('button', { type: 'button', class: 'button', onclick: linkThisDevice }, 'Link this device'),
         h('button', { type: 'button', class: 'button quiet', onclick: recover }, 'Use your recovery phrase')
       )
@@ -168,55 +263,75 @@ const SCREENS = {
   },
   joining: () =>
     card(
-      'Waiting to be let in',
+      state.by === 'recover' ? 'Looking for your community' : state.community ? `Joining ${state.community}` : 'Waiting to be let in',
       h('p', {}, 'You join as soon as any member is online. You can leave this open, or quit and come back later.'),
-      h('p', {}, 'If this takes long, the code may have been used or cancelled. Ask for a new one.'),
-      h('button', { class: 'button quiet', onclick: () => attempt(api.cancelJoin()) }, 'Cancel')
+      h('p', {}, WAITING[state.by]),
+      h('button', { class: 'button quiet', onclick: forget }, 'Cancel')
     ),
   refused: () =>
     card(
       'You can’t join this community',
       h('p', {}, 'Someone may have removed you from it before. In that case an admin or the owner has to take you off the ban list first. Then ask for an invite and try again.'),
-      h('button', { class: 'button quiet', onclick: () => attempt(api.cancelJoin()) }, 'Back')
+      h('button', { class: 'button quiet', onclick: forget }, 'Back')
     ),
+  'not-member': () => over('You are not in this community', 'You left it or were removed. Your recovery phrase still brings back your other communities.'),
+  failed: () => over('This community can’t be opened', `Something is wrong with its data on this device: ${state.message}. Restart ${APP} to try again, or erase it here and join with a new invite.`),
   syncing: () => card('Catching up', h('p', {}, 'Getting the community’s history from other members.')),
   removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages, and cannot rejoin unless an admin or the owner takes you off the ban list.'),
-  'signed-out': () => over('This device is signed out', 'You signed it out from another of your devices, or recovered your account. It no longer receives messages.'),
-  outdated: () => over('Made with an earlier version', 'This version of Aavant cannot open the community on this device. Erase it here, then start a new one or join with a new invite.'),
+  'signed-out': () => over('This device is signed out', 'You signed it out from another of your devices, or recovered your account. It no longer receives messages.', forgetSignedOut),
+  outdated: () => over('Made with an earlier version', `This version of ${APP} cannot open the community on this device. Erase it here, then start a new one or join with a new invite.`),
   purging: () =>
-    over('You left', 'Nobody has received your request to erase your content yet. Keep Aavant open until this message changes. If you erase the community from this device now, your content stays with the others.'),
+    over('You left', `Nobody has received your request to erase your content yet. Keep ${APP} open until this message changes; you can use your other communities meanwhile. If you erase the community from this device now, your content stays with the others.`),
   left: () => over('You left', 'You are no longer a member of this community.')
 }
 
+const WAITING = {
+  join: 'If this takes long, the code may have been used or cancelled. Ask for a new one.',
+  link: 'Keep the app open on your other device until your communities appear.',
+  recover: 'Your other communities appear on the left as they are found. If this takes long, cancel, and add an invite code from one of your communities to your phrase.'
+}
+
+const forget = () => attempt(app.forget({ id: community }).then(refresh))
+
+const forgetSignedOut = () =>
+  attempt(
+    (async () => {
+      for (const { id } of client.communities.filter((c) => c.status === 'signed-out')) await app.forget({ id })
+      await refresh()
+    })()
+  )
+
 const linkThisDevice = async () => {
-  const done = await dialog({
+  const id = await dialog({
     title: 'Link this device',
     body: [
       h('p', {}, 'On a device you already use, open Your devices and choose Link a device. Paste the code here.'),
       field('Device code', { name: 'code', required: true, autocomplete: 'off', spellcheck: false })
     ],
     action: 'Link',
-    submit: (data) => api.link({ code: data.get('code') })
+    submit: (data) => app.link({ code: data.get('code') })
   })
-  if (done) refresh()
+  if (id) show(id)
 }
 
 const recover = async () => {
-  const done = await dialog({
+  const id = await dialog({
     title: 'Use your recovery phrase',
     body: [
       field('Your 24 words, in order', { name: 'phrase', multiline: true, rows: 4, required: true, autocomplete: 'off', spellcheck: false }),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'others', checked: true }), 'Sign out all my other devices'),
-      h('p', {}, 'Leave this on if a device was lost or stolen.')
+      h('p', {}, 'Leave this on if a device was lost or stolen.'),
+      field('Invite code (optional)', { name: 'invite', autocomplete: 'off', spellcheck: false }),
+      h('p', {}, 'Only if the words alone find nothing: a code from any community you are in.')
     ],
     action: 'Recover',
-    submit: (data) => api.recover({ phrase: data.get('phrase'), others: data.has('others') })
+    submit: (data) => app.recover({ phrase: data.get('phrase'), others: data.has('others'), invite: data.get('invite') })
   })
-  if (done) refresh()
+  if (id) show(id)
 }
 
-const over = (title, text) =>
-  card(title, h('p', {}, text), h('button', { class: 'button', onclick: () => attempt(api.reset()) }, 'Erase it from this device'))
+const over = (title, text, run = forget) =>
+  card(title, h('p', {}, text), h('button', { class: 'button', onclick: run }, 'Erase it from this device'))
 
 // ---- Main screen ----
 
@@ -233,7 +348,7 @@ function buildLayout() {
     main: messageView(() => (selected ? { room: selected } : null)),
     side: h('aside', { class: 'side', hidden: true })
   }
-  root.replaceChildren(
+  shell.stage.replaceChildren(
     h(
       'div',
       { class: 'layout' },
@@ -246,7 +361,7 @@ function buildLayout() {
 
 function renderSidebar() {
   layout.title.replaceChildren(h('span', {}, state.community), icon('more'))
-  layout.phrase.hidden = !state.unsavedPhrase
+  layout.phrase.hidden = !client.unsavedPhrase
   const link = state.peers === 0 ? 'Nobody else online' : `Connected to ${state.peers}`
   layout.foot.replaceChildren(
     avatar(state.me.name, state.me.key),
@@ -458,36 +573,37 @@ function renderDevices() {
     h(
       'ul',
       { class: 'members' },
-      state.devices.map((d) =>
+      client.devices.map((d) =>
         h(
           'li',
           {},
           icon('device'),
           h('span', { class: 'member-text' }, h('strong', {}, d.name), h('small', {}, (d.current ? 'This device · added ' : 'Added ') + new Date(d.added).toLocaleDateString([], { dateStyle: 'medium' }))),
-          state.devices.length > 1 && h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Sign out ' + d.name, onclick: () => signOut(d) }, 'Sign out')
+          client.devices.length > 1 && h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Sign out ' + d.name, onclick: () => signOut(d) }, 'Sign out')
         )
       )
-    )
+    ),
+    client.home ? h('p', { class: 'note' }, `Your recovery phrase looks in ${client.home} first, even if you leave it. If nobody there is online, add an invite code from another of your communities.`) : ''
   )
 }
 
 const signOut = (d) =>
   dialog({
     title: d.current ? 'Sign out this device?' : `Sign out ${d.name}?`,
-    body: [h('p', {}, d.current ? 'This erases the community from this device. Your other devices stay signed in.' : 'It stops receiving messages. It keeps any messages and files already on it.')],
+    body: [h('p', {}, d.current ? 'This erases all your communities from this device. Your other devices stay signed in.' : 'It stops receiving messages in all your communities. It keeps any messages and files already on it.')],
     action: 'Sign out',
     danger: true,
-    submit: () => (d.current ? api.reset({ leave: false }) : api.signOut({ key: d.key }))
+    submit: () => app.signOut({ install: d.install })
   })
 
 async function linkDevice() {
   const code = await attempt(api.createLinkCode())
   if (!code) return
-  const before = state.devices.length
+  const before = client.devices.length
   const closed = dialog({
     title: 'Link a device',
     body: [
-      h('p', {}, 'Install Aavant on the other device, choose Link this device, and paste this code. Keep this window open until it is linked.'),
+      h('p', {}, `Install ${APP} on the other device, choose Link this device, and paste this code. Keep this window open until it is linked. It gets all your communities.`),
       codeBox(code),
       copyButton(code),
       h('p', {}, 'The code works once. Do not share it: whoever uses it can act as you.')
@@ -495,9 +611,9 @@ async function linkDevice() {
   })
   const el = document.querySelector('dialog:last-of-type')
   const timer = setInterval(() => {
-    if (state.status !== 'ready' || state.devices.length <= before) return
+    if (client.devices.length <= before) return
     el.close()
-    toast('Your new device is linked')
+    toast('Your new device is linked. Keep the app open until it has all your communities')
   }, 300)
   await closed
   clearInterval(timer)
@@ -506,7 +622,7 @@ async function linkDevice() {
 
 // Shows the phrase, checks that the person has it, and only then erases it from this device.
 async function savePhrase() {
-  const result = await attempt(api.recoveryPhrase())
+  const result = await attempt(app.recoveryPhrase())
   if (!result) return
   const words = result.phrase.split(' ')
   const written = await dialog({
@@ -532,7 +648,7 @@ async function savePhrase() {
       if (asked.some((i) => data.get('word' + i).trim().toLowerCase() !== words[i])) {
         throw new Error('Those words do not match. Check what you wrote down')
       }
-      return api.confirmPhrase().then(() => true)
+      return app.confirmPhrase().then(() => true)
     }
   })
   if (saved) toast('Your recovery phrase is saved')
@@ -594,7 +710,7 @@ async function showInvite() {
 const codeBox = (code) => h('textarea', { class: 'code', 'aria-label': 'Code', readOnly: true, rows: 4, value: code, onfocus: (e) => e.target.select() })
 
 function copyButton(code) {
-  const el = h('button', { type: 'button', class: 'button', onclick: async () => (unwrap(await window.aavant.copy(code)), (el.textContent = 'Copied')) }, 'Copy code')
+  const el = h('button', { type: 'button', class: 'button', onclick: async () => (unwrap(await window.bridge.copy(code)), (el.textContent = 'Copied')) }, 'Copy code')
   return el
 }
 
@@ -602,7 +718,7 @@ const accountMenu = (event) =>
   menu(event, [
     { label: 'Change your name', run: editProfile },
     { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
-    state.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
+    client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
   ])
 
 function communityMenu(event) {
@@ -627,13 +743,13 @@ function communityMenu(event) {
           : dialog({
               title: `Leave ${state.community}?`,
               body: [
-                h('p', {}, 'You leave on all your devices, and this one is erased. To come back you need a new invite, and you join as a new person.'),
+                h('p', {}, 'You leave on all your devices, and the community is erased from this one. Your other communities are not affected. To come back you need a new invite, and you start as an ordinary member.'),
                 h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'purge' }), 'Also erase everything I posted here'),
                 h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Polls by others that have ended keep their results, without your name. Admins and the owner see that you removed something, but not what it said. Copies that people saved stay with them. This cannot be undone.')
               ],
               action: 'Leave',
               danger: true,
-              submit: (data) => api.reset({ leave: true, purge: data.has('purge') })
+              submit: (data) => app.leave({ id: community, purge: data.has('purge') })
             })
     }
   ])
@@ -642,9 +758,9 @@ function communityMenu(event) {
 const editProfile = () =>
   dialog({
     title: 'Your name',
-    body: [field('Name shown to members', { name: 'name', value: state.me.name, required: true, maxLength: 48 })],
+    body: [field('Name shown in all your communities', { name: 'name', value: client.name, required: true, maxLength: 48 })],
     action: 'Save',
-    submit: (data) => api.setProfile({ name: data.get('name') })
+    submit: (data) => app.setProfile({ name: data.get('name') })
   })
 
 const roomMenu = (event, room) =>
@@ -852,7 +968,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
   const mine = (emoji) => m.reactions.some((r) => r.emoji === emoji && r.mine)
   const actions = [
     canReply && { label: 'Reply', run: () => compose.reply(m) },
-    !m.locked && m.text && { label: 'Copy text', run: () => window.aavant.copy(m.text) },
+    !m.locked && m.text && { label: 'Copy text', run: () => window.bridge.copy(m.text) },
     m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
     m.own && !m.locked && !m.poll && canReply && { label: 'Edit', run: () => compose.edit(m) },
     !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
@@ -895,7 +1011,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
 
 function attachment(m, file, index, stick) {
   const save = async () => {
-    const { error, result } = await window.aavant.saveFile({ id: m.id, index, name: file.name })
+    const { error, result } = await window.bridge.saveFile({ community, id: m.id, index, name: file.name })
     if (error !== undefined) toast(error)
     else if (result) toast(`Saved ${file.name}`)
   }
@@ -964,7 +1080,7 @@ function composer(where, sent) {
   const context = h('div', { class: 'compose-context', hidden: true })
   const tray = h('div', { class: 'tray', hidden: true })
   const attach = iconButton('clip', 'Attach files', async () => {
-    const { result, error } = await window.aavant.pickFiles()
+    const { result, error } = await window.bridge.pickFiles()
     if (error !== undefined) return toast(error)
     files.push(...result)
     drawTray()
@@ -1008,7 +1124,7 @@ function composer(where, sent) {
   async function addFiles(dropped) {
     if (editing) return toast('Finish editing before you attach files')
     for (const file of dropped) {
-      const { result, error } = await window.aavant.fileInfo(file)
+      const { result, error } = await window.bridge.fileInfo(file)
       if (error !== undefined) toast(error)
       else files.push(result)
     }
@@ -1100,6 +1216,15 @@ function composer(where, sent) {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !document.querySelector('dialog, .menu') && side && layout.side.contains(e.target)) closeSide()
+})
+// Command or Ctrl with a number switches to that community.
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !/^[1-9]$/.test(e.key)) return
+  if (!client || document.querySelector('dialog')) return
+  const next = client.communities[e.key - 1]
+  if (!next) return
+  e.preventDefault()
+  show(next.id)
 })
 document.addEventListener('dragover', (e) => e.preventDefault())
 document.addEventListener('drop', (e) => e.preventDefault())

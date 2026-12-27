@@ -6,25 +6,25 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const Community = require('../lib/community')
+const Client = require('../lib/client')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aavant-expiry-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-expiry-'))
 const DAY = 24 * 60 * 60 * 1000
 
 // A community whose first messages are ten days old.
 async function seed(bootstrap) {
-  const owner = new Community(path.join(dir, 'owner', 'community'), { bootstrap })
-  await owner.open()
+  const client = new Client(path.join(dir, 'owner', 'data'), { bootstrap })
+  await client.open()
+  const owner = client.get(await client.create({ community: 'Maple Street', name: 'Owner' }))
   owner.now = () => Date.now() - 10 * DAY
-  await owner.create({ community: 'Aavant', name: 'Owner' })
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
   await owner.send({ room, text: 'Meet at the old office' })
   await owner.send({ room, text: 'Parking is on the left' })
   owner.now = Date.now
   await owner.send({ room, text: 'We have moved to the new office' })
-  await owner.close()
+  await client.close()
 }
 
 async function main() {

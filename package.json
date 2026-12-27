@@ -1,5 +1,5 @@
 {
-  "name": "aavant-chat",
+  "name": "p2p-community",
   "productName": "Aavant",
   "version": "0.1.0",
   "description": "Peer-to-peer community chat: rooms, broadcast channels and moderation, with no central server",
@@ -52,6 +52,7 @@
     "peer": "node bin/peer.js",
     "test": "brittle-node test/*.test.js",
     "test:ui": "node test/ui.js",
+    "test:ui:communities": "node test/communities-ui.js",
     "test:ui:polls": "node test/polls-ui.js",
     "test:ui:expiry": "node test/expiry-ui.js",
     "test:ui:moderation": "node test/moderation-ui.js"

@@ -1,7 +1,10 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
-contextBridge.exposeInMainWorld('aavant', {
-  call: (method, args) => ipcRenderer.invoke('call', method, args),
+const NAME = '--app-name='
+
+contextBridge.exposeInMainWorld('bridge', {
+  appName: process.argv.find((arg) => arg.startsWith(NAME)).slice(NAME.length),
+  call: (method, args, community) => ipcRenderer.invoke('call', method, args, community),
   pickFiles: () => ipcRenderer.invoke('pick-files'),
   saveFile: (args) => ipcRenderer.invoke('save-file', args),
   // A dropped or pasted file: its path if it is on disk, otherwise a temporary copy.

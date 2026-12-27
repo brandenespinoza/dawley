@@ -81,7 +81,7 @@ test('the owner loses their only device and recovers with the phrase', opts, asy
 
   // Only ordinary members are online, and there is no invite to use.
   const fresh = await peer('fresh')
-  await t.exception(fresh.recover({ phrase: phrase.replace(/^\w+/, 'zebra') }), /not a valid/)
+  await t.exception(fresh.recover({ phrase: phrase.replace(/^\w+/, 'zebraz') }), /not a valid/)
   await fresh.recover({ phrase: ' ' + phrase.toUpperCase().replaceAll(' ', '\n') + ' ', others: true })
   await ready(fresh, 'the owner is back')
   t.is(fresh.me, owner.me)
@@ -131,7 +131,8 @@ test('nobody can add a device to someone else, or revive a removed person', opts
   const { phrase } = ben.recoveryPhrase()
   const epoch = (await owner._meta()).epoch
   const label = { epoch, box: 'AAAA' }
-  const base = { member: owner.me, key: 'ab'.repeat(32), boxKey: ana.device, files: ana.device }
+  const { install } = ana.account
+  const base = { member: owner.me, key: 'ab'.repeat(32), install, boxKey: ana.device, files: ana.device }
   const crypto = require('hypercore-crypto')
   const own = crypto.keyPair()
   const sign = (op) => ({
@@ -139,18 +140,27 @@ test('nobody can add a device to someone else, or revive a removed person', opts
     label,
     grants: {},
     ts: 1,
-    sig: crypto.sign(rules.devicePayload(op), own.secretKey).toString('hex')
+    sig: crypto.sign(rules.devicePayload(op), own.secretKey).toString('hex'),
+    proof: ana.account.sign(rules.devicePayload(op))
   })
   const id = 'cd'.repeat(32)
   await forge(ana, { t: 'link-code', id, publicKey: own.publicKey.toString('hex') })
   await forge(ana, sign({ t: 'link', invite: id, ...base }))
   await forge(ana, sign({ t: 'recover', ...base, others: true }))
+  await forge(ana, { t: 'offer', key: owner.device, box: 'AAAA' })
   await forge(ana, { t: 'sign-out', key: owner.device })
   await forge(ana, { t: 'settle' })
   await forge(ana, { t: 'retire', key: owner.device })
   await synced(owner, ana, ben)
   t.is((await owner.state()).devices.length, 1)
+  t.is((await owner._list('offer/')).length, 0)
   t.ok(owner.base.isIndexer)
+
+  // The same, but allowed, to show that only the signature and the code were in the way.
+  const allowed = { ...base, member: ana.me }
+  await forge(ana, sign({ t: 'link', invite: id, ...allowed }))
+  await synced(owner, ana, ben)
+  t.is((await ana.state()).devices.length, 2)
 
   await owner.removeMember({ key: ben.me })
   const again = await peer('again')

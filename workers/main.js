@@ -13,15 +13,15 @@ const options = bootstrap ? { bootstrap: bootstrap.split(',') } : {}
 
 const CLIENT = new Set([
   'state', 'create', 'join', 'link', 'recover', 'leave', 'forget', 'signOut', 'setProfile',
-  'recoveryPhrase', 'confirmPhrase'
+  'setPicture', 'recoveryPhrase', 'confirmPhrase'
 ])
 const COMMUNITY = new Set([
   'messages', 'message', 'search', 'markRead', 'send', 'edit', 'remove', 'react', 'createPoll',
   'vote', 'closePoll', 'addOption', 'deleteOption', 'polls', 'pollVoters', 'pin', 'createRoom',
-  'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setRole', 'transferOwnership',
-  'removeMember', 'unban', 'deleteAll', 'countPosts', 'createInvite', 'editInvite', 'deleteInvite',
-  'setInvites', 'countInvites',
-  'createLinkCode', 'cancelLinkCode', 'saveFile', 'readImage'
+  'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setIcon', 'picture', 'setRole',
+  'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
+  'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
+  'cancelLinkCode', 'saveFile', 'readImage'
 ])
 
 const client = new Client(dir, { ...options, deviceName })

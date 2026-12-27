@@ -1,4 +1,5 @@
 import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
+import { avatar, choosePicture } from './pictures.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
@@ -31,6 +32,7 @@ const lastRooms = new Map() // community id -> room id
 let side = null
 const drafts = new Map()
 const pictures = new Map()
+let faces = new Map() // member -> their picture, in the community on screen
 
 // ---- Refreshing ----
 
@@ -58,6 +60,7 @@ async function runRefresh() {
       if (previous === null && community === null && communities.length) open(communities[0])
       if (community !== null && !communities.some((c) => c.id === community)) open(communities[0])
       state = communities.find((c) => c.id === community) || { status: 'new' }
+      faces = new Map((state.members || []).map((m) => [m.key, m.picture]))
       // Only the community that was asked for comes with all it takes to show it.
       if (state.status === 'ready' && !state.members) again = true
       else await render()
@@ -161,7 +164,7 @@ function renderRail() {
   }
   const { communities } = client
   shell.rail.hidden = communities.length === 0
-  const drawn = JSON.stringify([community, communities.map((c) => [c.id, c.key, c.community, c.status, unreadIn(c)])])
+  const drawn = JSON.stringify([community, communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, unreadIn(c)])])
   if (shell.drawn === drawn) return
   shell.drawn = drawn
   const focused = document.activeElement && document.activeElement.dataset.community
@@ -179,7 +182,7 @@ function renderRail() {
           'aria-current': c.id === community ? 'true' : null,
           onclick: () => show(c.id)
         },
-        c.status === 'ready' || c.community ? avatar(name, c.key) : h('span', { class: 'avatar waiting' }, '…'),
+        c.status === 'ready' || c.community ? emblem(c, name) : h('span', { class: 'avatar waiting' }, '…'),
         unread > 0 && h('span', { class: 'unread' }, unread > 98 ? '99+' : unread)
       )
       tile.dataset.community = c.id
@@ -364,7 +367,7 @@ function renderSidebar() {
   layout.phrase.hidden = !client.unsavedPhrase
   const link = state.peers === 0 ? 'Nobody else online' : `Connected to ${state.peers}`
   layout.foot.replaceChildren(
-    avatar(state.me.name, state.me.key),
+    face(state.me.name, state.me.key),
     h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', { class: state.peers ? 'online' : '' }, `${ROLES[state.me.role]} · ${link}`))
   )
   if (layout.search.value.trim()) return
@@ -534,7 +537,7 @@ function renderMembers() {
         return h(
           'li',
           {},
-          avatar(m.name, m.key),
+          face(m.name, m.key),
           h('span', { class: 'member-text' }, h('strong', {}, m.name + (m.key === state.me.key ? ' (you)' : '')), h('small', {}, ROLES[m.role])),
           items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
         )
@@ -558,7 +561,7 @@ const banList = () =>
         h(
           'li',
           {},
-          avatar(m.name, m.key),
+          face(m.name, m.key),
           h('span', { class: 'member-text' }, h('strong', {}, m.name), h('small', {}, `By ${m.by} (${ROLES[m.role]}), ${when(m.ts)}`)),
           h(
             'div',
@@ -698,9 +701,19 @@ function memberActions(m) {
     if (m.role !== 'user') items.push({ label: `Remove as ${m.role}`, run: () => setRole('user') })
   }
   if (state.isOwner) items.push({ label: 'Transfer ownership', run: () => transfer(m) })
+  if (m.canRemovePicture) items.push({ label: 'Remove their picture', danger: true, run: () => removePictureOf(m) })
   if (m.canRemove) items.push({ label: 'Remove and ban', danger: true, run: () => removeMember(m) })
   return items
 }
+
+const removePictureOf = (m) =>
+  dialog({
+    title: `Remove the picture of ${m.name}?`,
+    body: [h('p', {}, `It disappears for everyone in ${state.community}. Their other communities still show it, and they can choose another one here.`)],
+    action: 'Remove',
+    danger: true,
+    submit: () => api.removePicture({ key: m.key })
+  })
 
 const transfer = (m) =>
   dialog({
@@ -807,7 +820,7 @@ const INVITE_SETTINGS = {
 // For admins and the owner. Drawn again only when something changed, so that the keyboard focus
 // stays where it is.
 function renderSettings() {
-  const drawn = JSON.stringify([community, state.community, state.isOwner, state.inviteSettings])
+  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.isOwner, state.inviteSettings])
   const old = layout.side.querySelector('.settings')
   if (old && old.dataset.drawn === drawn) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
@@ -835,6 +848,18 @@ function renderSettings() {
     h(
       'li',
       {},
+      emblem(state, state.community),
+      h('span', { class: 'member-text' }, h('strong', {}, 'Community icon'), h('small', {}, 'Every member sees it')),
+      h(
+        'div',
+        { class: 'icon-actions' },
+        h('button', { type: 'button', class: 'button quiet small', id: 'change-icon', onclick: changeIcon }, state.hasIcon ? 'Change icon' : 'Upload icon'),
+        state.hasIcon && h('button', { type: 'button', class: 'button danger small', id: 'remove-icon', onclick: removeIcon }, 'Remove icon')
+      )
+    ),
+    h(
+      'li',
+      {},
       h('span', { class: 'member-text' }, h('strong', {}, 'Community name'), h('small', {}, state.community)),
       h('button', { type: 'button', class: 'button quiet small', id: 'rename-community', onclick: renameCommunity }, 'Rename')
     ),
@@ -849,6 +874,24 @@ function renderSettings() {
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
 }
+
+const changeIcon = () =>
+  attempt(
+    choosePicture({
+      title: 'Community icon',
+      note: `Every member of ${state.community} sees it in their list of communities.`,
+      save: (picture) => api.setIcon({ picture })
+    })
+  )
+
+const removeIcon = () =>
+  dialog({
+    title: 'Remove the community icon?',
+    body: [h('p', {}, 'Everyone sees the initials of the community again.')],
+    action: 'Remove',
+    danger: true,
+    submit: () => api.setIcon({ picture: null })
+  })
 
 const renameCommunity = () =>
   dialog({
@@ -886,6 +929,8 @@ function copyButton(code) {
 const accountMenu = (event) =>
   menu(event, [
     { label: 'Change your name', run: editProfile },
+    { label: client.hasPicture ? 'Change your picture' : 'Add your picture', run: changePicture },
+    client.hasPicture && { label: 'Remove your picture', run: dropPicture },
     { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
     client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
   ])
@@ -914,6 +959,25 @@ function communityMenu(event) {
     }
   ])
 }
+
+const changePicture = () =>
+  attempt(
+    choosePicture({
+      title: 'Your picture',
+      note: (state.pictureRemoved ? 'Your last picture was removed from this community by a mod, an admin or the owner. ' : '') + 'It shows beside your name in all your communities.',
+      round: true,
+      save: (picture) => app.setPicture({ picture })
+    })
+  )
+
+const dropPicture = () =>
+  dialog({
+    title: 'Remove your picture?',
+    body: [h('p', {}, 'All your communities show your initials again.')],
+    action: 'Remove',
+    danger: true,
+    submit: () => app.setPicture({ picture: null })
+  })
 
 const editProfile = () =>
   dialog({
@@ -1038,7 +1102,7 @@ function messageView(where) {
       const grouped = d === day && before && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
       day = d
       before = m
-      const json = JSON.stringify([m, grouped, room.kind, room.canPost, room.canPin, room.comments, room.pin && room.pin.id])
+      const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canPin, room.comments, room.pin && room.pin.id])
       const old = rows.get(m.id)
       const row = old && old.json === json ? old : { json, el: messageRow(m, { grouped, room, compose, reveal, stick, redraw: () => redraw(m.id) }) }
       next.set(m.id, row)
@@ -1095,7 +1159,7 @@ function removedRow(m, grouped) {
   return h(
     'article',
     { class: 'message' + (grouped ? ' grouped' : '') },
-    grouped ? h('span', { class: 'avatar-space' }) : avatar(m.name, m.from),
+    grouped ? h('span', { class: 'avatar-space' }) : face(m.name, m.from),
     h('div', { class: 'message-body' }, !grouped && byline(m), h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, self ? 'REMOVED BY USER' : `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`))
   )
 }
@@ -1148,7 +1212,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
   return h(
     'article',
     { class: 'message' + (grouped ? ' grouped' : '') + (m.own ? ' own' : ''), oncontextmenu: (e) => !String(getSelection()) && openMenu(e) },
-    grouped ? h('span', { class: 'avatar-space' }) : avatar(m.name, m.from),
+    grouped ? h('span', { class: 'avatar-space' }) : face(m.name, m.from),
     h(
       'div',
       { class: 'message-body' },
@@ -1158,7 +1222,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
       m.locked
         ? h('p', { class: 'locked' }, 'Waiting for the key to this message. It opens once a moderator is online.')
         : m.poll
-          ? pollCard(m, { api, attempt, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
+          ? pollCard(m, { api, attempt, face, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
           : m.text && h('div', { class: 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited')),
       !m.poll && m.files.map((file, index) => attachment(m, file, index, stick)),
       m.reactions.length > 0 &&
@@ -1204,10 +1268,15 @@ function loadPicture(id, index) {
   return pictures.get(key)
 }
 
-function avatar(name, key) {
-  const initials = name.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()
-  return h('span', { class: 'avatar tone-' + (parseInt(key.slice(0, 4), 16) % 6), 'aria-hidden': 'true' }, initials)
+// A member of the community on screen, with their picture. Someone who is gone has none.
+function face(name, key) {
+  const id = faces.get(key)
+  return avatar(name, key, id && community + '/' + id, () => api.picture({ id }))
 }
+
+// A community, with its icon.
+const emblem = (c, name) =>
+  avatar(name, c.key, c.icon && c.id + '/' + c.icon, async () => unwrap(await window.bridge.call('picture', { id: c.icon }, c.id)))
 
 // ---- Composer ----
 

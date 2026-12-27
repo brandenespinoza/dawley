@@ -200,7 +200,7 @@ const isToday = (ts) => new Date(ts).toDateString() === new Date().toDateString(
 const stamp = (ts) => (isToday(ts) ? time(ts) : `${when(ts)}, ${time(ts)}`)
 
 // `redraw` draws this message again. `attachment` shows one of its files.
-export function pollCard(m, { api, attempt, attachment, redraw }) {
+export function pollCard(m, { api, attempt, attachment, face, redraw }) {
   const poll = m.poll
   const peek = peeking.has(m.id)
   const voting = poll.canVote && !poll.voted && !peek
@@ -294,7 +294,7 @@ export function pollCard(m, { api, attempt, attachment, redraw }) {
       voting && poll.multiple && submit,
       poll.canVote && poll.voted && link('Retract vote', () => vote([])),
       m.own && poll.canVote && !poll.voted && link(peek ? 'Back to voting' : 'View results', () => (peek ? peeking.delete(m.id) : peeking.add(m.id), redraw())),
-      poll.results && poll.voters > 0 && link('Show votes', () => showVotes(m, api, attempt)),
+      poll.results && poll.voters > 0 && link('Show votes', () => showVotes(m, api, attempt, face)),
       poll.canAdd && link('Add an option', () => addOption(m, api))
     )
   )
@@ -308,7 +308,7 @@ const addOption = (m, api) =>
     submit: (data) => api.addOption({ id: m.id, text: data.get('text') })
   })
 
-async function showVotes(m, api, attempt) {
+async function showVotes(m, api, attempt, face) {
   const options = await attempt(api.pollVoters({ id: m.id }))
   if (!options) return
   dialog({
@@ -319,7 +319,7 @@ async function showVotes(m, api, attempt) {
         { class: 'poll-votes' },
         h('strong', {}, o.text),
         h('small', {}, plural(o.voters.length + o.erased, 'vote')),
-        h('ul', {}, o.voters.map((v) => h('li', {}, h('span', {}, v.name), h('small', {}, stamp(v.ts))))),
+        h('ul', {}, o.voters.map((v) => h('li', {}, face(v.name, v.key), h('span', {}, v.name), h('small', {}, stamp(v.ts))))),
         o.erased > 0 && h('small', {}, `${plural(o.erased, 'vote')} by people who left and erased their content`)
       )
     )

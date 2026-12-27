@@ -1,7 +1,7 @@
 {
   "name": "p2p-community",
   "productName": "Dawley",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Peer-to-peer community chat: rooms, broadcast channels and moderation, with no central server",
   "private": true,
   "type": "commonjs",
@@ -58,7 +58,8 @@
     "test:ui:polls": "node test/polls-ui.js",
     "test:ui:expiry": "node test/expiry-ui.js",
     "test:ui:moderation": "node test/moderation-ui.js",
-    "test:ui:invites": "node test/invites-ui.js"
+    "test:ui:invites": "node test/invites-ui.js",
+    "test:ui:pictures": "node test/pictures-ui.js"
   },
   "engines": {
     "node": ">=22"

@@ -463,13 +463,17 @@ const membersButton = () =>
 const closeSide = () => ((side = null), refresh())
 
 async function renderSide() {
+  // Someone can lose the right to a panel while it is open. This runs as part of a refresh, so it
+  // must not wait for another one.
+  if (side && side.kind === 'invites' && !state.invites) side = null
+  if (side && side.kind === 'settings' && !state.canRunRooms) side = null
   layout.side.hidden = !side
   if (!side) return layout.side.replaceChildren()
   if (side.kind === 'members') return renderMembers()
   if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'devices') return renderDevices()
-  if (side.kind === 'invites') return state.invites ? renderInvites() : closeSide()
-  if (side.kind === 'settings') return state.canRunRooms ? renderSettings() : closeSide()
+  if (side.kind === 'invites') return renderInvites()
+  if (side.kind === 'settings') return renderSettings()
   const post = await api.message(side.post)
   if (!post || post.removed) {
     side = null

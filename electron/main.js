@@ -110,6 +110,13 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'))
 }
 
+// The files that a request would send to other members.
+function filesIn(method, args) {
+  if (method === 'send') return args.files || []
+  if (method !== 'createPoll') return []
+  return [args.file, args.explanationFile, ...(args.options || []).map((o) => o.file)].filter(Boolean)
+}
+
 // Errors are returned, not thrown, because Electron adds its own wording to thrown ones.
 const handle = (channel, fn) =>
   ipcMain.handle(channel, async (_, ...args) => {
@@ -122,10 +129,8 @@ const handle = (channel, fn) =>
 
 handle('call', (method, args) => {
   if (method === 'saveFile') throw new Error('Unknown request')
-  if (method === 'send') {
-    for (const file of args.files || []) {
-      if (!allowedFiles.has(file.path)) throw new Error('Choose that file again')
-    }
+  for (const file of filesIn(method, args)) {
+    if (!allowedFiles.has(file.path)) throw new Error('Choose that file again')
   }
   return call(method, args)
 })

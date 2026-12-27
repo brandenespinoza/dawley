@@ -14,7 +14,8 @@ const options = bootstrap ? { bootstrap: bootstrap.split(',') } : {}
 const METHODS = new Set([
   'state', 'messages', 'message', 'search', 'markRead', 'create', 'join', 'link', 'recover',
   'cancelJoin', 'send', 'edit',
-  'remove', 'react', 'pin', 'createRoom', 'editRoom', 'deleteRoom', 'setCommunity', 'setProfile',
+  'remove', 'react', 'createPoll', 'vote', 'closePoll', 'addOption', 'deleteOption', 'polls',
+  'pollVoters', 'pin', 'createRoom', 'editRoom', 'deleteRoom', 'setCommunity', 'setProfile',
   'setRole', 'transferOwnership', 'removeMember', 'leave', 'invite', 'createInvite',
   'revokeInvites', 'createLinkCode', 'cancelLinkCode', 'signOut', 'recoveryPhrase',
   'confirmPhrase', 'saveFile', 'readImage'

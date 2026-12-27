@@ -13,7 +13,9 @@ If macOS asks whether Dawley may find devices on your local network, or whether 
 
 ## Update
 
-Quit Dawley, drag the new version onto Applications, and choose **Replace**. Your communities stay. Everyone in a community should use the same version. macOS will probably ask you to approve the new version as in steps 2 to 4.
+From 0.1.3 on, Dawley looks for new versions by itself and offers to restart when one is ready.
+
+Coming from 0.1.2, install this version by hand: quit Dawley, drag the new version onto Applications, and choose **Replace**. Your communities stay. macOS will probably ask you to approve it as in steps 2 to 4. Everyone in a community should move from 0.1.2 at about the same time.
 
 ## Remove
 
@@ -22,7 +24,6 @@ Quit Dawley and drag it from Applications to the Trash. To erase your identity a
 ## Known limits
 
 - Messages travel directly between members, so someone who has them must be online. No always-on peer is included.
-- There are no automatic updates.
 - Photos in the HEIC format, which iPhones use, can't be used as icons or profile pictures yet. Save them as JPEG first.
 - The icon is a placeholder.
 - Tested automatically on an Apple silicon and an Intel Mac at GitHub, on a private network. The first-open steps above come from Apple's documentation.

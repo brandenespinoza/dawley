@@ -1,6 +1,6 @@
 {
   "name": "p2p-community",
-  "productName": "Aavant",
+  "productName": "Dawley",
   "version": "0.1.0",
   "description": "Peer-to-peer community chat: rooms, broadcast channels and moderation, with no central server",
   "private": true,

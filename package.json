@@ -6,7 +6,7 @@
   "private": true,
   "updates": {
     "url": "https://github.com/brandenespinoza/dawley/releases/latest/download/",
-    "key": null
+    "key": "MCowBQYDK2VwAyEAr3pm+N+3Hr8pXaPcS9+KLl/gpmeolawMAKRGahPluDo="
   },
   "type": "commonjs",
   "main": "electron/main.js",

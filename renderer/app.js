@@ -552,11 +552,31 @@ const banList = () =>
           {},
           avatar(m.name, m.key),
           h('span', { class: 'member-text' }, h('strong', {}, m.name), h('small', {}, `By ${m.by} (${ROLES[m.role]}), ${when(m.ts)}`)),
-          h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unban ' + m.name, onclick: () => unban(m) }, 'Unban')
+          h(
+            'div',
+            { class: 'ban-actions' },
+            h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unban ' + m.name, onclick: () => unban(m) }, 'Unban'),
+            h('button', { type: 'button', class: 'button danger small', 'aria-label': 'Delete posts by ' + m.name, onclick: () => deleteAll(m) }, 'Delete their posts')
+          )
         )
       )
     )
   )
+
+// For someone who is banned or has left. Mods find it on that person's messages.
+async function deleteAll({ key, name }) {
+  const count = await attempt(api.countPosts({ key }))
+  if (count === undefined) return
+  if (count === 0) return toast(`${name} has no posts here`)
+  const done = await dialog({
+    title: count === 1 ? `Delete the only post by ${name}?` : `Delete all ${count} posts by ${name}?`,
+    body: [h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')],
+    action: 'Delete',
+    danger: true,
+    submit: () => api.deleteAll({ key })
+  })
+  if (done) toast(`The posts by ${name} are deleted`)
+}
 
 const unban = (m) =>
   dialog({
@@ -976,7 +996,8 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
       label: 'Delete',
       danger: true,
       run: () => deleteMessage(m)
-    }
+    },
+    m.canDeleteAll && { label: 'Delete all their posts', danger: true, run: () => deleteAll({ key: m.from, name: m.name }) }
   ].filter(Boolean)
   const openMenu = (e) => actions.length && menu(e, actions)
   const reactMenu = (e) => {

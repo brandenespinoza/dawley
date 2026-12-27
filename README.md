@@ -156,7 +156,7 @@ The limits of deleting by hand apply here too, see below.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - Files can be up to 100 MB each, ten to a message.
-- Only the Mac has an installer. It is not verified by Apple and does not update itself, see [Mac installer](#mac-installer). Elsewhere the app runs from source.
+- There are no installers yet; it runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Every member must run a version with the same rules. Changing `lib/rules.js` after launch needs a planned upgrade, because peers that disagree on the rules see different histories.
 
@@ -170,25 +170,9 @@ The limits of deleting by hand apply here too, see below.
 | `renderer/` | The interface: plain HTML, CSS and JavaScript, no build step |
 | `bin/peer.js` | The always-on peer |
 
-## Mac installer
-
-On a Mac:
-
-```sh
-npm ci
-npm run dist:mac
-node test/installed-ui.js dist/mac-universal/Dawley.app/Contents/MacOS/Dawley   # add --public to use the real network
-```
-
-This writes one `.dmg` to `dist/`, for both Apple silicon and Intel. The settings are in `electron-builder.yml`.
-
-- **It is not signed with an Apple Developer account**, so macOS blocks it the first time it is opened. The person has to allow it in **System Settings > Privacy & Security > Open Anyway**, within about an hour of trying to open it ([Apple's instructions](https://support.apple.com/guide/mac-help/mh40616/mac)). A Developer ID and notarization would remove this step.
-- **New versions are installed by hand:** raise `version` in `package.json`, build, and send the new `.dmg`. People quit the app and drag the new copy over the old one. Their communities stay, because they are in `~/Library/Application Support/p2p-community`. macOS asks for approval again.
-- **Never change `appId`** once people have installed the app.
-
 ## The app's name
 
-The name is only in `productName` in `package.json`. Folders, network protocols, keys and the installer's `appId` use neutral names, so changing it breaks nothing. An installed copy with the old name has to be deleted by hand.
+The name is only in `productName` in `package.json`. Folders, network protocols and keys use neutral names, so changing it breaks nothing.
 
 ## Test
 

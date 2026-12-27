@@ -556,7 +556,7 @@ const banList = () =>
             'div',
             { class: 'ban-actions' },
             h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unban ' + m.name, onclick: () => unban(m) }, 'Unban'),
-            h('button', { type: 'button', class: 'button danger small', 'aria-label': 'Delete posts by ' + m.name, onclick: () => deleteAll(m) }, 'Delete their posts')
+            h('button', { type: 'button', class: 'button danger small', 'aria-label': 'DELETE POSTS: ' + m.name, onclick: () => deleteAll(m) }, 'DELETE POSTS')
           )
         )
       )
@@ -997,7 +997,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
       danger: true,
       run: () => deleteMessage(m)
     },
-    m.canDeleteAll && { label: 'Delete all their posts', danger: true, run: () => deleteAll({ key: m.from, name: m.name }) }
+    m.canDeleteAll && { label: 'DELETE POSTS', danger: true, run: () => deleteAll({ key: m.from, name: m.name }) }
   ].filter(Boolean)
   const openMenu = (e) => actions.length && menu(e, actions)
   const reactMenu = (e) => {

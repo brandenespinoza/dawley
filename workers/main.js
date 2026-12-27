@@ -19,7 +19,8 @@ const COMMUNITY = new Set([
   'messages', 'message', 'search', 'markRead', 'send', 'edit', 'remove', 'react', 'createPoll',
   'vote', 'closePoll', 'addOption', 'deleteOption', 'polls', 'pollVoters', 'pin', 'createRoom',
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setRole', 'transferOwnership',
-  'removeMember', 'unban', 'invite', 'createInvite', 'revokeInvites', 'createLinkCode', 'cancelLinkCode',
+  'removeMember', 'unban', 'invite', 'createInvite', 'revokeInvites',
+  'createLastingInvite', 'revokeLastingInvite', 'createLinkCode', 'cancelLinkCode',
   'saveFile', 'readImage'
 ])
 

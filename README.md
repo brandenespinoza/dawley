@@ -54,7 +54,8 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 | | Owner | Admin | Mod | Member |
 | --- | --- | --- | --- | --- |
 | Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
-| Invite people | yes | yes | yes | |
+| Invite people with a temporary code | yes | yes | yes | |
+| Make, see and cancel persistent invite codes | yes | yes | | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
 | Remove and ban members, with or without everything they posted | yes | yes | yes | |
 | See the ban list and unban people | yes | yes | | |
@@ -69,14 +70,23 @@ Nobody can demote or remove the owner. A former owner becomes an admin.
 
 These rules are enforced by every member's copy of the app, in `lib/rules.js`. A modified app can write whatever it likes to its own log, but everyone else ignores what its role does not allow.
 
+## Invite codes
+
+Any number of people can use a code, and codes have no expiry date. There are two kinds:
+
+- **Temporary.** Each community has one at a time. It stops working when a mod, an admin or the owner cancels it, or when anyone is removed. **Invite people** then makes a new one.
+- **Persistent.** Admins and the owner can make several, each with a name, under **Invite people**. A persistent code keeps working after people are removed, until an admin or the owner cancels it. Codes are also cancelled when the person who made them is demoted, removed or leaves. An owner who hands over ownership becomes an admin, so theirs stay.
+
+Neither kind lets in someone on the ban list. Any member who is online can let a newcomer in, such as the always-on peer, so a code also works while every admin is offline. The app hides persistent codes from mods and members, but someone with a modified app could read them.
+
 ## Moderating posts and people
 
 - **Deleting a message**, your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Admins and the owner see a marker in its place: "REMOVED BY" with the name and role of whoever removed it, or "REMOVED BY USER" if its author did.
 - **Deleting a channel post** erases its comments too.
-- **Removing a person** also bans them from this community. They cannot rejoin, even with a new invite, until an admin or the owner chooses **Unban** in the ban list, below the members. After that they need an invite and come back as an ordinary member.
+- **Removing a person** also bans them from this community. They cannot rejoin with any invite code until an admin or the owner chooses **Unban** in the ban list, below the members. After that they need an invite and come back as an ordinary member.
 - **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
 - **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. Admins and the owner see the same markers as for messages that you delete yourself. Your name stays in the community's records.
-- A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone cancels all open invites, so be careful who gets the next one. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
+- A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone cancels the temporary code but not the persistent ones, so cancel those too if you expect that person to try. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
@@ -113,7 +123,7 @@ The limits of deleting by hand apply here too, see below.
 ## What privacy means here
 
 - Messages, names and files are encrypted. Only members hold the keys.
-- Removing someone or signing out a device replaces the community key, and removal cancels open invites. The new key is made by the first mod, admin or owner online. Those devices cannot read anything sent afterwards. They can still see that activity happens, and keep what they already received.
+- Removing someone or signing out a device replaces the community key, and removal cancels the temporary invite code. The new key is made by the first mod, admin or owner online. Those devices cannot read anything sent afterwards. They can still see that activity happens, and keep what they already received.
 - Deleting a message, or a whole room or channel, removes it from the app, and its files from every member's storage, but nobody can erase a copy that someone saved. The encrypted original of the text also stays in the history that members and the always-on peer store, and someone with a modified app could read it there. This is the same when a time limit deletes a message.
 - New members can read past messages.
 - Keys are stored unencrypted in the app's data folder, so protect the device itself.
@@ -154,4 +164,5 @@ npm run test:ui:communities
 npm run test:ui:polls
 npm run test:ui:expiry
 npm run test:ui:moderation
+npm run test:ui:invites
 ```

@@ -60,6 +60,7 @@ async function main() {
     }
     await owner.getByRole('button', { name: /member/ }).click()
     await owner.getByRole('button', { name: 'Invite people' }).click()
+    await owner.getByRole('button', { name: 'Show the temporary code' }).click()
     const invite = await form(owner).locator('textarea').inputValue()
     await owner.keyboard.press('Escape')
 

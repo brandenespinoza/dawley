@@ -74,12 +74,14 @@ jobs:
     if: needs.version.outputs.build == 'true' && github.event_name != 'pull_request'
     uses: ./.github/workflows/tests.yml
 
-  mac:
-    name: Build on a Mac
+  build:
+    name: Build the installer
     needs: [version, tests]
     if: ${{ !cancelled() && !failure() && needs.version.outputs.build == 'true' }}
-    runs-on: macos-26
-    timeout-minutes: 45
+    # Makes the same installer for both kinds of Mac as Apple silicon does. GitHub is often short of
+    # those machines, and then cancels the job after 15 minutes.
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -91,23 +93,25 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run dist:mac
-      - name: Install it from the disk image and check it
-        run: .github/check-mac-app.sh "dist/Dawley-$VERSION.dmg" "$VERSION"
-      - name: Check that an installed copy updates itself
-        run: node test/installed-update.js "$RUNNER_TEMP"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer
           path: dist/Dawley-${{ env.VERSION }}.dmg
           if-no-files-found: error
           compression-level: 0
-          retention-days: 1
+          retention-days: 7 # so that a failed test can run again without a new build
 
-  intel:
-    name: Test on an Intel Mac
-    needs: [version, mac]
-    if: ${{ !cancelled() && needs.mac.result == 'success' }}
-    runs-on: macos-15-intel
+  check:
+    name: Test on ${{ matrix.name }}
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Apple silicon, runner: macos-26 }
+          - { name: an Intel Mac, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -123,14 +127,15 @@ jobs:
         with:
           name: installer
           path: dist
-      - run: .github/check-mac-app.sh "dist/Dawley-$VERSION.dmg" "$VERSION"
+      - name: Install it from the disk image and check it
+        run: .github/check-mac-app.sh "dist/Dawley-$VERSION.dmg" "$VERSION"
       - name: Check that an installed copy updates itself
         run: node test/installed-update.js "$RUNNER_TEMP"
 
   draft:
     name: Put it in a draft release
-    needs: [version, mac, intel]
-    if: ${{ !cancelled() && needs.intel.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: [version, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # The only job that may change anything on GitHub. It runs only for main, and no code from npm.

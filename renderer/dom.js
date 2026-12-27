@@ -74,6 +74,14 @@ export function rich(text) {
   return out
 }
 
+// The same text without its formatting marks, for places too short to show formatting.
+export function plain(text) {
+  return text.replace(TOKENS, (all, block, code, bold, italic, struck) => {
+    if (block) return ` ${block} `
+    return code || (bold || italic || struck ? plain(bold || italic || struck) : all)
+  })
+}
+
 // A modal form. Resolves once `submit` succeeds, or with null when the person cancels.
 export function dialog({ title, body = [], action, danger = false, submit }) {
   return new Promise((resolve) => {

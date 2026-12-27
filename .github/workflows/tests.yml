@@ -1,0 +1,49 @@
+# Runs the tests on Linux, which costs a tenth of a Mac.
+name: Tests
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    name: Rules, network and devices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
+  windows:
+    name: The app's windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      # Ubuntu blocks what Electron's sandbox needs.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run every test:ui script
+        run: |
+          failed=0
+          for script in $(node -p "Object.keys(require('./package.json').scripts).filter((s) => s.startsWith('test:ui')).join(' ')"); do
+            echo "::group::$script"
+            xvfb-run -a npm run "$script" || { failed=1; echo "::error::$script failed"; }
+            echo "::endgroup::"
+          done
+          exit $failed

@@ -1,0 +1,143 @@
+# Builds the Mac installer when a merge to main changes the version, and leaves it in a draft
+# release. A person publishes the draft. No key or password for updates belongs here.
+#
+# Macs cost ten times as much as Linux, so nothing else uses one, except a pull request that changes
+# how the installer is built. That builds and tests it, but makes no release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - electron-builder.yml
+      - test/installed*
+  workflow_dispatch: # builds the version on main again, for example after a failure
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version=$(jq -r .version package.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Odd version: $version"; exit 1; }
+          build=true
+          if [ "$EVENT" = push ] && [ "$(git show "$BEFORE:package.json" | jq -r .version)" = "$version" ]; then
+            build=false
+          fi
+          if [ "$EVENT" != pull_request ] && git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "::notice::v$version is already published, so there is nothing to build"
+            build=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: version
+    # A pull request gets these from the Tests workflow already.
+    if: needs.version.outputs.build == 'true' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/tests.yml
+
+  mac:
+    name: Build on a Mac
+    needs: [version, tests]
+    if: ${{ !cancelled() && !failure() && needs.version.outputs.build == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run dist:mac
+      - name: Install it from the disk image and check it
+        run: .github/check-mac-app.sh "dist/Dawley-$VERSION.dmg" "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: dist/Dawley-${{ env.VERSION }}.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  intel:
+    name: Test on an Intel Mac
+    needs: [version, mac]
+    if: ${{ !cancelled() && needs.mac.result == 'success' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: dist
+      - run: .github/check-mac-app.sh "dist/Dawley-$VERSION.dmg" "$VERSION"
+
+  draft:
+    name: Put it in a draft release
+    needs: [version, mac, intel]
+    if: ${{ !cancelled() && needs.intel.result == 'success' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The only job that may change anything on GitHub. It runs no code from npm.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: dist
+      - run: |
+          file="dist/Dawley-$VERSION.dmg"
+          sum=$(sha256sum "$file" | cut -d' ' -f1)
+          sed -e "s/{version}/$VERSION/g" -e "s/{sha256}/$sum/g" .github/release-notes.md > notes.md
+          # A draft left by an earlier try is replaced. A published release is never touched.
+          if draft=$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2> /dev/null); then
+            [ "$draft" = true ] || { echo "::error::v$VERSION is already published"; exit 1; }
+            gh release delete "v$VERSION" --yes
+          fi
+          gh release create "v$VERSION" "$file" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Dawley $VERSION for Mac" --notes-file notes.md
+          echo "Draft release for v$VERSION, SHA-256 \`$sum\`" >> "$GITHUB_STEP_SUMMARY"

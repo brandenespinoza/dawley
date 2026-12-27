@@ -1,0 +1,81 @@
+const test = require('brittle')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const Corestore = require('corestore')
+const View = require('../lib/view')
+
+test('a view that moves to another core does not keep old blocks', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-view-'))
+  const store = new Corestore(dir)
+  t.teardown(async () => {
+    await store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  // The same number of blocks, with a different one at the end.
+  const cores = []
+  for (const value of ['old', 'new']) {
+    const core = store.get({ name: value })
+    const batch = core.session({ name: 'batch', writable: true })
+    const writer = new View(batch.session({ writable: true }))
+    await writer.put('a', 'first')
+    await writer.put('b', value)
+    cores.push(batch)
+  }
+  const [from, to] = cores
+
+  const view = new View(from.session({ writable: false }))
+  t.is((await view.get('b')).value, 'old')
+
+  // This is how Autobase moves its views.
+  await from.state.moveTo(to, to.length)
+
+  t.is((await view.get('b')).value, 'new')
+  const all = []
+  for await (const { key, value } of view.createReadStream()) all.push([key, value])
+  t.alike(all, [['a', 'first'], ['b', 'new']])
+})
+
+test('a read that started before a change does not put old blocks in the cache', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-view-'))
+  const store = new Corestore(dir)
+  t.teardown(async () => {
+    await store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const core = store.get({ name: 'view' })
+  const view = new View(core)
+  await view.put('a', 'first')
+  const { length } = core
+  await view.put('b', 'old')
+  view._nodeCache.clear()
+  view._keyCache.clear()
+
+  // Holds back a read, with a snapshot from the moment that a new order is being stored: it has the
+  // new fork and still the old blocks.
+  let release
+  const held = new Promise((resolve) => (release = resolve))
+  const { _makeSnapshot } = view
+  view._makeSnapshot = function () {
+    const snapshot = _makeSnapshot.call(this)
+    const { get } = snapshot
+    snapshot.get = async function (...args) {
+      const block = await get.apply(this, args)
+      await held
+      snapshot.state.fork = core.fork
+      return block
+    }
+    return snapshot
+  }
+  const reading = view.get('b')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  view._makeSnapshot = _makeSnapshot
+  await core.truncate(length)
+  await view.put('b', 'new')
+  view._nodeCache.clear()
+  release()
+  t.is((await reading).value, 'old')
+
+  t.is((await view.get('b')).value, 'new')
+})

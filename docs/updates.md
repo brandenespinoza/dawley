@@ -19,16 +19,15 @@ An installed copy on a Mac looks for a new version when it starts and every hour
 
 ## Releasing a version
 
-GitHub builds the installer and puts it in a draft release. Then, on the computer with the key, for version 1.2.3:
+GitHub builds the installer and puts it in a draft release. Then, on the Mac with the key, where [`gh`](https://cli.github.com) is signed in:
 
 ```sh
-gh release download v1.2.3 --repo brandenespinoza/dawley --pattern '*.dmg'
-node bin/release.js sign Dawley-1.2.3.dmg
-gh release upload v1.2.3 update.json --repo brandenespinoza/dawley
-gh release edit v1.2.3 --draft=false --latest --repo brandenespinoza/dawley
+node bin/release.js publish 1.2.3
 ```
 
-The last line offers it to everyone. It has to be a normal release, because the app does not see pre-releases.
+It downloads the draft, checks that the app in it is complete and can update again later, asks for the password, and adds the signature. After you type `yes`, it offers the version to everyone. If it stops halfway, run it again.
+
+It becomes a normal release, because the app does not see pre-releases. To only sign a file, use `node bin/release.js sign Dawley-1.2.3.dmg`, which writes `update.json` beside it.
 
 `node test/installed-update.js` checks on a Mac, with a throwaway key and its own data, that an installed copy updates itself.
 

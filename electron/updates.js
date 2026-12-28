@@ -162,4 +162,4 @@ class Updates extends EventEmitter {
   }
 }
 
-module.exports = { Updates, payload, verify }
+module.exports = { Updates, payload, unpack, verify }

@@ -95,6 +95,21 @@ test('admins and the owner set the icon, and old ones are erased', opts, async (
   for (const p of all) t.alike(p.errors, [])
 })
 
+test('a picture can be read as soon as it is listed', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner] = await community()
+  const one = picture('1')
+  // The window asks once, right after it is told. It may not ask again for a long time.
+  const asked = new Promise((resolve) =>
+    owner.on('update', async () => {
+      const { icon: id } = await owner.state()
+      if (id) resolve(owner.picture({ id }).then((p) => p.data, (err) => err.message))
+    })
+  )
+  await owner.setIcon({ picture: one })
+  t.is(await asked, one.data)
+})
+
 test('a device that was offline erases an old icon when it is back', opts, async (t) => {
   const { community, peer } = await setup(t)
   let [owner, ana] = await community('ana')

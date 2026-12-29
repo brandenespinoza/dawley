@@ -2,82 +2,177 @@ const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
 const box = require('../lib/crypto')
-const { setup, until, texts, synced } = require('./helpers')
+const Copies = require('../lib/copies')
+const { setup, until, synced } = require('./helpers')
 
 const opts = { timeout: 120000 }
+const KB = 1024
+const FILE = 256 * KB // four chunks
 
-test('an admin who keeps the community available passes on files, also after a restart', opts, async (t) => {
-  const { root, community, peer, member } = await setup(t)
-  let [owner, ana] = await community('ana')
-  const ben = await member(owner, 'ben')
+const FAST = { spare: 0, rate: 1e9 }
+
+async function start(t, copies) {
+  const s = await setup(t)
+  const [owner, ana] = await s.community('ana')
+  const ben = await s.member(owner, 'ben', { copies: { ...FAST, ...copies } })
+  await ben.setCopies({ on: true })
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
   await synced(owner, ana, ben)
-  await ana.stop()
-
-  const data = box.randomBytes(200000)
-  const file = path.join(root, 'photo.png')
-  fs.writeFileSync(file, data)
-  const send = (text) => ben.send({ room, text, files: [{ path: file, name: 'photo.png', type: 'image/png' }] })
-  const has = async (id) => {
-    const ref = (await owner._get('file/' + id)).files[0]
-    return (await owner._filesOf(ben.device)).has(ref.start, ref.start + ref.count)
+  const send = async (from, text, bytes = FILE) => {
+    const file = path.join(s.root, text)
+    fs.writeFileSync(file, box.randomBytes(bytes))
+    const id = await from.send({ room, text, files: [{ path: file, name: text, type: 'application/pdf' }] })
+    await synced(owner, ben)
+    return id
   }
+  const has = async (p, id) => {
+    const at = await p._get('file/' + id)
+    const { start, count } = at.files[0]
+    return (await p._filesOf(at.device)).has(start, start + count)
+  }
+  // The interface offers nothing below 1 GB. Smaller limits keep this test small.
+  const limit = async (p, files) => {
+    await p._save({ copyMax: files * FILE })
+    await p.copies.update()
+  }
+  return { ...s, owner, ana, ben, room, send, has, limit }
+}
 
-  const early = await send('early')
-  await synced(owner, ben)
-  t.is((await owner.state()).available, false, 'off at first')
-  await new Promise((resolve) => setTimeout(resolve, 500))
-  t.absent(await has(early), 'files are not copied while it is off')
-
-  await owner.setAvailable({ on: true })
-  t.is((await owner.state()).available, true)
-  await until(() => has(early), 'older files are copied too')
-
-  await owner.stop()
-  owner = await peer('owner')
-  t.is(owner.available, true, 'it stays on')
-  const late = await send('late')
-  await synced(owner, ben)
-  await until(() => has(late), 'new files are copied')
-  await ben.stop()
-
-  ana = await peer('ana')
-  await until(async () => (await texts(ana, room)).includes('late'))
-  const out = path.join(root, 'out.png')
-  await ana.saveFile({ id: late, index: 0, to: out })
-  t.ok(fs.readFileSync(out).equals(data), 'the file arrives without its sender')
-  t.is((await ana.state()).available, false, 'it only concerns one device')
-})
-
-test('only admins and the owner can keep a community available', opts, async (t) => {
-  const { community } = await setup(t)
-  const [owner, ana] = await community('ana')
-  await t.exception(ana.setAvailable({ on: true }), /Only admins/)
-
-  await owner.setRole({ key: ana.me, role: 'admin' })
-  await until(async () => (await ana.state()).canRunRooms, 'ana is an admin')
-  await ana.setAvailable({ on: true })
-  t.is((await ana.state()).available, true)
-  await owner.setRole({ key: ana.me, role: 'user' })
-  await until(() => !ana.available, 'it ends with the role')
-  await owner.setRole({ key: ana.me, role: 'admin' })
-  await until(async () => (await ana.state()).canRunRooms, 'ana is an admin again')
-  t.is((await ana.state()).available, false, 'and does not come back by itself')
-})
-
-test('a device is available while any of its communities is', opts, async (t) => {
-  const { client } = await setup(t)
-  let ana = await client('ana')
-  t.is(ana.available, false)
-  const one = await ana.create({ community: 'One', name: 'Ana' })
-  const two = await ana.create({ community: 'Two' })
-  await ana.get(one).setAvailable({ on: true })
-  await ana.get(two).setAvailable({ on: true })
-  await ana.get(one).setAvailable({ on: false })
-  t.is(ana.available, true)
+test('any member can keep copies of files for the others', opts, async (t) => {
+  const { root, owner, ana, ben, send, has, peer } = await start(t)
   await ana.stop()
-  ana = await client('ana')
-  t.is(ana.available, true, 'known as soon as the communities are open')
-  await ana.get(two).setAvailable({ on: false })
-  t.is(ana.available, false)
+  t.is((await owner.state()).copies.on, false, 'off until someone turns it on')
+  t.is((await owner.state()).copies.max, Copies.DEFAULT_MAX)
+  await ben.setCopies({ on: false })
+  const early = await send(owner, 'early')
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+  t.absent(await has(ben, early), 'nothing is copied while it is off')
+
+  await ben.setCopies({ on: true })
+  await until(() => has(ben, early), 'older files are copied too')
+  const late = await send(owner, 'late')
+  await until(() => has(ben, late), 'and new ones')
+  await until(async () => (await ben.state()).copies.used === 2 * FILE, 'it counts them')
+  const { copies } = await ben.state()
+  t.alike([copies.used, copies.full, copies.alert], [2 * FILE, false, false])
+  await owner.stop()
+
+  const ana2 = await peer('ana')
+  const out = path.join(root, 'out')
+  await until(() => ana2.saveFile({ id: late, index: 0, to: out }).then(() => true), 'ana gets it without its sender')
+  t.ok(fs.readFileSync(out).equals(fs.readFileSync(path.join(root, 'late'))))
+  await t.exception(ben.setCopies({ on: true, max: 5 }), /at least 1 GB/)
+})
+
+test('the newest files that fit are kept, and the oldest dropped first', opts, async (t) => {
+  let { ben, owner, send, has, limit, peer } = await start(t)
+  const ids = []
+  for (const name of ['1', '2', '3', '4']) ids.push(await send(owner, name))
+  const kept = async () => (await Promise.all(ids.map((id) => has(ben, id)))).map(Number).join('')
+  await limit(ben, 2)
+  await until(async () => (await kept()) === '0011', 'the two newest')
+  t.is((await ben.state()).copies.alert, true, 'the person hears that it is full')
+  await ben.seenCopiesFull()
+  t.is((await ben.state()).copies.alert, false, 'once')
+
+  ids.push(await send(owner, '5'))
+  await until(async () => (await kept()) === '00011', 'a new file replaces the oldest copy')
+  t.is((await ben.state()).copies.used, 2 * FILE)
+  t.is((await ben.state()).copies.alert, false)
+  await limit(ben, 4)
+  await until(async () => (await kept()) === '01111', 'more space brings older ones back')
+  t.is((await ben.state()).copies.alert, true, 'still not everything fits')
+
+  await ben.stop()
+  ben = await peer('ben', { copies: FAST })
+  await until(async () => (await ben.state()).copies.used === 4 * FILE, 'the same after a restart')
+  await limit(ben, 1)
+  await until(async () => (await kept()) === '00001', 'less space drops the oldest')
+  await ben.setCopies({ on: true, max: null })
+  await until(async () => (await kept()) === '11111', 'no limit')
+  t.is((await ben.state()).copies.full, false)
+})
+
+test('turning it off erases the copies, but not what the person opened or sent', opts, async (t) => {
+  const { root, ben, owner, send, has, limit } = await start(t)
+  const used = (files, what) => until(async () => (await ben.state()).copies.used === files * FILE, what)
+  const opened = await send(owner, 'opened')
+  const copy = await send(owner, 'copy')
+  const gone = await send(owner, 'gone')
+  const own = await send(ben, 'own')
+  await used(4, 'all files count')
+  await ben.saveFile({ id: opened, index: 0, to: path.join(root, 'a') })
+  await owner.remove({ id: gone })
+  await used(3, 'a deleted one no longer does')
+  t.is((await ben.state()).copies.mine, FILE)
+  await ben.setCopies({ on: false })
+  await until(async () => !(await has(ben, copy)), 'the copy is gone')
+  t.ok(await has(ben, opened))
+  t.ok(await has(ben, own))
+  t.is((await ben.state()).copies.used, 2 * FILE)
+
+  // Once it is no longer in use, an opened file makes room too, but never one of the person's own.
+  await limit(ben, 1)
+  t.ok(await has(ben, opened))
+  ben.copies.opened.set(opened, 1)
+  await ben.copies.update()
+  t.absent(await has(ben, opened))
+  await limit(ben, 0)
+  t.ok(await has(ben, own))
+})
+
+test('copies are made slowly, but an opened file comes at once', opts, async (t) => {
+  const { root, ben, owner, send, has } = await start(t, { rate: 64 * KB })
+  const id = await send(owner, 'slow')
+  await until(() => ben.copies.active.size === 1, 'it starts')
+  const began = Date.now()
+  await ben.saveFile({ id, index: 0, to: path.join(root, 'a') })
+  t.ok(Date.now() - began < 1500)
+  const next = await send(owner, 'next')
+  await until(() => ben.copies.active.has(next), 'the next one starts')
+  const since = Date.now()
+  await until(() => has(ben, next), 'and ends')
+  t.ok(Date.now() - since > 1500, 'four chunks take about four seconds')
+})
+
+test('nothing of a deleted file arrives after it was erased', opts, async (t) => {
+  const { ana, ben, owner, send, has } = await start(t, { rate: 64 * KB })
+  await ana.setCopies({ on: true })
+  ana._clearFiles = async () => {} // so that somebody still has it
+  const id = await send(owner, 'slow')
+  await until(() => ben.copies.active.has(id), 'it starts')
+  const file = (await ben._allFiles()).find((f) => f.id === id)
+  const parts = async () => {
+    let n = 0
+    for (const { start, end } of file.ranges) for (let i = start; i < end; i++) n += await file.core.has(i)
+    return n
+  }
+  await until(() => has(ana, id), 'Ana has it')
+  await until(async () => (await parts()) >= 2, 'half of it is here')
+  ben.copies.update = async () => {} // it has not looked at the files again yet
+  await owner.remove({ id })
+  await until(async () => (await parts()) === 0, 'it is erased')
+  await new Promise((resolve) => setTimeout(resolve, 3000))
+  t.is(await parts(), 0)
+})
+
+test('a file that nobody has does not hold up the others, and a full disk stops copying', opts, async (t) => {
+  const { ana, ben, owner, send, has } = await start(t, { stall: 300, retry: 1000 })
+  await ben.setCopies({ on: false })
+  const there = await send(owner, 'there')
+  const lost = []
+  for (let i = 0; i < 5; i++) lost.push(await send(ana, 'lost' + i))
+  await synced(ana, owner)
+  await ana.stop()
+  await ben.setCopies({ on: true })
+  await until(() => has(ben, there), 'the one that can be had')
+  t.absent(await has(ben, lost[0]))
+
+  ben.copies.options.spare = Infinity
+  const late = await send(owner, 'late')
+  await until(async () => (await ben.state()).copies.diskFull, 'the disk is full')
+  t.absent(await has(ben, late))
+  ben.copies.options.spare = 0
+  await until(() => has(ben, late), 'it goes on once there is space')
+  t.is((await ben.state()).copies.diskFull, false)
 })

@@ -41,21 +41,21 @@ One phrase covers all your communities, also those you join later. It leads to o
 
 Linking needs the device that shows the code to be online. Recovery needs any other device online in each community, such as its always-on peer. A signed-out device keeps what it already received.
 
-## Keep a community available
+## Files, and copies for others
 
-Messages travel directly between members, so somebody who has them must be online. Admins and the owner can make their own computer that somebody: **Community settings > Keep this community available**. It is off at first, and is a choice for one computer and one community. Other members are not told.
+Files are not sent to everyone at once. The sender's computer has them, and so does every computer where somebody opened them. To keep files in reach while the sender is offline, any member can let their computer copy files that nobody opened there yet, and pass them on while the app is open. This is off until they turn it on, for each computer and community separately, because they would be storing files that they have not seen. The app says so. Copies are made in the background, at no more than about 500 KB a second for all communities together. Opening a file is not slowed down.
 
-While it is on for any community, that computer:
+**Community menu > Support this community** has the switch, and a slider for how much space all files of the community may take on this computer: from 1 GB to unlimited, and 5 GB at first. That includes files the person opened or sent. The newest files that fit are kept, and the oldest dropped first. Opening an old file makes it count as new. The person's own files are never dropped, because nobody else may have them, and neither is one that was opened within the last hour. A bar above the slider shows the person's own files, those from others and what is free, with the whole bar as the limit. For unlimited, it is what the disk has left. The bar follows the slider, but nothing changes until the person lets go, and confirms if files have to go.
 
-- keeps a copy of every file in it, not only of the messages, and lets invited people in at any hour
-- opens the app when the person logs in, without a window, and keeps it running when the window is closed. On a Mac, click it in the Dock to get the window back. Elsewhere, use its icon in the system tray
-- does not go to sleep by itself while it is plugged in. On battery, and when a laptop's lid is closed, it sleeps as usual
+When something does not fit, the app says so once, and again after the limit was changed. Copying stops while less than 2 GB of the disk are free.
 
-Quitting the app stops all of it until the app is opened again. Losing the admin role turns it off. Opening at login works in an installed copy on a Mac, not when the app runs from source or with `--storage`. Turn it on for several admins, so that one can be off.
+Turning the switch off erases the copies, but not what the person opened or sent. The limit still applies to those. A dropped file downloads again when somebody opens it, if someone who has it is online.
 
-## Run an always-on peer without the app
+Space is counted in steps of 64 KB for each file. Uploads have no limit of their own. Pictures of people and communities are not counted. They take up to 256 KB each.
 
-Run this on any computer that stays on, such as a small server or a spare machine:
+## Keep an always-on peer running
+
+Messages travel directly between members, so somebody who has them must be online. Run this on any computer that stays on, such as a small server or a spare machine:
 
 ```sh
 npm run peer -- --storage ./peer-data --invite <code>
@@ -179,7 +179,7 @@ The limits of deleting by hand apply here too, see below.
 - Whoever has one of your devices can join new communities as you, even after you sign it out. They cannot get back into yours.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
-- Files can be up to 100 MB each, ten to a message.
+- Files can be up to 20 MB each, ten to a message.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.

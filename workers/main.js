@@ -21,25 +21,22 @@ const COMMUNITY = new Set([
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setIcon', 'picture', 'setRole',
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
-  'cancelLinkCode', 'saveFile', 'readImage', 'setAvailable'
+  'cancelLinkCode', 'saveFile', 'readImage', 'setCopies', 'seenCopiesFull'
 ])
 
 const client = new Client(dir, { ...options, deviceName })
 let timer = null
-let available = null
 client.on('update', () => {
   // Many changes can arrive at once while catching up; the window needs only one nudge.
   if (timer === null) {
     timer = setTimeout(() => {
       timer = null
       write({ event: 'update' })
-      sayAvailable()
     }, 80)
   }
 })
 client.on('error', (err) => write({ event: 'problem', message: err.message }))
 const opening = client.open()
-opening.then(sayAvailable, () => {})
 opening.catch((err) => write({ event: 'fatal', message: err.message }))
 
 pipe.on('data', async (data) => {
@@ -64,14 +61,6 @@ goodbye(async () => {
 // The window's process ends the pipe when the app quits.
 pipe.on('end', () => goodbye.exit())
 pipe.on('error', () => goodbye.exit())
-
-// Tells the app whether it has a community to keep available, so that it can stay on for that.
-function sayAvailable() {
-  const on = client.available
-  if (on === null || on === available) return
-  available = on
-  write({ event: 'available', on })
-}
 
 function write(message) {
   if (!pipe.destroyed) pipe.write(JSON.stringify(message))

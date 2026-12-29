@@ -13,7 +13,8 @@ December 29, 2026
 
 ## 🐛 Bug fixes
 
-- None this time. Either there were no bugs, or they're hiding behind the new banner. *Affected: our confidence.*
+- A community that you just closed no longer reports an error about being closed. We know. You closed it. *Affected: every platform, so, Mac.*
+- When two of your devices let in a third at the same moment, a one-time code could be left lying around. Only the device that was already in could use it. It now gets swept up. *Affected: see above.*
 
 ## ✨ How to upgrade
 

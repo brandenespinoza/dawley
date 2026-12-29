@@ -1,5 +1,6 @@
 import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, choosePicture } from './pictures.js'
+import { createMailbox, deletePrivate } from './chats.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
@@ -7,6 +8,7 @@ const REACTIONS = ['👍', '❤️', '😂', '🎉', '🔥', '👏', '🤔', '�
 const ROLES = { owner: 'Owner', admin: 'Admin', mod: 'Mod', user: 'Member', removed: 'Removed', left: 'Left' }
 const PICTURES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 const PAGE = 60
+const MAILBOX = 'messages' // on screen instead of a community
 
 const unwrap = ({ result, error }) => {
   if (error !== undefined) throw new Error(error)
@@ -21,7 +23,7 @@ const APP = window.bridge.appName
 document.title = APP
 
 let client = null // the person's name, devices and communities
-let community = localStorage.getItem('community') // the id of the one on screen, or null to add one
+let community = localStorage.getItem('community') // the id of the one on screen, MAILBOX, or null to add one
 let state = null // that community
 let shell = null // the list of communities and the space beside it
 let layout = null // a community's fixed parts, once built
@@ -33,7 +35,8 @@ let side = null
 const drafts = new Map()
 const pictures = new Map()
 let newVersion = null // of the app itself, once it is downloaded
-let faces = new Map() // member -> their picture, in the community on screen
+let faces = new Map() // person -> their picture, { community, id }, on the screen that is shown
+let mailbox = null
 
 // ---- Refreshing ----
 
@@ -59,9 +62,13 @@ async function runRefresh() {
       }
       const { communities } = client
       if (previous === null && community === null && communities.length) open(communities[0])
-      if (community !== null && !communities.some((c) => c.id === community)) open(communities[0])
-      state = communities.find((c) => c.id === community) || { status: 'new' }
-      faces = new Map((state.members || []).map((m) => [m.key, m.picture]))
+      if (community !== null && !isOnScreen(community)) open(communities[0])
+      state = communities.find((c) => c.id === community) || { status: community === MAILBOX ? MAILBOX : 'new' }
+      faces = new Map(
+        community === MAILBOX
+          ? [client.self, ...client.chats].map((p) => [p.key, p.picture])
+          : (state.members || []).map((m) => [m.key, m.picture && { community, id: m.picture }])
+      )
       // Only the community that was asked for comes with all it takes to show it.
       if (state.status === 'ready' && !state.members) again = true
       else await render()
@@ -71,6 +78,9 @@ async function runRefresh() {
     toast(err.message)
   }
 }
+
+const hasMailbox = () => client.self !== null && (client.chats.length > 0 || client.communities.some((c) => c.status === 'ready'))
+const isOnScreen = (id) => (id === MAILBOX ? hasMailbox() : client.communities.some((c) => c.id === id))
 
 // Puts another community on screen, or with none, the ways to add one. Needs a refresh to show.
 function open(next) {
@@ -116,8 +126,17 @@ const updateButton = (attrs) =>
 
 function notify(previous) {
   const ready = client.communities.filter((c) => c.status === 'ready')
-  window.bridge.setBadge(ready.reduce((n, c) => n + unreadIn(c) + reportsIn(c), 0))
+  window.bridge.setBadge(ready.reduce((n, c) => n + unreadIn(c) + reportsIn(c), unreadPrivate()))
   if (!previous || document.hasFocus()) return
+  for (const c of client.chats) {
+    const old = previous.chats.find((p) => p.key === c.key)
+    if (!c.unread || (old && c.unread <= old.unread)) continue
+    const note = new Notification(c.name, { body: c.status === 'request' ? 'Wants to message you' : preview({ text: c.last.text }) })
+    note.onclick = () => {
+      window.focus()
+      attempt(openChat(c.key))
+    }
+  }
   for (const c of ready) {
     const old = previous.communities.find((p) => p.id === c.id)
     if (old && old.status === 'ready') notifyFrom(c, old)
@@ -127,6 +146,8 @@ function notify(previous) {
 const unreadIn = (c) => (c.rooms || []).reduce((n, r) => n + r.unread, 0)
 const reportsIn = (c) => (c.reports || []).length
 const reportCount = (n) => `${n} reported ${n === 1 ? 'message' : 'messages'}`
+
+const unreadPrivate = () => client.chats.reduce((n, c) => n + c.unread, 0)
 
 function notifyFrom(c, previous) {
   const tell = (title, body, run) => {
@@ -171,12 +192,24 @@ async function render() {
     return
   }
   layout = null
+  if (community === MAILBOX) {
+    if (screen !== MAILBOX) shell.stage.replaceChildren(getMailbox().el)
+    screen = MAILBOX
+    return getMailbox().render(client)
+  }
   // Redrawing a form would lose what the person has typed.
   const next = state.purging ? 'purging' : state.status
   const key = [community, next, state.community].join('/')
   if (screen === key) return
   screen = key
   shell.stage.replaceChildren(SCREENS[next]())
+}
+
+const getMailbox = () => (mailbox = mailbox || createMailbox({ app, attempt, messageView, person: face, preview, refresh }))
+
+const openChat = (key) => {
+  open({ id: MAILBOX })
+  return getMailbox().open(key)
 }
 
 // ---- The list of communities ----
@@ -187,12 +220,28 @@ function renderRail() {
     root.replaceChildren(h('div', { class: 'shell' }, shell.rail, shell.stage))
   }
   const { communities } = client
-  shell.rail.hidden = communities.length === 0
-  const drawn = JSON.stringify([community, communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, unreadIn(c), reportsIn(c)])])
+  shell.rail.hidden = communities.length === 0 && !hasMailbox()
+  const waiting = unreadPrivate()
+  const drawn = JSON.stringify([community, waiting, hasMailbox(), communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, unreadIn(c), reportsIn(c)])])
   if (shell.drawn === drawn) return
   shell.drawn = drawn
   const focused = document.activeElement && document.activeElement.dataset.community
+  const messages = h(
+    'button',
+    {
+      type: 'button',
+      class: community === MAILBOX ? 'tile current' : 'tile',
+      title: 'Messages',
+      'aria-label': waiting ? `Messages, ${waiting} unread` : 'Messages',
+      'aria-current': community === MAILBOX ? 'true' : null,
+      onclick: () => show(MAILBOX)
+    },
+    h('span', { class: 'avatar mailbox' }, icon('chat')),
+    waiting > 0 && h('span', { class: 'unread' }, waiting > 98 ? '99+' : waiting)
+  )
+  messages.dataset.community = MAILBOX
   shell.rail.replaceChildren(
+    ...(hasMailbox() ? [messages] : []),
     ...communities.map((c) => {
       const unread = unreadIn(c)
       const reports = reportsIn(c)
@@ -581,6 +630,7 @@ function renderMembers() {
           {},
           face(m.name, m.key),
           h('span', { class: 'member-text' }, h('strong', {}, m.name + (m.key === state.me.key ? ' (you)' : '')), h('small', {}, ROLES[m.role])),
+          m.key !== state.me.key && iconButton('chat', 'Message ' + m.name, () => attempt(openChat(m.key))),
           items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
         )
       })
@@ -727,14 +777,37 @@ function renderDevices() {
         )
       )
     ),
+    client.exposed > 0
+      ? h(
+          'div',
+          { class: 'exposed' },
+          h('strong', {}, client.exposed === 1 ? 'Was the device you signed out lost or stolen?' : `Were any of the ${client.exposed} devices you signed out lost or stolen?`),
+          h('p', {}, 'Whoever has it can still join new communities as you. Your recovery phrase stops that.'),
+          h('button', { type: 'button', class: 'button quiet small', onclick: blockDevices }, 'Block with recovery phrase')
+        )
+      : '',
     client.home ? h('p', { class: 'note' }, `Your recovery phrase looks in ${client.home} first, even if you leave it. If nobody there is online, add an invite code from another of your communities.`) : ''
   )
+}
+
+const blockDevices = async () => {
+  const done = await dialog({
+    title: 'Block signed-out devices',
+    body: [
+      h('p', {}, 'They can no longer join communities or write to new people as you. This covers every device you signed out so far. Your other devices are not affected.'),
+      field('Recovery phrase', { name: 'phrase', required: true, multiline: true, rows: 3, autocomplete: 'off', spellcheck: false }),
+      h('p', {}, 'The words are used once and not kept on this device.')
+    ],
+    action: 'Block',
+    submit: (data) => app.block({ phrase: data.get('phrase') }).then(() => true)
+  })
+  if (done) toast('Your signed-out devices are blocked')
 }
 
 const signOut = (d) =>
   dialog({
     title: d.current ? 'Sign out this device?' : `Sign out ${d.name}?`,
-    body: [h('p', {}, d.current ? 'This erases all your communities from this device. Your other devices stay signed in.' : 'It stops receiving messages in all your communities. It keeps any messages and files already on it.')],
+    body: [h('p', {}, d.current ? 'This erases all your communities from this device. Your other devices stay signed in.' : 'It stops receiving messages in all your communities. It keeps any messages and files already on it.'), !d.current && h('p', {}, 'If it was lost or stolen, have your recovery phrase ready to block it afterwards.')].filter(Boolean),
     action: 'Sign out',
     danger: true,
     submit: () => app.signOut({ install: d.install })
@@ -1333,7 +1406,11 @@ async function editRoom(kind, room) {
 // ---- Messages ----
 
 // A message list with its composer. The main column and the comments panel each have one.
-// `where` returns { room, parent? }, or null when there is nothing to show.
+// `where` returns { room, parent? }, or { chat } for private messages, or null when there is nothing
+// to show.
+const placeOf = (at) => at && (at.chat ? 'chat/' + at.chat : at.room + '/' + (at.parent || ''))
+const apiOf = (at) => (at.chat ? mailbox.talk(at.chat) : api)
+
 function messageView(where) {
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages', tabIndex: 0 })
   const compose = composer(where, () => (list.scrollTop = list.scrollHeight))
@@ -1344,18 +1421,18 @@ function messageView(where) {
 
   async function update() {
     const at = where()
-    const place = at && at.room + '/' + (at.parent || '')
+    const place = placeOf(at)
     const changed = place !== shown
     if (changed) limit = PAGE
     if (!at) {
       shown = place
-      list.replaceChildren(h('p', { class: 'blank' }, state.canRunRooms ? 'Create a room or a channel to get started.' : 'Nothing here yet. An admin can add rooms and channels.'))
+      list.replaceChildren(h('p', { class: 'blank' }, community === MAILBOX ? 'No conversation is open.' : state.canRunRooms ? 'Create a room or a channel to get started.' : 'Nothing here yet. An admin can add rooms and channels.'))
       compose.update(null)
       return
     }
-    const { messages, more } = await api.messages({ ...at, limit })
+    const talk = apiOf(at)
+    const { messages, more, room = state.rooms.find((r) => r.id === at.room) } = await talk.messages({ ...at, limit })
     if (JSON.stringify(where()) !== JSON.stringify(at)) return
-    const room = state.rooms.find((r) => r.id === at.room)
     const atEnd = changed || list.scrollHeight - list.scrollTop - list.clientHeight < 60
     const fromEnd = list.scrollHeight - list.scrollTop
 
@@ -1370,9 +1447,9 @@ function messageView(where) {
       const grouped = d === day && before && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
       day = d
       before = m
-      const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canPin, room.comments, room.pin && room.pin.id])
+      const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canReact, room.canPin, room.comments, room.pin && room.pin.id])
       const old = rows.get(m.id)
-      const row = old && old.json === json ? old : { json, el: messageRow(m, { grouped, room, compose, reveal, stick, redraw: () => redraw(m.id) }) }
+      const row = old && old.json === json ? old : { json, el: messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw: () => redraw(m.id) }) }
       next.set(m.id, row)
       out.push(row.el)
     }
@@ -1387,7 +1464,7 @@ function messageView(where) {
       list.scrollTop = atEnd ? list.scrollHeight : list.scrollHeight - fromEnd
     }
     compose.update(at, room)
-    if (!at.parent && document.hasFocus() && room.unread) api.markRead({ room: room.id }).catch(() => {})
+    if (!at.parent && document.hasFocus() && room.unread) talk.markRead({ room: room.id }).catch(() => {})
   }
 
   // Draws one message again although it has not changed, for what only this window knows.
@@ -1452,11 +1529,13 @@ function commentsLabel(m) {
   return m.removedComments > 0 ? `${label} · ${m.removedComments} removed` : label
 }
 
-function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
+function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) {
   if (m.removed) return removedRow(m, grouped)
+  const isPrivate = room.kind === 'chat'
+  const canReact = !isPrivate || room.canReact
   const canReply = m.parent ? room.comments : room.canPost
   const pinned = room.pin && room.pin.id === m.id
-  const react = (emoji, on) => attempt(api.react({ id: m.id, emoji, on }))
+  const react = (emoji, on) => attempt(talk.react({ id: m.id, emoji, on }))
   const mine = (emoji) => m.reactions.some((r) => r.emoji === emoji && r.mine)
   const actions = [
     canReply && { label: 'Reply', run: () => compose.reply(m) },
@@ -1466,9 +1545,9 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
     !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
     m.canReport && { label: 'Report', danger: true, run: () => report(m) },
     m.canDelete && {
-      label: m.parent ? 'Remove This Comment' : 'Remove This Post',
+      label: isPrivate ? 'Delete message' : m.parent ? 'Remove This Comment' : 'Remove This Post',
       danger: true,
-      run: () => deleteMessage(m)
+      run: () => (isPrivate ? deletePrivate(() => talk.remove({ id: m.id })) : deleteMessage(m))
     },
     m.canDeleteAll && { label: removeAllLabel(m.name), danger: true, run: () => deleteAll({ key: m.from, name: m.name }) }
   ].filter(Boolean)
@@ -1495,11 +1574,12 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
           : m.text && h('div', { class: 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited')),
       !m.poll && m.files.map((file, index) => attachment(m, file, index, stick)),
       m.reactions.length > 0 &&
-        h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
+        h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
+      m.status && h('small', { class: 'sent' }, m.status),
       room.kind === 'channel' && !m.parent && (room.comments || m.comments > 0 || m.removedComments > 0) &&
         h('button', { type: 'button', class: 'comments-link', onclick: () => select(m.room, { kind: 'comments', post: m.id }) }, icon('chat'), commentsLabel(m))
     ),
-    h('div', { class: 'message-tools' }, iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu))
+    h('div', { class: 'message-tools' }, canReact && iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu))
   )
 }
 
@@ -1537,10 +1617,10 @@ function loadPicture(id, index) {
   return pictures.get(key)
 }
 
-// A member of the community on screen, with their picture. Someone who is gone has none.
+// Somebody on the screen that is shown, with their picture. Someone who is gone has none.
 function face(name, key) {
-  const id = faces.get(key)
-  return avatar(name, key, id && community + '/' + id, () => api.picture({ id }))
+  const { community, id } = faces.get(key) || {}
+  return avatar(name, key, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)))
 }
 
 // A community, with its icon.
@@ -1555,6 +1635,7 @@ function composer(where, sent) {
   let editing = null
   let files = []
   let busy = false
+  let textOnly = false
 
   const input = h('textarea', {
     rows: 1,
@@ -1621,6 +1702,7 @@ function composer(where, sent) {
   }
 
   async function addFiles(dropped) {
+    if (textOnly) return toast('Files can’t be sent in private messages yet')
     if (editing) return toast('Finish editing before you attach files')
     for (const file of dropped) {
       const { result, error } = await window.bridge.fileInfo(file)
@@ -1638,7 +1720,7 @@ function composer(where, sent) {
   function setContext(label, m) {
     context.hidden = false
     context.replaceChildren(h('div', {}, h('strong', {}, label), h('span', {}, preview({ ...m, files: m.files.length }))), iconButton('close', 'Cancel', clearContext))
-    attach.hidden = poll.hidden = !!editing
+    attach.hidden = poll.hidden = textOnly || !!editing
     input.focus()
   }
 
@@ -1646,7 +1728,7 @@ function composer(where, sent) {
     if (editing) input.value = ''
     reply = editing = null
     context.hidden = true
-    attach.hidden = poll.hidden = false
+    attach.hidden = poll.hidden = textOnly
     fit()
   }
 
@@ -1657,8 +1739,8 @@ function composer(where, sent) {
     busy = true
     sendButton.disabled = true
     try {
-      if (editing) await api.edit({ id: editing.id, text })
-      else await api.send({ ...at, text, reply: reply ? reply.id : undefined, files })
+      if (editing) await apiOf(at).edit({ id: editing.id, text })
+      else await apiOf(at).send({ ...at, text, reply: reply ? reply.id : undefined, files })
       input.value = ''
       files = []
       drawTray()
@@ -1689,8 +1771,9 @@ function composer(where, sent) {
       setContext('Edit message', m)
     },
     update(at, room) {
-      const next = at ? at.room + '/' + (at.parent || '') : null
+      const next = placeOf(at)
       if (next !== place) {
+        textOnly = !!at && !!at.chat
         if (place) drafts.set(place, editing ? '' : input.value)
         clearContext()
         files = []
@@ -1702,6 +1785,7 @@ function composer(where, sent) {
       const allowed = at && (at.parent ? room.comments : room.canPost) && !state.locked
       bar.hidden = !allowed
       closed.hidden = !at || !!allowed
+      el.hidden = !at || (textOnly && !allowed) // chats.js says why
       if (allowed) fit()
       closed.textContent = state.locked
         ? 'Waiting for a moderator to come online and share the new key.'

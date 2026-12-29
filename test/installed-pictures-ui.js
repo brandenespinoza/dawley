@@ -95,7 +95,7 @@ const apps = {},
     await dialog(p).getByRole('button', { name: 'Create' }).click()
     await p.locator('.room-title h1', { hasText: 'General' }).waitFor()
   }
-  const icon = (p) => p.locator('.rail .tile .avatar')
+  const icon = (p) => p.locator('.rail .tile .avatar:not(.mailbox)')
   try {
     let o = await launch('owner', OLD ? path.resolve(OLD) : NEW)
     await create(o, 'Maple Street', 'Dana Fox')
@@ -216,7 +216,7 @@ const apps = {},
     await button(o, 'Change icon').waitFor()
     await button(o, 'Remove icon').click()
     await dialog(o).getByRole('button', { name: 'Remove' }).click()
-    await a.locator('.rail .tile .avatar', { hasText: 'MS' }).waitFor()
+    await a.locator('.rail .tile .avatar:not(.mailbox)', { hasText: 'MS' }).waitFor()
     step('icon removed for both')
     await o.locator('.rail').getByRole('button').last().click()
     await create(o, 'Second Place', '')

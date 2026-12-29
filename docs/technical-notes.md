@@ -36,8 +36,11 @@ You are one person on all your devices, with the same name, communities, roles a
 - **Add a device.** On a device you already use, click your name, then **Your devices > Link a device**. Paste the code into **Link this device** on the new one. The code works once and stops working when you close the window. The new device gets all your communities. What you join or create later on one device appears on the others.
 - **Save your recovery phrase.** The app asks for this on your first device. The 12 words are the only way back in if you lose every device, and whoever has them can act as you. Once you confirm that you wrote them down, they are erased from the device and cannot be shown again. A lost phrase cannot be replaced.
 - **Lose a device.** Sign it out from **Your devices** on another one, which covers all your communities. If you have no other, choose **Use your recovery phrase** on a new device and leave **Sign out all my other devices** on. An owner gets ownership back the same way.
+- **Block a lost or stolen device.** Signing out covers the communities you are in. New ones, and people you have not written to yet, can't know about it. So **Your devices** then offers to block the device with your 12 words. A recovery that signs out your other devices blocks them by itself.
 
 One phrase covers all your communities, also those you join later. It leads to one of them, through a small record on the public network that Hyperswarm uses, which only your phrase can open. A list that only your phrase can open is kept in that community and leads to the others. The list is kept in each of your communities. The network drops the record after two days, so the members' devices keep putting it back. If nobody in the first one is online, or it no longer exists, add an invite code from any other of your communities to your phrase.
+
+Blocking adds a short mark for each of the signed-out devices to that record on the network, for everyone to read. Only the phrase can sign the record, so the device itself can't undo it, or block your others. Whoever lets somebody into a community looks at it first, and so does the app before the first private message from or to somebody. A device that a blocked one vouched for is refused too. Your other devices get new proof that they are yours. The record has room for the last 25 devices.
 
 Linking needs the device that shows the code to be online. Recovery needs any other device online in each community, such as its always-on peer. A signed-out device keeps what it already received.
 
@@ -62,6 +65,29 @@ npm run peer -- --storage ./peer-data --invite <code>
 ```
 
 It joins as a member named "Always-on peer", keeps a copy of every message and file, and lets invited people in at any hour. After the first run it needs only `--storage`. One peer can serve several communities: give it one `--invite` for each, at the start or later. Make it a mod, so that it can also replace the community key when someone signs out a device while no mod, admin or owner is online. It can read the community's messages, so run it on a machine you trust.
+
+## Private messages
+
+Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline or a block. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. **Report** blocks the sender and leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends no report.
+
+Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. There are no files yet.
+
+**How a message gets there.** The sender's app tries these in order:
+
+1. Directly, if one of the recipient's devices is online.
+2. Through computers of owners and admins in the communities that both people are in.
+3. Through computers of owners and admins in the recipient's other communities. Contacts tell each other which computers those are.
+
+Up to three of those computers get a copy, because any of them can go offline. They need nothing turned on, only the app running. Each holds at most 200 MB in total, 10 MB for one recipient, and nothing for longer than 30 days, and erases a message once its recipient has it. If none of them is online, the message stays with the sender until one is. An always-on peer does this too once it is made an admin.
+
+**Who can see what.** Messages are encrypted for each of the recipient's devices, and signed by the device that wrote them. A computer that holds one can't read it, but it can see from which device it came, for which one it is, when, about how long it is, and the internet address of both. A direct connection shows both people each other's address. Contacts learn which computers belong to owners and admins of each other's communities, but not which communities.
+
+**How it works.** Each device has a key pair, whose public key is its address (`lib/account.js`). A conversation is a set of small signed events, such as a message or an edit (`lib/letters.js`), which each device puts together by itself (`lib/chats.js`), so it does not matter in what order they arrive. `lib/post.js` carries them in sealed letters over connections of its own, and `lib/keeper.js` holds letters for others. The community's rules and history are not involved, so nothing about private messages is stored in them.
+
+**Limits.**
+- Someone who recovers with their 12 words gets old conversations back only from their own other devices, if those are not signed out. Contacts who share no community with them any more don't find the new device, until it writes to them.
+- A stolen device can read the conversations on it and those that still arrive, until it is signed out.
+- Messages are not protected against someone who takes a device's key and has recorded its traffic before.
 
 ## Roles
 
@@ -190,7 +216,9 @@ The limits of deleting by hand apply here too, see below.
 - Link a second device instead of copying the data folder to it. A copied folder corrupts that member's log.
 - A device belongs to one person. To use a device that already has communities as somebody else, sign it out or leave those communities first.
 - To sign out a device, another of your devices has to be in all the same communities.
-- Whoever has one of your devices can join new communities as you, even after you sign it out. They cannot get back into yours.
+- Whoever has one of your devices can join new communities as you, even after you sign it out, until you block it with your recovery phrase. They cannot get back into yours.
+- Blocking can't keep somebody with a stolen device from starting a community of their own and appearing there as you. If they linked another device to it before, people in that community who write to you for the first time also reach that device.
+- A blocked device is let in if the network does not answer, or if whoever lets it in has version 0.1.3 or older. Those versions also can't use a phrase that has blocked a device, so recover with the newest one.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - Files can be up to 20 MB each, ten to a message.
@@ -226,4 +254,6 @@ npm run test:ui:reports
 npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:available
+npm run test:ui:private
+npm run test:ui:lost
 ```

@@ -284,3 +284,15 @@ test('a member can write while the history gets a new order', opts, async (t) =>
   t.alike((await texts(early, room)).sort(), ['from before', 'just now'])
   for (const p of [early, host, late]) t.alike(p.errors, [])
 })
+
+test('what fails because a community was closed is not reported', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, ana] = await community('ana')
+  const { base } = ana
+  base.emit('error', new Error('A real one'))
+  t.is(ana.errors.length, 1)
+  await ana.stop()
+  base.emit('error', new Error('Corestore is closed'))
+  t.is(ana.errors.length, 1)
+  t.alike(owner.errors, [])
+})

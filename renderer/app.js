@@ -726,7 +726,8 @@ function ownPicture(name, key) {
 }
 
 // Something the person wrote, with a pencil beside it. That turns it into a field in the same
-// place. Enter saves, in a longer text with Command or Ctrl, and Escape leaves it as it was.
+// place. Enter saves, Shift and Enter start a new line in a longer text, and Escape leaves it as
+// it was.
 function editable(id, shown, { label, value, max, multiline, save }) {
   const box = h('div', { class: 'editable ' + id })
   const show = () => box.replaceChildren(shown, iconButton('pencil', 'Edit ' + label.toLowerCase(), edit, { id: 'person-' + id }))
@@ -768,7 +769,7 @@ function editable(id, shown, { label, value, max, multiline, save }) {
             e.preventDefault()
             e.stopPropagation() // or it closes the card
             cancel()
-          } else if (multiline && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+          } else if (multiline && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
             e.preventDefault()
             form.requestSubmit()
           }

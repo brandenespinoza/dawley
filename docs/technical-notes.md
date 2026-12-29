@@ -172,6 +172,19 @@ The **i** button above a room or channel shows what it is for, who is there, and
 
 Opening the list downloads nothing. A picture that is not on this computer yet shows as its name. Files in polls are not listed, because one of them can give away the answer to a quiz. Private messages have no such list yet.
 
+## Previews of links
+
+A message with a web link shows a small card under it: the website, the title of the page, a few words and a picture. The link itself stays in the text. This works in rooms, channels, comments and private messages, for the first link in a message.
+
+- **The writer's app makes the preview** and sends it with the message, encrypted like the text. The apps of readers never contact the website, unless somebody clicks the link.
+- **The website sees the writer's internet address**, as if they had visited it, already while they write. The request does not say that it comes from this app. The **x** beside a preview takes it away, but by then the website was asked. To prevent that, choose **Turn off link previews** in the menu of your name. That is for one device.
+- **Only the website's address can be trusted.** It comes from the link. A modified app can send any title and picture with it.
+- A link that is added to a message by editing gets no preview. Taking the link out hides its preview.
+- In private messages, previews start once the other person has accepted the request.
+- A link has to start with `http://` or `https://`. Pages are only read over HTTPS, and pages that need a sign-in, or that build themselves with scripts, may have no preview.
+
+`lib/preview.js` reads at most the first 1 MB of a page and 5 MB of its picture, follows up to five redirects, and gives up after 8 seconds for each. It refuses every address that is not on the public internet, also after a redirect, and connects to the address that it checked, so a link can't reach into the writer's own network. The window then draws the picture again as a JPEG of at most 32 KB. In a community it is stored like one more file of the message, so it is erased and passed on with it, and a message that already has ten files has no room for it. In private messages it travels in an event of its own.
+
 ## Pictures
 
 - **Community icon.** Admins and the owner upload, change or remove it under **Community settings**. Every member sees it in their list of communities.
@@ -270,6 +283,7 @@ The limits of deleting by hand apply here too, see below.
 - MP4, MOV, M4V and WebM videos play in the app. Which formats inside them work depends on the computer: HEVC, which many iPhones record in, plays on a Mac but not in the Linux build. What does not play can still be saved.
 - A video in a community shows its opening picture before anybody downloads the video. The sender's app makes it, at most 64 KB large, and stores it as one more chunk right after those of the file, so it is erased and passed on with the file. In private messages, each app makes it from the video once that has arrived. Videos sent with version 0.2.1 or earlier show it once they are played.
 - MP3, M4A, AAC, WAV, FLAC, Ogg, Opus and WebM sounds play in the chat, one at a time, and go on while another room or conversation is open. A sound is downloaded only once somebody plays it. In a community, the sender's app reads the title, artist and length and sends them with the message, sealed like the text, and stores the cover like the opening picture of a video. In private messages, each app reads them from the file once that has arrived. Ogg, Opus, WebM, WAV and AAC files show no cover, and the last three no title but the name of the file. Version 0.2.1 and earlier show sounds as files to save.
+- Version 0.2.1 and earlier show links without their previews.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
@@ -303,6 +317,7 @@ npm run test:ui:reports
 npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:sound
+npm run test:ui:previews
 npm run test:ui:available
 npm run test:ui:home
 npm run test:ui:private

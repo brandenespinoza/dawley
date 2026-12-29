@@ -52,7 +52,11 @@ async function main() {
     page.setDefaultTimeout(12000)
     page.on('pageerror', (err) => problems.push(err.message))
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
-    const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
+    const shot = async (name) => {
+      if (!shots) return
+      await page.locator('#toast.visible').waitFor({ state: 'detached' })
+      await page.screenshot({ path: path.join(shots, name + '.png') })
+    }
     const button = (name) => page.getByRole('button', { name, exact: true })
     const item = (name) => page.getByRole('menuitem', { name, exact: true })
     const dialog = page.locator('dialog')

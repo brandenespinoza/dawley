@@ -111,6 +111,9 @@ Up to three of those computers get a copy, because any of them can go offline. T
 | Pin in rooms | yes | yes | yes | |
 | Post and pin in channels | yes | yes | | |
 | Create, edit and delete rooms, channels and sections of them | yes | yes | | |
+| Create groups, and look after their own | unless turned off | unless turned off | unless turned off | unless turned off |
+| Add, remove, block and unblock people in any group | yes | yes | yes | |
+| Edit, delete and pass on any group, turn Member Groups on or off | yes | yes | | |
 | Assign and unassign admins and mods, remove mods and admins | yes | yes | | |
 | Transfer ownership | yes | | | |
 
@@ -152,6 +155,20 @@ Admins and the owner can put rooms and channels into sections with names of thei
 - An existing room or channel moves to a section when an admin edits it.
 - What is in no section stays under **Channels** and **Rooms**, below the sections. Deleting a section moves its rooms and channels there, with everything in them.
 - A section has no rights or settings of its own.
+
+## Groups that members create
+
+Every member can create a group with the **+** beside **Groups**. Opening a group joins it, and everyone in the community can do that. Groups that you did not join are under **More groups**. They send no notifications, and search leaves them out.
+
+- Whoever created a group looks after it. They can change its name, description and time limit, delete it, and decide who is in it. The button with the number of members opens the list of people.
+- **Add people** puts someone in the group, also if they were blocked. The same list can keep out people who never joined.
+- **Remove and block** takes someone out. They cannot come back until somebody unblocks or adds them, also not by leaving the community and joining it again. What they posted stays.
+- The owner, admins and mods can do the same in every group, and nobody can block them. They remove posts there as in any room. Whoever looks after a group can't remove posts by others or pin messages, unless they are a mod.
+- Someone can let another person look after their group. If they leave the community or are banned, admins and the owner look after it, and can pass it on.
+- A mod or member can look after up to five groups.
+- **Member Groups**, under **Community settings**, stops everybody from making new groups. The ones that exist stay.
+
+**Groups are not private.** They use the community's key, and every member's computer holds all of them. Every member's app ignores what a blocked person writes, and that person's app hides the group. But someone with a modified app could still read it.
 
 ## Pictures, files and links of a room
 
@@ -257,6 +274,7 @@ The limits of deleting by hand apply here too, see below.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
 - Version 0.2.0 and earlier do not show banners, sections, lists of files or profile cards. Changing the name or picture with such a version drops the text about the person. If an admin renames a community or changes its icon with such a version, its banner and sections are gone, and editing a room takes it out of its section. An always-on peer with such a version does not pass banners on.
+- Version 0.2.1 and earlier do not know groups that members create. Nobody can create one until the owner's app has a newer version, and from then on everyone needs one, see the next point.
 - Every member needs a version that knows the community's rules. A change to `lib/rules.js` raises `LEVEL` there and has no effect until the owner's app has the new version. From then on, older versions stop and show that they need an update, and go on where they stopped once they have it. Versions up to 0.1.2 don't stop, and their stored history can get out of step for good.
 
 ## How it is put together

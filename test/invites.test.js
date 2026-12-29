@@ -236,6 +236,8 @@ test('User Invite Codes lets everyone invite, and turning it off deletes their c
   await synced(...all)
   t.alike(await labels(mod), [])
   t.alike(await labels(ana), [], 'turning it on again brings nothing back')
+  // Any member can let people in, also Carl, so he has to know about this too.
+  await synced(...all, carl)
   const late = await peer('late')
   await late.join({ invite: anaCode, name: 'Late' })
   await new Promise((resolve) => setTimeout(resolve, 3000))

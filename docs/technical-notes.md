@@ -127,6 +127,7 @@ The owner can always invite people. Whether admins, mods and members can depends
 - A person's codes stop working when they are removed or leave, and an admin's also when they are demoted. Nobody else sees or manages them.
 - When ownership is transferred, the former owner's codes keep working. They move to the new owner's list.
 - Any member who is online can let a newcomer in, such as the always-on peer, so a code also works while every admin is offline.
+- A member who was offline when a code was deleted can still let somebody in with it, until they connect to someone who knows. The community then usually does not accept the newcomer, who can have read messages in between.
 
 The app hides codes from everybody else, but someone with a modified app could read them.
 

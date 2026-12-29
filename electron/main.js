@@ -171,7 +171,7 @@ function createWindow() {
 
 // The files that a request would send to other members.
 function filesIn(method, args) {
-  if (method === 'send') return args.files || []
+  if (method === 'send' || method === 'chatSend') return args.files || []
   if (method !== 'createPoll') return []
   return [args.file, args.explanationFile, ...(args.options || []).map((o) => o.file)].filter(Boolean)
 }
@@ -187,7 +187,7 @@ const handle = (channel, fn) =>
   })
 
 handle('call', (method, args, community) => {
-  if (method === 'saveFile') throw new Error('Unknown request')
+  if (method === 'saveFile' || method === 'chatSaveFile') throw new Error('Unknown request')
   for (const file of filesIn(method, args)) {
     if (!allowedFiles.has(file.path)) throw new Error('Choose that file again')
   }
@@ -211,14 +211,15 @@ function describeFile(file, type) {
   return { path: file, name: path.basename(file), type, size: stat.size }
 }
 
-handle('save-file', async ({ community, id, index, name }) => {
+handle('save-file', async ({ community, chat, id, index, name }) => {
   // The name was chosen by another member, so keep only its last part.
   const safe = path.basename(String(name).replace(/[\\/:*?"<>|\0]/g, '_')).replace(/^\.+/, '')
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
     defaultPath: path.join(app.getPath('downloads'), safe || 'file')
   })
   if (canceled) return false
-  await call('saveFile', { id, index, to: filePath }, community)
+  if (chat) await call('chatSaveFile', { key: chat, id, index, to: filePath })
+  else await call('saveFile', { id, index, to: filePath }, community)
   return true
 })
 

@@ -212,8 +212,9 @@ test('a strange device cannot leave letters, and floods stop', async (t) => {
 test('all devices of a person have the same conversations', async (t) => {
   const f = await friends(t)
   await open(f)
-  const { a, b, ann, bob, home, start } = f
-  const a2 = await start('ann2')
+  const { a, ann, bob, home, start } = f
+  let { b } = f
+  let a2 = await start('ann2')
   await a2.link({ code: await a.get(home).createLinkCode() })
   await has(a2, bob, 'hello')
   t.is(a2.chat({ key: bob }).status, 'open')
@@ -223,6 +224,16 @@ test('all devices of a person have the same conversations', async (t) => {
   await b.chatSend({ key: ann, text: 'to both' })
   await has(a, bob, 'to both')
   await has(a2, bob, 'to both')
+
+  // One device can get a file from the other one, without its sender.
+  await a2.stop()
+  await b.chatSend({ key: ann, text: '', files: files(f.root, [200000]) })
+  await arrives(a, bob)
+  await until(() => a.keeper.waitingFor(a2.account.install).length > 0, 'the message is held for it')
+  await b.stop()
+  a2 = await start('ann2')
+  await arrives(a2, bob)
+  b = await start('bob')
   await a2.chatBlock({ key: bob, on: true })
   await until(async () => (await chatOf(a, bob)).status === 'blocked', 'blocked on both')
   await a2.chatBlock({ key: bob, on: false })
@@ -233,4 +244,142 @@ test('all devices of a person have the same conversations', async (t) => {
   await until(() => b.chats._person(ann).gone.has(install), 'bob hears that it is gone')
   await a.chatSend({ key: bob, text: 'without it' })
   await has(b, ann, 'without it')
+})
+
+function files(root, sizes) {
+  return sizes.map((size, i) => {
+    const file = path.join(root, `file-${size}-${i}.bin`)
+    fs.writeFileSync(file, Buffer.from(Array.from({ length: size }, (_, n) => (n * 7 + i) % 251)))
+    return { path: file, name: `file ${i}.bin`, type: 'application/x-test', size }
+  })
+}
+const last = (p, key) => p.chat({ key }).messages.at(-1)
+const arrives = (p, key) => until(() => last(p, key)?.files.length && last(p, key).files.every((f) => f.share === 1), 'the files arrive')
+const stored = (f, name) => {
+  try {
+    return fs.readdirSync(path.join(f.root, name, 'private/files'))
+  } catch {
+    return []
+  }
+}
+
+test('files travel between the two people, and go when the message goes', async (t) => {
+  const f = await friends(t)
+  const { a, b, ann, bob, root } = f
+  const sent = files(root, [0, 1, 65536, 65537, 3000000])
+  await t.exception(a.chatSend({ key: bob, text: 'x', files: sent }), /accepted/)
+  t.is(stored(f, 'ann').length, 0)
+  await open(f)
+
+  const id = await a.chatSend({ key: bob, text: '', files: sent })
+  await arrives(b, ann)
+  t.is((await chatOf(b, ann)).last.files, 5)
+  for (const [index, { path: from }] of sent.entries()) {
+    const to = path.join(root, 'saved')
+    await b.chatSaveFile({ key: ann, id, index, to })
+    t.ok(fs.readFileSync(to).equals(fs.readFileSync(from)), 'the same content')
+  }
+  t.is((await b.chatReadImage({ key: ann, id, index: 1 })).data, 'AQ==')
+  await until(() => last(a, bob).sent === 'delivered', 'the sender hears of it')
+  const plain = fs.readFileSync(sent[4].path).subarray(1000, 1040)
+  for (const name of ['ann', 'bob']) {
+    t.is(stored(f, name).length, 5)
+    t.absent(stored(f, name).some((file) => fs.readFileSync(path.join(root, name, 'private/files', file)).includes(plain)), 'stored encrypted')
+  }
+
+  await a.chatRemove({ key: bob, id })
+  await until(() => stored(f, 'bob').length === 0, 'they are erased')
+  t.is(stored(f, 'ann').length, 0)
+
+  await b.chatSend({ key: ann, text: 'two', files: files(root, [10, 20]) })
+  await arrives(a, bob)
+  await a.chatClear({ key: bob })
+  t.is(stored(f, 'ann').length, 0)
+  t.is(stored(f, 'bob').length, 2)
+  fs.writeFileSync(path.join(root, 'big'), '')
+  fs.truncateSync(path.join(root, 'big'), 20 * 1024 * 1024 + 1)
+  await t.exception(a.chatSend({ key: bob, files: [{ path: path.join(root, 'big'), name: 'big' }] }), /20 MB/)
+  t.is(stored(f, 'ann').length, 0)
+  t.alike([...a.errors, ...b.errors].map((e) => e.stack), [])
+})
+
+test('a file that was cut off goes on where it stopped, and waits for its sender', async (t) => {
+  const f = await friends(t)
+  await open(f)
+  const { ann, bob, start, root } = f
+  let { a, b } = f
+  const [file] = files(root, [6000000])
+  const { takeChunk } = b.chats
+  let taken = 0
+  b.chats.takeChunk = (...args) => (++taken > 20 ? new Promise(() => {}) : takeChunk.apply(b.chats, args))
+  const id = await a.chatSend({ key: bob, text: 'big', files: [file] })
+  await until(() => taken > 20, 'a part arrives')
+  const { share } = last(b, ann).files[0]
+  t.ok(share > 0.15 && share < 0.5)
+  t.is(last(a, bob).sent, 'files')
+  await a.stop()
+  await b.stop()
+  b = await start('bob')
+  t.is(last(b, ann).files[0].share, share)
+  await t.exception(b.chatReadImage({ key: ann, id, index: 0 }), /no longer there/)
+  const seen = []
+  const next = b.chats.takeChunk
+  b.chats.takeChunk = (missing, i, data) => (seen.push(i), next.call(b.chats, missing, i, data))
+  a = await start('ann')
+  await arrives(b, ann)
+  t.is(seen[0], 20)
+  await b.chatSaveFile({ key: ann, id, index: 0, to: path.join(root, 'saved') })
+  t.ok(fs.readFileSync(path.join(root, 'saved')).equals(fs.readFileSync(file.path)))
+  await until(() => last(a, bob).sent === 'delivered', 'the sender hears of it')
+})
+
+test('beyond a limit, files wait until they are asked for', async (t) => {
+  const f = await friends(t)
+  await open(f)
+  const { a, b, ann, bob, root } = f
+  b.chats.maxAuto = 1000
+  const id = await a.chatSend({ key: bob, files: files(root, [900, 5000]) })
+  await until(() => last(b, ann)?.files[0]?.share === 1, 'the first one arrives')
+  t.alike(last(b, ann).files.map((x) => [x.share, x.waits]), [[1, false], [0, true]])
+  b.chatFile({ key: ann, id, index: 1 })
+  await arrives(b, ann)
+  b.chats.maxAuto = 1e9
+  b.chats.parcels.spare = Infinity
+  await a.chatSend({ key: bob, files: files(root, [70]) })
+  await until(() => last(b, ann).files[0]?.full, 'no room on the disk')
+  t.is(last(b, ann).files[0].share, 0)
+})
+
+test('only the two people get a file, and only what belongs to it', async (t) => {
+  const f = await friends(t)
+  await open(f)
+  const { a, b, ann, bob, root, home } = f
+  const c = await f.start('cat')
+  await f.join(a, home, c, 'Cat')
+  await a.chatSend({ key: bob, files: files(root, [100000]) })
+  await arrives(b, ann)
+  const [name] = stored(f, 'ann')
+  const cat = c.account.install
+  t.is(await a.chats.chunkFor(cat, name, 0), null)
+  t.ok(await a.chats.chunkFor(b.account.install, name, 0))
+  t.is(await a.chats.chunkFor(b.account.install, name, 2), null)
+  t.is(await a.chats.chunkFor(b.account.install, '../../account.json', 0), null)
+  await a.chatBlock({ key: bob, on: true })
+  t.is(await a.chats.chunkFor(b.account.install, name, 0), null)
+
+  const { file } = [...b.chats.chats.get(ann).files.values()][0]
+  const { parcels } = b.chats
+  const [good, end] = [await parcels.chunk(name, 0), await parcels.chunk(name, 1)]
+  await parcels.sweep(() => false)
+  const yes = () => true
+  const bad = Buffer.from(good)
+  bad[500] ^= 1
+  t.absent(await parcels.put(file, 0, bad, yes))
+  t.absent(await parcels.put(file, 0, end, yes))
+  t.absent(await parcels.put(file, 1, end, yes))
+  t.absent(await parcels.put(file, 0, good, () => false))
+  t.ok(await parcels.put(file, 0, good, yes))
+  t.absent(await parcels.put(file, 1, good, yes))
+  t.ok(await parcels.put(file, 1, end, yes))
+  t.ok(parcels.has(name))
 })

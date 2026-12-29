@@ -202,6 +202,7 @@ dialog form > button { justify-self: start; }
 
 .file { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 8px 14px 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); text-align: left; }
 .file:hover { border-color: var(--accent); }
+.file.waiting:hover { border-color: var(--line); }
 .file span { display: grid; min-width: 0; }
 .file strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picture button { display: block; padding: 0; border: 0; border-radius: 10px; background: none; }

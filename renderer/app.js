@@ -131,7 +131,7 @@ function notify(previous) {
   for (const c of client.chats) {
     const old = previous.chats.find((p) => p.key === c.key)
     if (!c.unread || (old && c.unread <= old.unread)) continue
-    const note = new Notification(c.name, { body: c.status === 'request' ? 'Wants to message you' : preview({ text: c.last.text }) })
+    const note = new Notification(c.name, { body: c.status === 'request' ? 'Wants to message you' : preview(c.last) })
     note.onclick = () => {
       window.focus()
       attempt(openChat(c.key))
@@ -1584,8 +1584,9 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
 }
 
 function attachment(m, file, index, stick) {
+  if (m.chat && file.share < 1) return onItsWay(m, file, index)
   const save = async () => {
-    const { error, result } = await window.bridge.saveFile({ community, id: m.id, index, name: file.name })
+    const { error, result } = await window.bridge.saveFile({ community, chat: m.chat, id: m.id, index, name: file.name })
     if (error !== undefined) toast(error)
     else if (result) toast(`Saved ${file.name}`)
   }
@@ -1593,7 +1594,7 @@ function attachment(m, file, index, stick) {
   if (!PICTURES.includes(file.type) || file.size > 20 * 1024 * 1024) return chip()
 
   const slot = h('div', { class: 'picture' }, h('span', { class: 'picture-wait' }, `Loading ${file.name}`))
-  loadPicture(m.id, index).then(
+  loadPicture(m, index).then(
     (url) => {
       const img = h('img', { alt: file.name, onerror: () => stick(() => slot.replaceChildren(chip())) })
       img.onload = () => stick(() => slot.replaceChildren(h('button', { type: 'button', title: `Save ${file.name}`, onclick: save }, img)))
@@ -1604,10 +1605,21 @@ function attachment(m, file, index, stick) {
   return slot
 }
 
-function loadPicture(id, index) {
+// A file of a private message that this device doesn't have yet.
+function onItsWay(m, file, index) {
+  const size = bytes(file.size)
+  if (file.waits) {
+    const get = () => attempt(app.chatFile({ key: m.chat, id: m.id, index }).then(refresh))
+    return h('button', { type: 'button', class: 'file', onclick: get }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, `${size} · Download`)))
+  }
+  const text = file.full ? `${size} · Needs more free space on this computer` : file.share > 0 ? `${size} · ${Math.floor(file.share * 100)}%` : `${size} · Arrives while you are both online`
+  return h('div', { class: 'file waiting' }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, text)))
+}
+
+function loadPicture({ chat, id }, index) {
   const key = id + '/' + index
   if (!pictures.has(key)) {
-    const load = api.readImage({ id, index }).then(async ({ type, data }) => {
+    const load = (chat ? app.chatReadImage({ key: chat, id, index }) : api.readImage({ id, index })).then(async ({ type, data }) => {
       const raw = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
       return URL.createObjectURL(new Blob([raw], { type }))
     })
@@ -1635,7 +1647,8 @@ function composer(where, sent) {
   let editing = null
   let files = []
   let busy = false
-  let textOnly = false
+  let isPrivate = false
+  let canAttach = true // not before somebody accepted a request
 
   const input = h('textarea', {
     rows: 1,
@@ -1702,7 +1715,7 @@ function composer(where, sent) {
   }
 
   async function addFiles(dropped) {
-    if (textOnly) return toast('Files can’t be sent in private messages yet')
+    if (!canAttach) return toast('You can send files once they have accepted your request')
     if (editing) return toast('Finish editing before you attach files')
     for (const file of dropped) {
       const { result, error } = await window.bridge.fileInfo(file)
@@ -1717,10 +1730,15 @@ function composer(where, sent) {
     tray.replaceChildren(...files.map((f) => h('span', { class: 'chip' }, `${f.name} (${bytes(f.size)})`, iconButton('close', 'Remove ' + f.name, () => ((files = files.filter((x) => x !== f)), drawTray())))))
   }
 
+  function drawTools() {
+    attach.hidden = !canAttach || !!editing
+    poll.hidden = isPrivate || !!editing
+  }
+
   function setContext(label, m) {
     context.hidden = false
     context.replaceChildren(h('div', {}, h('strong', {}, label), h('span', {}, preview({ ...m, files: m.files.length }))), iconButton('close', 'Cancel', clearContext))
-    attach.hidden = poll.hidden = textOnly || !!editing
+    drawTools()
     input.focus()
   }
 
@@ -1728,7 +1746,7 @@ function composer(where, sent) {
     if (editing) input.value = ''
     reply = editing = null
     context.hidden = true
-    attach.hidden = poll.hidden = textOnly
+    drawTools()
     fit()
   }
 
@@ -1771,9 +1789,11 @@ function composer(where, sent) {
       setContext('Edit message', m)
     },
     update(at, room) {
+      isPrivate = !!at && !!at.chat
+      canAttach = !isPrivate || (!!room && room.canAttach)
+      drawTools()
       const next = placeOf(at)
       if (next !== place) {
-        textOnly = !!at && !!at.chat
         if (place) drafts.set(place, editing ? '' : input.value)
         clearContext()
         files = []
@@ -1785,7 +1805,7 @@ function composer(where, sent) {
       const allowed = at && (at.parent ? room.comments : room.canPost) && !state.locked
       bar.hidden = !allowed
       closed.hidden = !at || !!allowed
-      el.hidden = !at || (textOnly && !allowed) // chats.js says why
+      el.hidden = !at || (isPrivate && !allowed) // chats.js says why
       if (allowed) fit()
       closed.textContent = state.locked
         ? 'Waiting for a moderator to come online and share the new key.'

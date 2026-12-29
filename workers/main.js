@@ -13,7 +13,8 @@ const options = bootstrap ? { bootstrap: bootstrap.split(',') } : {}
 
 const CLIENT = new Set([
   'state', 'create', 'join', 'link', 'recover', 'leave', 'forget', 'signOut', 'setProfile',
-  'setPicture', 'recoveryPhrase', 'confirmPhrase'
+  'setPicture', 'recoveryPhrase', 'confirmPhrase', 'chat', 'chatSend', 'chatEdit', 'chatRemove',
+  'chatReact', 'chatAccept', 'chatDecline', 'chatBlock', 'chatClear', 'chatRead', 'setRequests'
 ])
 const COMMUNITY = new Set([
   'messages', 'message', 'search', 'markRead', 'send', 'edit', 'remove', 'react', 'createPoll',

@@ -1,0 +1,153 @@
+// Two real app windows: one person asks another to talk, who accepts, and they write to each other.
+// Screenshots go to the folder given as the first argument.
+const { _electron } = require('playwright-core')
+const assert = require('assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const createTestnet = require('hyperdht/testnet')
+const { inviteFrom } = require('./helpers')
+
+const shots = process.argv[2]
+const root = path.join(__dirname, '..')
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-private-'))
+
+async function main() {
+  const testnet = await createTestnet(4)
+  const problems = []
+  const apps = new Map()
+  const launch = async (name, scheme = 'light') => {
+    const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
+    const args = [root, '--storage', path.join(dir, name), '--bootstrap', bootstrap]
+    if (process.getuid && process.getuid() === 0) args.push('--no-sandbox')
+    const app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: scheme })
+    apps.set(name, app)
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(15000)
+    page.on('pageerror', (err) => problems.push(err.message))
+    page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
+    return page
+  }
+  const quit = async (name) => {
+    await apps.get(name).close()
+    apps.delete(name)
+  }
+  const shot = (page, name) => shots && page.screenshot({ path: path.join(shots, 'private-' + name + '.png') })
+  const write = async (page, text, shown = text) => {
+    await page.getByRole('textbox', { name: 'Message' }).fill(text)
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await page.locator('.message .text', { hasText: shown }).waitFor()
+  }
+  const reads = (page, text) => page.locator('.message .text', { hasText: text }).waitFor()
+  const mailbox = (page) => page.getByRole('button', { name: /^Messages/ }).click()
+
+  try {
+    let ann = await launch('ann')
+    const start = ann.locator('form', { hasText: 'Create community' })
+    await start.getByLabel('Community name').fill('Maple Street')
+    await start.getByLabel('Your name').fill('Ann Lee')
+    await start.getByRole('button', { name: 'Create community' }).click()
+    await ann.getByRole('button', { name: /member/ }).click()
+    const invite = await inviteFrom(apps.get('ann'), ann, 'Neighbors')
+    const bob = await launch('bob', 'dark')
+    const join = bob.locator('form', { hasText: 'Invite code' })
+    await join.getByLabel('Invite code').fill(invite)
+    await join.getByLabel('Your name').fill('Bob Ray')
+    await join.getByRole('button', { name: 'Join' }).click()
+    await bob.getByText('Maple Street').first().waitFor()
+
+    await mailbox(bob)
+    await bob.getByText('To write to somebody').waitFor()
+    await shot(bob, '1-empty')
+    await bob.getByRole('button', { name: 'Maple Street' }).click()
+    await bob.getByRole('button', { name: /member/ }).click()
+    await bob.getByRole('button', { name: 'Message Ann Lee' }).click()
+    await bob.getByText('Your first message is a request').waitFor()
+    await write(bob, 'Hi Ann, do you still have the ladder?')
+    await bob.getByText('has not accepted your request yet').waitFor()
+    await shot(bob, '2-asked')
+
+    // Ann sees a request, wherever she is in the app.
+    await ann.getByRole('button', { name: 'Messages, 1 unread' }).click()
+    await ann.getByText('Bob Ray wants to message you').waitFor()
+    await shot(ann, '3-request')
+    await ann.getByRole('button', { name: 'Accept' }).click()
+    await write(ann, 'Yes! Come by **tonight**', 'Come by tonight')
+    await reads(bob, 'Come by tonight')
+    await ann.getByText('Delivered').waitFor()
+
+    await bob.locator('.message', { hasText: 'Come by' }).hover()
+    await bob.locator('.message', { hasText: 'Come by' }).getByRole('button', { name: 'React' }).click()
+    await bob.getByRole('menuitem', { name: '👍' }).click()
+    await ann.getByRole('button', { name: '👍 1' }).waitFor()
+    await bob.locator('.message', { hasText: 'Come by' }).hover()
+    await bob.locator('.message', { hasText: 'Come by' }).getByRole('button', { name: 'Reply' }).click()
+    await write(bob, 'Great, at seven')
+    await ann.locator('.quote', { hasText: 'Come by tonight' }).waitFor()
+    const mine = bob.locator('.message', { hasText: 'at seven' })
+    await mine.click({ button: 'right' })
+    await bob.getByRole('menuitem', { name: 'Edit' }).click()
+    await write(bob, 'Great, at eight')
+    await reads(ann, 'at eight')
+    await shot(ann, '4-conversation')
+    await shot(bob, '5-dark')
+
+    // What is written while the other one is away arrives later.
+    await quit('ann')
+    await write(bob, 'I will bring cake')
+    await bob.getByText('Waiting to be sent').waitFor()
+    ann = await launch('ann')
+    await ann.getByRole('button', { name: /^Messages/ }).waitFor()
+    await mailbox(ann)
+    await reads(ann, 'I will bring cake')
+    await bob.getByText('Delivered').waitFor()
+
+    await bob.locator('.message', { hasText: 'cake' }).click({ button: 'right' })
+    await bob.getByRole('menuitem', { name: 'Delete message' }).click()
+    await bob.locator('dialog').getByRole('button', { name: 'Delete' }).click()
+    await ann.locator('.message', { hasText: 'cake' }).waitFor({ state: 'detached' })
+
+    await ann.getByRole('button', { name: 'Manage conversation' }).click()
+    await ann.getByRole('menuitem', { name: 'Block' }).click()
+    await ann.locator('dialog').getByRole('button', { name: 'Block' }).click()
+    await ann.getByText('You blocked Bob Ray').waitFor()
+    await shot(ann, '6-blocked')
+    await ann.getByRole('button', { name: 'Unblock' }).click()
+    await ann.getByRole('textbox', { name: 'Message' }).waitFor()
+
+    await ann.getByRole('button', { name: 'Manage conversation' }).click()
+    await ann.getByRole('menuitem', { name: 'Delete conversation' }).click()
+    await shot(ann, '7-delete')
+    await ann.locator('dialog').getByRole('checkbox').check()
+    await ann.locator('dialog').getByRole('button', { name: 'Delete' }).click()
+    await ann.getByText('To write to somebody').waitFor()
+    await bob.getByText('Reply to a deleted message').waitFor()
+
+    await ann.getByRole('button', { name: 'Message settings' }).click()
+    await ann.getByRole('menuitem', { name: 'Turn off message requests' }).click()
+    await ann.locator('dialog').getByRole('button', { name: 'Turn off' }).click()
+    await ann.getByText('Message requests are turned off').waitFor()
+
+    // The communities still work as before.
+    await ann.getByRole('button', { name: 'Maple Street' }).first().click()
+    await ann.getByRole('button', { name: 'New room' }).waitFor()
+
+    assert.deepEqual(problems, [])
+    console.log('ok: two people can write to each other in private')
+  } catch (err) {
+    for (const [name, app] of apps) await shot(await app.firstWindow(), 'failed-' + name)
+    throw err
+  } finally {
+    for (const app of apps.values()) await app.close().catch(() => {})
+    await testnet.destroy()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+main().then(
+  () => process.exit(0),
+  (err) => {
+    console.error(err)
+    process.exit(1)
+  }
+)

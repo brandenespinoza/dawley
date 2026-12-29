@@ -63,6 +63,29 @@ npm run peer -- --storage ./peer-data --invite <code>
 
 It joins as a member named "Always-on peer", keeps a copy of every message and file, and lets invited people in at any hour. After the first run it needs only `--storage`. One peer can serve several communities: give it one `--invite` for each, at the start or later. Make it a mod, so that it can also replace the community key when someone signs out a device while no mod, admin or owner is online. It can read the community's messages, so run it on a machine you trust.
 
+## Private messages
+
+Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline or a block. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it.
+
+Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. There are no files yet.
+
+**How a message gets there.** The sender's app tries these in order:
+
+1. Directly, if one of the recipient's devices is online.
+2. Through computers of owners and admins in the communities that both people are in.
+3. Through computers of owners and admins in the recipient's other communities. Contacts tell each other which computers those are.
+
+Up to three of those computers get a copy, because any of them can go offline. They need nothing turned on, only the app running. Each holds at most 200 MB in total, 10 MB for one recipient, and nothing for longer than 30 days, and erases a message once its recipient has it. If none of them is online, the message stays with the sender until one is. An always-on peer does this too once it is made an admin.
+
+**Who can see what.** Messages are encrypted for each of the recipient's devices, and signed by the device that wrote them. A computer that holds one can't read it, but it can see from which device it came, for which one it is, when, about how long it is, and the internet address of both. A direct connection shows both people each other's address. Contacts learn which computers belong to owners and admins of each other's communities, but not which communities.
+
+**How it works.** Each device has a key pair, whose public key is its address (`lib/account.js`). A conversation is a set of small signed events, such as a message or an edit (`lib/letters.js`), which each device puts together by itself (`lib/chats.js`), so it does not matter in what order they arrive. `lib/post.js` carries them in sealed letters over connections of its own, and `lib/keeper.js` holds letters for others. The community's rules and history are not involved, so nothing about private messages is stored in them.
+
+**Limits.**
+- Someone who recovers with their 12 words gets old conversations back only from their own other devices, if those are not signed out. Contacts who share no community with them any more don't find the new device, until it writes to them.
+- A stolen device can read the conversations on it and those that still arrive, until it is signed out.
+- Messages are not protected against someone who takes a device's key and has recorded its traffic before.
+
 ## Roles
 
 | | Owner | Admin | Mod | Member |
@@ -211,4 +234,5 @@ npm run test:ui:moderation
 npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:available
+npm run test:ui:private
 ```

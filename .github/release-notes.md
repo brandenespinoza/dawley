@@ -25,7 +25,6 @@ Quit Dawley and drag it from Applications to the Trash. To erase your identity a
 
 - Messages travel directly between members, so someone who has them must be online. No always-on peer is included.
 - Photos in the HEIC format, which iPhones use, can't be used as icons or profile pictures yet. Save them as JPEG first.
-- The icon is a placeholder.
 - Tested automatically on an Apple silicon and an Intel Mac at GitHub, on a private network. The first-open steps above come from Apple's documentation.
 
 SHA-256: `{sha256}`

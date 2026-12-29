@@ -208,6 +208,8 @@ test('a time limit also deletes markers', opts, async (t) => {
   owner.now = ana.now = () => Date.now() + 8 * DAY
   t.alike(await list(owner, room), [], 'hidden on time')
   await ana.send({ room, text: 'new' })
+  // The time counts up to the newest message that the owner has, and is looked at once an hour.
+  await synced(owner, ana)
   owner._nextExpire = 0
   owner._changed()
   await until(async () => {

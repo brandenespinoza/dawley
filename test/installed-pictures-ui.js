@@ -218,7 +218,7 @@ const apps = {},
     await dialog(o).getByRole('button', { name: 'Remove' }).click()
     await a.locator('.rail .tile .avatar:not(.mailbox)', { hasText: 'MS' }).waitFor()
     step('icon removed for both')
-    await o.locator('.rail').getByRole('button').last().click()
+    await button(o, 'Add a community').click()
     await create(o, 'Second Place', '')
     await room(o)
     await say(o, 'In another community')

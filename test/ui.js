@@ -56,7 +56,7 @@ async function main() {
       await owner.locator('.room-title h1', { hasText: name }).waitFor()
     }
     await say(owner, 'Welcome! Say hello **here** or read https://docs.pears.com.')
-    await owner.locator('.row-preview', { hasText: 'You: Welcome! Say hello here or read https://docs.pears.com.' }).waitFor()
+    await owner.locator('.row[title^="You: Welcome! Say hello here or read https://docs.pears.com."]').waitFor()
     const previews = {
       '**bold** __italic__ ~~struck~~ `code`': 'bold italic struck code',
       '**bold with __italic__ inside**': 'bold with italic inside',

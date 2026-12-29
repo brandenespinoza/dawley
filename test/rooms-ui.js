@@ -1,0 +1,258 @@
+// The banner, sections of rooms, profile cards, and the lists of what was shared in a room, in the real app.
+// Screenshots go to the folder given as the first argument.
+const { _electron } = require('playwright-core')
+const assert = require('assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const createTestnet = require('hyperdht/testnet')
+const { inviteFrom, person, until } = require('./helpers')
+
+const shots = process.argv[2]
+const root = path.join(__dirname, '..')
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-rooms-'))
+
+async function main() {
+  const testnet = await createTestnet(4)
+  const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
+  const problems = []
+  let app = null
+  let ana = null
+  try {
+    const args = [root, '--storage', path.join(dir, 'owner'), '--bootstrap', bootstrap]
+    if (process.getuid && process.getuid() === 0) args.push('--no-sandbox')
+    app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: 'light' })
+    let page = await app.firstWindow()
+    page.setDefaultTimeout(12000)
+    page.on('pageerror', (err) => problems.push(err.message))
+    page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
+    const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const item = (name) => page.getByRole('menuitem', { name, exact: true })
+    const dialog = page.locator('dialog')
+    const titles = () => page.locator('.sidebar .section-title h2').allTextContents()
+    const newRoom = async (name) => {
+      await dialog.getByLabel('Name', { exact: true }).fill(name)
+      await dialog.getByRole('button', { name: 'Create' }).click()
+      await page.locator('.room-title h1', { hasText: name }).waitFor()
+    }
+
+    const start = page.locator('form', { hasText: 'Create community' })
+    await start.getByLabel('Community name').fill('Maple Street')
+    await start.getByLabel('Your name').fill('Dana Fox')
+    await start.getByRole('button', { name: 'Create community' }).click()
+    await button('New room').click()
+    assert.equal(await dialog.getByLabel('Section').count(), 0, 'no sections to choose from yet')
+    await newRoom('General')
+
+    // Sections.
+    for (const name of ['The building', 'Neighbors']) {
+      await page.locator('.community-name').click()
+      await item('New section').click()
+      await dialog.getByLabel('Name').fill(name)
+      await dialog.getByRole('button', { name: 'Create' }).click()
+      await page.locator('.section-title', { hasText: name }).waitFor()
+    }
+    assert.deepEqual(await titles(), ['The building', 'Neighbors', 'Rooms'])
+    await button('Add to The building').click()
+    await item('New channel').click()
+    await newRoom('Announcements')
+    const building = page.locator('section[aria-label="The building"]')
+    await building.locator('.row', { hasText: 'Announcements' }).waitFor()
+    await page.locator('.row', { hasText: 'General' }).click()
+    await button('Manage General').click()
+    await item('Edit room').click()
+    await dialog.getByLabel('Section').selectOption('Neighbors')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await page.locator('section[aria-label="Neighbors"] .row', { hasText: 'General' }).waitFor()
+    assert.deepEqual(await titles(), ['The building', 'Neighbors'])
+    await button('Manage Neighbors').click()
+    await item('Move up').click()
+    await until(async () => (await titles())[0] === 'Neighbors', 'the section moves')
+    await button('Manage The building').click()
+    await item('Delete section').click()
+    await dialog.getByRole('button', { name: 'Delete' }).click()
+    await until(async () => (await titles()).join() === 'Neighbors,Channels', 'the section is gone, its channel is not')
+
+    // The banner.
+    await page.locator('.community-name').click()
+    await item('Community settings').click()
+    const drawing = await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 1600 })
+      const pen = canvas.getContext('2d')
+      // Noise is the hardest thing to make small.
+      const noise = pen.createImageData(1600, 1600)
+      for (let i = 0; i < noise.data.length; i++) noise.data[i] = i % 4 === 3 ? 255 : Math.random() * 256
+      pen.putImageData(noise, 0, 0)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    const chooser = page.waitForEvent('filechooser')
+    await button('Upload banner').click()
+    await (await chooser).setFiles({ name: 'street.png', mimeType: 'image/png', buffer: Buffer.from(drawing, 'base64') })
+    await dialog.getByAltText('Preview').waitFor()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    const banner = page.locator('.banner img')
+    await banner.waitFor()
+    assert.equal(await banner.evaluate((img) => img.decode().then(() => [img.naturalWidth, img.naturalHeight].join())), '960,456')
+    await shot('1-banner')
+
+    // What was shared in a room.
+    await page.locator('.members-button').click()
+    const code = await inviteFrom(app, page, 'Website')
+    ana = await person(path.join(dir, 'ana'), { bootstrap: testnet.bootstrap, maintainDelay: 300 })
+    await ana.open()
+    await ana.join({ invite: code, name: 'Ana Ruiz' })
+    await until(async () => (await ana.state()).status === 'ready' && !(await ana.state()).locked, 'Ana joins')
+    const room = (await ana.state()).rooms.find((r) => r.name === 'General').id
+    const files = [['flyer.png', 'image/png'], ['agenda.pdf', 'application/pdf']].map(([name, type]) => {
+      fs.writeFileSync(path.join(dir, name), Buffer.from(drawing.slice(0, 40000), 'base64'))
+      return { path: path.join(dir, name), name, type }
+    })
+    const png = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 300, height: 200 }).toDataURL('image/png').split(',')[1])
+    fs.writeFileSync(files[0].path, Buffer.from(png, 'base64'))
+    await ana.send({ room, text: 'Flyer and agenda, more on https://example.org/meeting.', files })
+    for (let i = 0; i < 25; i++) await ana.send({ room, text: `Message ${i}\nwith\nfour\nlines` })
+
+    await page.locator('.row', { hasText: 'General' }).click()
+    await page.locator('.text', { hasText: 'Message 24' }).waitFor()
+    await button('About General').click()
+    await page.getByRole('heading', { name: 'About this room' }).waitFor()
+    const thumb = page.getByRole('button', { name: /^flyer\.png, from Ana Ruiz/ })
+    await thumb.locator('img').waitFor() // the message list loaded it
+    await shot('2-pictures')
+    await thumb.click()
+    await page.locator('.message.flash', { hasText: 'Flyer and agenda' }).waitFor()
+    await button('Files').click()
+    await page.getByTitle('Save agenda.pdf (').waitFor()
+    assert.equal(await page.locator('.shared').count(), 1)
+    await shot('3-files')
+    await button('Links').click()
+    assert.equal(await page.locator('.shared a').getAttribute('href'), 'https://example.org/meeting')
+    await shot('4-links')
+    await page.locator('.row', { hasText: 'Announcements' }).click()
+    await page.getByText('No links here yet.').waitFor()
+    await page.getByRole('heading', { name: 'About this channel' }).waitFor()
+
+    // Profile cards.
+    await ana.setProfile({ name: 'Ana Ruiz', ts: (await ana._self()).profile.ts + 1, bio: 'I fix bikes. See https://example.org/bikes', bioTime: Date.now() })
+    await page.locator('.row', { hasText: 'General' }).click()
+    await button('Close').click()
+    await page.locator('.byline .name', { hasText: 'Ana Ruiz' }).first().click()
+    const card = page.locator('.person')
+    await card.getByText('I fix bikes.').waitFor()
+    assert.equal(await card.locator('.role').textContent(), 'Member')
+    assert.equal(await card.getByRole('link').getAttribute('href'), 'https://example.org/bikes')
+    await shot('5-card')
+    const theirs = card.locator('.theirs')
+    await theirs.getByRole('button', { name: 'Files' }).click()
+    await theirs.getByText('agenda.pdf').waitFor()
+    await theirs.getByRole('button', { name: 'Links' }).click()
+    await theirs.getByRole('link').first().waitFor()
+    assert.ok((await theirs.getByRole('link').evaluateAll((all) => all.map((a) => a.href))).includes('https://example.org/meeting'))
+    await theirs.getByRole('button', { name: 'Pictures' }).click()
+    await theirs.locator('.thumb').click()
+    await page.locator('.messages .text', { hasText: 'Flyer and agenda' }).waitFor()
+    await button('Manage Ana Ruiz').click()
+    await item('Remove their text').click()
+    await dialog.getByRole('button', { name: 'Remove' }).click()
+    await card.getByText('I fix bikes.').waitFor({ state: 'detached' })
+    await card.getByRole('button', { name: 'Block' }).click()
+    await dialog.getByRole('button', { name: 'Block' }).click()
+    await card.getByText('You blocked this person.').waitFor()
+    await shot('5-blocked')
+    await card.getByRole('button', { name: 'Unblock' }).click()
+    await card.getByRole('button', { name: 'Block', exact: true }).waitFor()
+
+    // From the members and back, and the person's own.
+    await page.locator('.members-button').click()
+    await page.locator('.members .name', { hasText: 'Dana Fox' }).click()
+    await button('Edit about you').click()
+    const words = card.getByLabel('About you', { exact: true })
+    await words.fill('I run this place.')
+    await page.keyboard.press('Escape')
+    await card.getByText('Add a few words about yourself').waitFor()
+    await button('Edit about you').click()
+    await words.fill('I run this')
+    // What arrives meanwhile does not take the text away.
+    await ana.send({ room, text: 'Meanwhile' })
+    await page.locator('.text', { hasText: 'Meanwhile' }).waitFor()
+    await card.getByText('No pictures here yet.').waitFor()
+    await words.pressSequentially(' place.')
+    await page.keyboard.press('Shift+Enter')
+    await words.pressSequentially('Ask me anything.')
+    await shot('7-editing')
+    await page.keyboard.press('Enter')
+    await card.locator('p.bio', { hasText: /I run this place\.\s*Ask me anything\./ }).waitFor()
+    await button('Edit about you').click()
+    await words.fill('I run this place.')
+    await button('Save').click()
+    await card.locator('p.bio', { hasText: /^I run this place\.$/ }).waitFor()
+    await button('Edit your name').click()
+    await card.getByLabel('Your name', { exact: true }).fill('Dana Foxe')
+    await page.keyboard.press('Enter')
+    await card.getByRole('heading', { name: 'Dana Foxe' }).waitFor()
+    await page.locator('.me', { hasText: 'Dana Foxe' }).waitFor()
+    const pick = page.waitForEvent('filechooser')
+    await button('Add your picture').click()
+    await (await pick).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await card.locator('.own-picture img').waitFor()
+    await button('Change your picture').click()
+    await item('Remove picture').click()
+    await dialog.getByRole('button', { name: 'Remove' }).click()
+    await button('Add your picture').waitFor()
+    await card.locator('.own-picture .avatar', { hasText: 'DF' }).waitFor()
+    await page.locator('.me .avatar', { hasText: 'DF' }).waitFor()
+    await shot('8-own-card')
+    await until(async () => (await ana.state()).members.some((m) => m.bio === 'I run this place.'), 'Ana sees it')
+    await button('Back').click()
+    await page.getByRole('heading', { name: 'Members', exact: true }).first().waitFor()
+
+    // In a private conversation.
+    await page.locator('.members .name', { hasText: 'Ana Ruiz' }).click()
+    await card.getByRole('button', { name: 'Message' }).click()
+    await page.locator('.chat-panel', { hasText: 'Your first message is a request' }).waitFor()
+    await button('About Ana Ruiz').click()
+    await card.getByRole('button', { name: 'Maple Street' }).waitFor()
+    assert.equal(await card.getByRole('button', { name: 'Message' }).count(), 0, 'it is open already')
+    await shot('6-card-private')
+    await card.getByRole('button', { name: 'Maple Street' }).click()
+    await page.locator('.community-name').waitFor()
+
+    // Light and dark. The choice is still there after a restart.
+    const ground = (color) => page.waitForFunction((c) => getComputedStyle(document.body).backgroundColor === c, color)
+    const [light, dark] = ['rgb(246, 243, 239)', 'rgb(23, 20, 18)']
+    await page.emulateMedia({ colorScheme: null })
+    await app.evaluate(({ nativeTheme }) => (nativeTheme.themeSource = 'light'))
+    await ground(light)
+    await button('Switch to dark mode').click()
+    await ground(dark)
+    await button('Switch to light mode').waitFor()
+    await shot('9-dark')
+    await app.close()
+    app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: null })
+    page = await app.firstWindow()
+    await ground(dark)
+    await button('Switch to light mode').click()
+    await ground(light)
+    await page.locator('.me').click()
+    await item('Use the computer’s light or dark mode').click()
+    await until(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource === 'system'), 'the computer decides again')
+
+    assert.deepEqual(problems, [])
+    console.log('The banner, sections, lists and profile cards work.')
+  } finally {
+    if (ana) await ana.close()
+    if (app) await app.close()
+    await testnet.destroy()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+main().then(
+  () => process.exit(0),
+  (err) => {
+    console.error(err)
+    process.exit(1)
+  }
+)

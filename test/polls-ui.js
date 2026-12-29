@@ -143,7 +143,7 @@ async function main() {
     const own = card(owner, 'Which planet is largest?')
     await own.getByRole('button', { name: 'View results' }).click()
     await own.getByRole('button', { name: 'Back to voting' }).waitFor()
-    await owner.locator('.row', { hasText: 'Poll: Which planet' }).waitFor()
+    await owner.locator('.row[title*="Poll: Which planet"]').waitFor()
 
     // A poll ends by itself, while nothing else happens.
     await owner.evaluate(() => window.bridge.call('state')).then(async ({ result }) => {

@@ -13,7 +13,7 @@ const options = bootstrap ? { bootstrap: bootstrap.split(',') } : {}
 
 const CLIENT = new Set([
   'state', 'create', 'join', 'link', 'recover', 'leave', 'forget', 'signOut', 'block', 'setProfile',
-  'setPicture', 'recoveryPhrase', 'confirmPhrase', 'chat', 'chatSend', 'chatEdit', 'chatRemove',
+  'setPicture', 'setBio', 'person', 'recoveryPhrase', 'confirmPhrase', 'chat', 'chatSend', 'chatEdit', 'chatRemove',
   'chatReact', 'chatAccept', 'chatDecline', 'chatBlock', 'chatClear', 'chatRead', 'chatFile',
   'chatSaveFile', 'chatReadImage', 'setRequests'
 ])
@@ -24,7 +24,8 @@ const COMMUNITY = new Set([
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
   'report', 'countReviewers', 'dismissReports', 'cancelLinkCode', 'saveFile', 'readImage',
-  'setCopies', 'seenCopiesFull'
+  'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'addSection', 'renameSection', 'moveSection',
+  'deleteSection'
 ])
 
 const client = new Client(dir, { ...options, deviceName })

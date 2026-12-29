@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('bridge', {
     return ipcRenderer.invoke('temp-file', file.name, file.type, await file.arrayBuffer())
   },
   copy: (text) => ipcRenderer.invoke('copy', text),
+  // 'light', 'dark', or 'system' for the computer's own.
+  theme: () => ipcRenderer.invoke('theme'),
+  setTheme: (theme) => ipcRenderer.invoke('set-theme', theme),
   // The version that is downloaded and waits for a restart, or null.
   appUpdate: () => ipcRenderer.invoke('app-update'),
   restart: () => ipcRenderer.invoke('restart'),

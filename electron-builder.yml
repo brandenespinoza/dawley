@@ -23,8 +23,7 @@ mac:
   # One download for both Apple silicon and Intel.
   target: [{ target: dmg, arch: universal }]
   category: public.app-category.social-networking
-  # Made from build/icon.svg, and from the simpler build/icon-small.svg at 16 and 32 pixels.
-  icon: build/icon.icns
+  icon: build/icon.png
   # These already come in a separate file for each kind of Mac, so there is nothing to merge.
   x64ArchFiles: '**/prebuilds/darwin-*/**'
   # Signed without an Apple Developer account ("ad hoc"). Without this, macOS calls a downloaded

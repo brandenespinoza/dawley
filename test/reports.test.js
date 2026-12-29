@@ -23,6 +23,7 @@ test('a report reaches those who can remove the post, and hides it from the repo
   const file = path.join(root, 'bad.png')
   fs.writeFileSync(file, Buffer.alloc(100000, 7))
   const bad = await ben.send({ room, text: 'bad', files: [{ path: file, name: 'bad.png', type: 'image/png' }] })
+  await synced(...all) // or the reply can end up before the post
   const reply = await mod.send({ room, text: 'why?', reply: bad })
   await synced(...all)
   await owner.pin({ id: bad, on: true })

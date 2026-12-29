@@ -64,6 +64,28 @@ test('any member can keep copies of files for the others', opts, async (t) => {
   await t.exception(ben.setCopies({ on: true, max: 5 }), /at least 1 GB/)
 })
 
+test('copies leave out what the person reported', opts, async (t) => {
+  let { root, room, ben, ana, owner, send, has, peer } = await start(t)
+  const ids = [await send(ana, 'fine'), await send(ana, 'bad')]
+  const [fine, bad] = ids
+  for (const id of ids) await until(() => has(ben, id), 'both are copied')
+  await until(async () => (await ben.message(bad)).canReport, 'reporting is possible')
+  await ben.report({ id: bad })
+  await until(async () => !(await has(ben, bad)), 'the copy is erased')
+  await synced(owner, ana, ben)
+
+  await ben.stop()
+  ben = await peer('ben', { copies: FAST })
+  const file = { path: path.join(root, 'fine'), name: 'later', type: 'application/pdf' }
+  const later = await ana.send({ room, text: 'later', files: [file] })
+  await until(() => has(ben, later), 'copying goes on')
+  await synced(owner, ana, ben)
+  await ben.copies.update()
+  t.is(await has(ben, bad), false, 'and does not bring it back')
+  t.is(await has(ben, fine), true)
+  t.is(await has(ana, bad), true, 'others keep theirs')
+})
+
 test('the newest files that fit are kept, and the oldest dropped first', opts, async (t) => {
   let { ben, owner, send, has, limit, peer } = await start(t)
   const ids = []

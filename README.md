@@ -90,15 +90,9 @@ Windows is untested, and there is no phone app yet.
 
 Stay online while your friend joins, because somebody in the community has to let them in.
 
-### Writing to one person
-
-Open **Members** and click the speech bubble beside a name. Your first message is a request, and the conversation starts once they accept. It belongs to the two of you, not to the community. Private messages can hold text for now.
-
 ## Good to know
 
 **Somebody has to be online.** Messages travel between members' computers, so they arrive when someone who has them is connected. Any member can also let their computer keep copies of files for the others, including ones they have not seen: click the community's name and then **Support this community**. For a community that is always reachable, leave a spare computer or small server running as an [always-on member](docs/technical-notes.md#keep-an-always-on-peer-running). It keeps a copy of everything and can read it, so choose a machine you trust.
-
-**Private messages wait too.** If somebody is offline, computers of the owners and admins of their communities hold your message, sealed so that only its recipient can read it. If none of those is online either, it stays on your computer until one of them is.
 
 **It is independent, not unstoppable.** No single company can switch your community off, but a network or a government could still try to block it. Members' computers also find each other through a shared public network.
 

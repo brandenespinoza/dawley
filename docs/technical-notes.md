@@ -98,6 +98,8 @@ Up to three of those computers get a copy, because any of them can go offline. T
 | Rename the community, set or remove its icon, turn User Invite Codes on or off | yes | yes | | |
 | Turn Admin Invite Codes on or off | yes | | | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
+| Report messages that they cannot delete | | yes | yes | yes |
+| Review reports about messages that they can delete | yes | yes | yes | |
 | Remove and ban members, with or without everything they posted | yes | yes | yes | |
 | Remove the picture of someone whose role is not above theirs | yes | yes | yes | |
 | See the ban list and unban people | yes | yes | | |
@@ -159,6 +161,18 @@ Admins and the owner find these switches under **Community settings**, in the me
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
+
+## Reporting posts and comments
+
+Anyone can choose **Report** in the menu of a message that somebody else wrote and that they cannot remove themselves.
+
+- **It alerts the people who can remove the message:** mods, admins and the owner, with a notification and a notice above their own name that opens the list of reports. Mods don't get reports about admins or the owner. Nobody sees reports about their own messages. If nobody else can remove the message, the app says so before the person reports it.
+- **It hides the message from the person who reported it**, on all their devices, and erases its files there. A post takes its comments with it. They cannot bring it back.
+- **Reviewers see who reported it.** The list shows the text, but no pictures until they choose **Show**. They remove the message, which also clears its reports, or dismiss the report. A dismissed report disappears for all reviewers, and the message stays hidden from whoever reported it. Others can still report it.
+- A report stays when the person who made it leaves or is banned.
+- It goes only to people in the community, not to any authority or to the makers of the app.
+
+The app shows reports only to those people, but **someone with a modified app could read them**, also the author of the message. Reporting works once the owner's app has a version that knows it, see the last point under [Known limits](#known-limits).
 
 ## Polls
 
@@ -236,6 +250,7 @@ npm run test:ui:communities
 npm run test:ui:polls
 npm run test:ui:expiry
 npm run test:ui:moderation
+npm run test:ui:reports
 npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:available

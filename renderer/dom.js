@@ -191,5 +191,6 @@ export const time = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric
 export function bytes(n) {
   if (n < 1024) return n + ' B'
   if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB'
-  return (n / 1024 / 1024).toFixed(1) + ' MB'
+  if (n < 1000 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB'
+  return (n / 1024 / 1024 / 1024).toFixed(1).replace('.0', '') + ' GB'
 }

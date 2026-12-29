@@ -28,7 +28,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
 const pictures = new Map()
@@ -367,6 +367,7 @@ function buildLayout() {
     foot: h('button', { type: 'button', class: 'me', onclick: accountMenu }),
     update: updateButton({ class: 'update-notice', hidden: newVersion === null }),
     phrase: h('button', { type: 'button', class: 'phrase-notice', hidden: true, onclick: savePhrase }, h('strong', {}, 'Save your recovery phrase'), h('span', {}, 'Without it, losing this device means losing your account.')),
+    copies: h('button', { type: 'button', class: 'copies-notice', hidden: true, onclick: openCopies }, h('strong', {}, 'The space for files is full'), h('span', {}, 'Older files are left out. Allow more space to keep them.')),
     search: h('input', { type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', oninput: () => runSearch() }),
     header: h('header', { class: 'room-header' }),
     pinned: h('div', { class: 'pinned', hidden: true }),
@@ -377,7 +378,7 @@ function buildLayout() {
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.update, layout.phrase, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.update, layout.copies, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )
@@ -387,6 +388,7 @@ function buildLayout() {
 function renderSidebar() {
   layout.title.replaceChildren(h('span', {}, state.community), icon('more'))
   layout.phrase.hidden = !client.unsavedPhrase
+  layout.copies.hidden = !state.copies.alert
   const link = state.peers === 0 ? 'Nobody else online' : `Connected to ${state.peers}`
   layout.foot.replaceChildren(
     face(state.me.name, state.me.key),
@@ -501,6 +503,7 @@ async function renderSide() {
   if (side.kind === 'devices') return renderDevices()
   if (side.kind === 'invites') return renderInvites()
   if (side.kind === 'settings') return renderSettings()
+  if (side.kind === 'copies') return renderCopies()
   const post = await api.message(side.post)
   if (!post || post.removed) {
     side = null
@@ -839,26 +842,166 @@ const INVITE_SETTINGS = {
   }
 }
 
-const AVAILABLE = 'Keep copies of all files'
+// ---- Keeping copies of files for the others ----
 
-function setAvailable(on) {
-  if (!on) return attempt(api.setAvailable({ on }))
-  dialog({
-    title: `Keep copies of all files in ${state.community}?`,
+const GB = 1024 * 1024 * 1024
+const LIMITS = [1, 2, 3, 5, 10, 20, 50, 100, 200, 500].map((n) => n * GB).concat(null) // the last is no limit
+const limitName = (max) => (max === null ? 'Unlimited' : bytes(max))
+const openCopies = () => ((side = { kind: 'copies' }), refresh())
+
+function setCopies(on) {
+  const { max } = state.copies
+  if (!on) {
+    return dialog({
+      title: 'Stop keeping copies?',
+      body: [h('p', {}, 'This erases the copies that this computer keeps for others. Files that you opened or sent stay, up to the space you allow.'), h('p', {}, 'Members can no longer get those files from you, so some may be out of reach while their sender is offline.')],
+      action: 'Stop and erase',
+      submit: () => api.setCopies({ on })
+    })
+  }
+  return dialog({
+    title: `Keep copies of files in ${state.community}?`,
     body: [
-      h('p', {}, 'Usually a computer downloads a file only when someone opens it there. If the sender goes offline before that, others have to wait for them.'),
-      h('p', {}, `With this on, this computer downloads every file as soon as it can, old ones too. Members can then get them from you whenever ${APP} is open here.`),
-      h('p', {}, 'Files can be up to 100 MB each. They take up space on this computer, and passing them on uses your internet connection.')
+      h('p', {}, `This computer downloads files in the background, newest first, ${max === null ? 'until it has all of them' : `until ${bytes(max)} are used`}. In an old, busy community that can be a large download.`),
+      h('p', {}, 'Passing files on to others uses your internet connection too. How much depends on what they open.')
     ],
     action: 'Keep copies',
-    submit: () => api.setAvailable({ on })
+    submit: () => api.setCopies({ on })
   })
+}
+
+// One bar, as long as the space that is allowed. It shows what a limit would mean before it is set:
+// `show` gives how much of other people's files would have to go.
+function storageBar({ used, mine, room }) {
+  const part = (name, label) => ({ name, bar: h('span', { class: name }), amount: h('b', {}), label })
+  const parts = [part('mine', 'My files'), part('others', 'Files from others'), part('free', 'Free')]
+  const bar = h('div', { class: 'storage-bar', role: 'img' }, parts[0].bar, parts[1].bar)
+  const el = h('div', { class: 'storage' }, bar, h('ul', { class: 'storage-legend' }, ...parts.map((p) => h('li', { class: p.name }, p.label, p.amount))))
+  const show = (max) => {
+    const length = max === null ? used + room : max
+    const others = Math.min(used - mine, Math.max(0, length - mine))
+    const free = Math.max(0, length - mine - others)
+    ;[mine, others, free].forEach((n, i) => {
+      parts[i].amount.textContent = bytes(n)
+      parts[i].bar.hidden = !n
+      parts[i].bar.style.width = `max(3px, ${length ? Math.min(100, (n / length) * 100) : 0}%)`
+      parts[i].bar.title = `${parts[i].label}: ${bytes(n)}`
+    })
+    bar.setAttribute('aria-label', parts.map((p) => `${p.label}: ${p.amount.textContent}`).join(', '))
+    return used - mine - others
+  }
+  return { el, show }
+}
+
+// For every member. Drawn again only when something changed, but not while the slider is moving.
+function renderCopies() {
+  const { copies } = state
+  const drawn = JSON.stringify([community, state.community, copies])
+  const old = layout.side.querySelector('.copies')
+  if (old && (old.dataset.drawn === drawn || old.dataset.sliding)) return
+  const focused = old && old.contains(document.activeElement) && document.activeElement.id
+  const { on, max, full, diskFull } = copies
+  const at = max === null ? LIMITS.length - 1 : LIMITS.findIndex((n) => n !== null && n >= max)
+  const value = h('strong', { id: 'copies-value' })
+  const storage = storageBar(copies)
+  const note = h('p', { class: 'copies-status', role: 'status' })
+  const preview = (limit) => {
+    const erased = storage.show(limit)
+    value.textContent = limitName(limit)
+    slider.setAttribute('aria-valuetext', value.textContent)
+    note.textContent = erased ? `This would erase about ${bytes(erased)} of older files from others.` : status || ''
+    note.hidden = !note.textContent
+    return erased
+  }
+  const set = (limit) => api.setCopies({ on, max: limit }).then(refresh)
+  const slider = h('input', {
+    type: 'range',
+    id: 'copies-max',
+    min: 0,
+    max: LIMITS.length - 1,
+    step: 1,
+    'aria-label': 'Space for files',
+    oninput() {
+      panel.dataset.sliding = 'yes'
+      preview(LIMITS[slider.value])
+    },
+    // Moving it only shows what would happen. It counts when the person lets go, and agrees if
+    // files have to go.
+    async onchange() {
+      const limit = LIMITS[slider.value]
+      const erased = preview(limit)
+      if (!erased) await attempt(set(limit))
+      else {
+        await dialog({
+          title: `Lower the space to ${limitName(limit)}?`,
+          body: [h('p', {}, `This erases about ${bytes(erased)} of older files from others on this computer. Your own files stay.`), h('p', {}, 'An erased file downloads again when you open it, if someone who has it is online.')],
+          action: 'Lower and erase',
+          submit: () => set(limit)
+        })
+      }
+      delete panel.dataset.sliding
+      delete panel.dataset.drawn
+      if (side && side.kind === 'copies') renderCopies()
+    }
+  })
+  slider.value = at
+  const status = diskFull
+    ? 'This computer is almost out of disk space, so no more copies are made.'
+    : full
+      ? 'The space is full, so older files are left out. Move the slider to keep more.'
+      : null
+  const panel = h(
+    'div',
+    { class: 'copies' },
+    h('p', {}, `A file normally stays with whoever sent it and whoever opened it. This computer can keep copies too, so that members get files while the sender is offline, as long as ${APP} is open here.`),
+    h(
+      'ul',
+      { class: 'settings' },
+      h(
+        'li',
+        {},
+        h(
+          'label',
+          {},
+          h('strong', {}, 'Keep copies of files'),
+          h('input', {
+            type: 'checkbox',
+            role: 'switch',
+            class: 'switch',
+            id: 'copies-on',
+            checked: on,
+            onclick(event) {
+              // It moves once the change is made.
+              event.preventDefault()
+              setCopies(!on)
+            }
+          })
+        ),
+        h('small', {}, 'Only on this computer, and only for this community.')
+      ),
+      h(
+        'li',
+        {},
+        h('label', { htmlFor: 'copies-max' }, h('span', {}, 'Space for files'), value),
+        storage.el,
+        slider,
+        note,
+        h('small', {}, 'This counts all files of this community on this computer. When it is full, the oldest from others make room for new ones. Your own always stay.')
+      )
+    )
+  )
+  preview(max)
+  panel.dataset.drawn = drawn
+  layout.side.replaceChildren(h('header', { class: 'side-header' }, h('h2', {}, 'Support this community'), iconButton('close', 'Close', closeSide)), panel)
+  const again = focused && document.getElementById(focused)
+  if (again) again.focus()
+  if (copies.alert) attempt(api.seenCopiesFull())
 }
 
 // For admins and the owner. Drawn again only when something changed, so that the keyboard focus
 // stays where it is.
 function renderSettings() {
-  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.isOwner, state.inviteSettings, state.available])
+  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.isOwner, state.inviteSettings])
   const old = layout.side.querySelector('.settings')
   if (old && old.dataset.drawn === drawn) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
@@ -904,14 +1047,7 @@ function renderSettings() {
       h('button', { type: 'button', class: 'button quiet small', id: 'rename-community', onclick: renameCommunity }, 'Rename')
     ),
     state.isOwner && inviteSetting('admin'),
-    inviteSetting('user'),
-    setting(
-      'available',
-      AVAILABLE,
-      `Lets members get files from this computer while the sender is offline and ${APP} is open here. Only affects this computer.`,
-      state.available,
-      setAvailable
-    )
+    inviteSetting('user')
   )
   list.dataset.drawn = drawn
   layout.side.replaceChildren(
@@ -986,6 +1122,7 @@ function communityMenu(event) {
   menu(event, [
     state.invites && { label: 'Invite people', run: openInvites },
     state.canRunRooms && { label: 'Community settings', run: openSettings },
+    { label: 'Support this community', run: openCopies },
     {
       label: 'Leave community',
       danger: true,

@@ -21,7 +21,7 @@ const COMMUNITY = new Set([
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setIcon', 'picture', 'setRole',
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
-  'cancelLinkCode', 'saveFile', 'readImage', 'setAvailable'
+  'cancelLinkCode', 'saveFile', 'readImage', 'setCopies', 'seenCopiesFull'
 ])
 
 const client = new Client(dir, { ...options, deviceName })

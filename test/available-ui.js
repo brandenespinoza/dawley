@@ -1,5 +1,5 @@
-// Turns on "Keep copies of all files" in the real app, and checks that somebody gets a file from it
-// after the sender went offline. Also starts the app as version 0.1.3 did at login.
+// Checks in the real app that it keeps copies of files, so that somebody gets one after its sender
+// went offline, and the settings for that. Also starts the app as version 0.1.3 did at login.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -39,8 +39,8 @@ async function main() {
   }
   const settings = async (page) => {
     await page.locator('.community-name').click()
-    await page.getByRole('menuitem', { name: 'Community settings' }).click()
-    return page.getByRole('switch', { name: 'Keep copies of all files' })
+    await page.getByRole('menuitem', { name: 'Support this community' }).click()
+    return page.getByRole('switch', { name: 'Keep copies of files' })
   }
 
   try {
@@ -60,22 +60,44 @@ async function main() {
     await ready(ana)
 
     let toggle = await settings(page)
-    assert.equal(await toggle.isChecked(), false)
+    assert.equal(await toggle.isChecked(), true, 'it is on at first')
+    await toggle.click()
+    await shot('1-turn-off')
+    await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click()
+    assert.equal(await toggle.isChecked(), true, 'nothing changed')
+    await toggle.click()
+    await page.locator('dialog').getByRole('button', { name: 'Stop and erase' }).click()
+    await page.locator('#copies-on:not(:checked)').waitFor()
     await toggle.click()
     await shot('1-turn-on')
-    await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click()
-    assert.equal(await toggle.isChecked(), false, 'nothing changed')
-    await toggle.click()
     await page.locator('dialog').getByRole('button', { name: 'Keep copies' }).click()
-    await page.locator('#available:checked').waitFor()
-    await shot('2-on')
+    await page.locator('#copies-on:checked').waitFor()
+    const slider = page.getByRole('slider', { name: 'Space for files' })
+    assert.equal(await slider.getAttribute('aria-valuetext'), '5 GB')
+    await slider.press('End')
+    await page.locator('#copies-value', { hasText: 'Unlimited' }).waitFor()
+    await slider.press('Home')
+    await page.locator('#copies-value', { hasText: '1 GB' }).waitFor()
+    await page.locator('#copies-max[aria-valuetext="1 GB"]').waitFor()
 
     const room = (await until(async () => (await ana.state()).rooms.find((r) => r.name === 'General'), 'the room')).id
     const file = path.join(dir, 'plan.pdf')
     fs.writeFileSync(file, 'the plan')
     const id = await ana.send({ room, text: 'the plan', files: [{ path: file, name: 'plan.pdf', type: 'application/pdf' }] })
     await page.getByRole('button', { name: /plan.pdf/ }).waitFor()
-    await new Promise((resolve) => setTimeout(resolve, 2000))
+    await page.getByRole('img', { name: 'My files: 0 B, Files from others: 64 KB, Free: 1 GB' }).waitFor()
+    await shot('2-on')
+    // Moving the slider only shows what would happen.
+    const look = await page.evaluate(() => {
+      const slider = document.querySelector('#copies-max')
+      slider.value = slider.max
+      slider.dispatchEvent(new Event('input'))
+      return [document.querySelector('#copies-value').textContent, document.querySelector('.copies').dataset.sliding]
+    })
+    assert.deepEqual(look, ['Unlimited', 'yes'])
+    await shot('3-moving')
+    await slider.press('Home')
+    await page.locator('.copies:not([data-sliding]) #copies-value', { hasText: '1 GB' }).waitFor()
     await stop(ana)
     const ben = await open('ben')
     await ben.join({ invite, name: 'Ben' })
@@ -89,8 +111,10 @@ async function main() {
     page = await launch('--background', '--tried-update=0.1.4')
     toggle = await settings(page)
     assert.equal(await toggle.isChecked(), true, 'it stays on')
+    assert.equal(await page.getByRole('slider').getAttribute('aria-valuetext'), '1 GB')
     await toggle.click()
-    await page.locator('#available:not(:checked)').waitFor()
+    await page.locator('dialog').getByRole('button', { name: 'Stop and erase' }).click()
+    await page.locator('#copies-on:not(:checked)').waitFor()
     assert.deepEqual(problems, [])
     console.log('ok')
   } finally {

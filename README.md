@@ -4,11 +4,11 @@
 
 You spend years building a community. Then a platform changes its policy, misreads a report or simply shuts down, and it's gone, along with every conversation in it.
 
-**Dawley is censorship-resistant community chat.** It has the rooms, channels, polls and moderators you'd expect from an app like Telegram, but no company in the middle. Your community runs on its members' own computers. There is no host to pressure, no account to suspend, and nobody upstairs deciding what your people may talk about.
+**Dawley is censorship-resistant community chat.** It has the rooms, channels, polls and moderators you'd expect from an app like Telegram, but no company in the middle. Your community runs on its members' own computers, which find each other, connect directly and keep a signed, encrypted history in sync. There is no host to pressure, no account to suspend, and nobody upstairs deciding what your people may talk about.
 
 **You decide. That's the whole idea.**
 
-**[Download for Mac](https://github.com/brandenespinoza/dawley/releases/latest)** · [How to install it](#install) · [What it can't do](#straight-talk)
+**[Download for Mac](https://github.com/brandenespinoza/dawley/releases/latest)** · [How it works](#a-community-without-a-server) · [How to install it](#install) · [What it can't do](#straight-talk)
 
 ![A room in Dawley, with replies, reactions and a poll](docs/images/room.png)
 
@@ -32,6 +32,18 @@ You spend years building a community. Then a platform changes its policy, misrea
 | Who writes the rules | The platform, then you | You |
 | Where the messages are | On the company's servers | On your members' computers |
 | What people need to join | Usually an email or phone number | An invite code |
+
+## A community without a server
+
+Take away the server and you have to replace everything it did: finding people, delivering messages, keeping order, enforcing the rules. Dawley does all of that on your members' computers, using [Pear](https://docs.pears.com/p2p/), an open-source peer-to-peer stack.
+
+- **Computers that find each other.** Your community has an address on a distributed network, not on a company's website. Members look each other up there, then connect computer to computer. Dawley works its way through most home routers by itself, with nothing to set up.
+- **Two layers of encryption.** Every connection is encrypted from end to end. Inside it, messages, names and files are encrypted again with a key that only your members hold.
+- **History that nobody can quietly rewrite.** Each device adds to its own signed, append-only log. You can catch up from any member who has it, because a message changed along the way no longer matches its signature.
+- **One conversation, no referee.** Dawley weaves all those logs into a single timeline that every member's app works out for itself. Go offline, keep writing, and your messages fall into place when you're back.
+- **Rules that run everywhere.** Every member's app checks every action against the same rules. If someone hacks their copy to post in a channel or ban an admin, everyone else's app simply ignores it.
+- **Locks that change.** When someone is banned, the community switches to a new key. They can't read anything sent under it.
+- **Updates that can't be swapped.** The Mac app only installs a new version signed with Dawley's release key. Breaking into the download page isn't enough.
 
 ## Your community, your rules
 
@@ -134,7 +146,7 @@ You should know what you're relying on, so here is what Dawley can't do.
 
 ## Learn more
 
-The [technical notes](docs/technical-notes.md) cover every feature, the full list of roles and permissions, privacy, known limits, and how the app is built. Dawley is built on [Pear](https://docs.pears.com/p2p/), a set of open-source tools for peer-to-peer apps.
+The [technical notes](docs/technical-notes.md) cover every feature, the full list of roles and permissions, privacy, known limits, and how the app is built.
 
 ## License
 

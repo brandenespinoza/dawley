@@ -67,6 +67,7 @@
     "test:ui:invites": "node test/invites-ui.js",
     "test:ui:pictures": "node test/pictures-ui.js",
     "test:ui:available": "node test/available-ui.js",
+    "test:ui:home": "node test/home-ui.js",
     "test:ui:private": "node test/private-ui.js",
     "test:ui:rooms": "node test/rooms-ui.js",
     "test:ui:lost": "node test/lost-ui.js"

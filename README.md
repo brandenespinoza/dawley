@@ -81,6 +81,12 @@ Everyone can post in a room. Only admins and the owner post in a channel, and me
 
 Sort them into sections with names of your own, so that a big community stays easy to find your way around. And when someone asks for that one document from last month, every room lists its pictures, files and links in one place.
 
+### One look, and you're caught up
+
+Click the rat, and Home shows what's new in all your communities and private messages. What needs you comes first: message requests, polls you haven't voted in, and reports you can act on. Answer what matters, mark the rest as read, and get on with your day.
+
+![Home: a message request, a reported message and a poll wait at the top, with new messages from three communities below](docs/images/home.png)
+
 ### A place that feels like yours
 
 Give your community an icon and a banner across the top. People add a picture and a few words about themselves, so a name in the chat becomes a neighbor. Click it to see who they are, what they've shared here, and which communities you have in common.

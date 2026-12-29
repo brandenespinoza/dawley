@@ -839,42 +839,26 @@ const INVITE_SETTINGS = {
   }
 }
 
-const AVAILABLE = 'Keep this community available'
-const points = (title, items) => h('section', { class: 'points' }, h('h3', {}, title), h('ul', {}, items.map((text) => h('li', {}, text))))
+const AVAILABLE = 'Keep copies of all files'
 
 function setAvailable(on) {
   if (!on) return attempt(api.setAvailable({ on }))
   dialog({
-    title: `Keep ${state.community} available from this computer?`,
+    title: `Keep copies of all files in ${state.community}?`,
     body: [
-      h('p', {}, 'Messages travel directly between members, so somebody who has them must be online. This makes your computer the one that always is.'),
-      points('What members get', [
-        'Messages and files arrive even when the sender is offline.',
-        'New people can join at any hour.',
-        'While this computer is off, they wait until it or another member who has the messages is online.'
-      ]),
-      points('What happens on this computer', [
-        `${APP} opens when you log in, and keeps running when you close its window.`,
-        'It keeps the computer awake while plugged in. The screen can still turn off.',
-        'It stores every file people share here, up to 100 MB each, and uses your internet connection to pass them on.'
-      ]),
-      points('What you need to do', [
-        'Leave it on, plugged in and online. A laptop still sleeps when you close its lid.',
-        `Close the window instead of quitting ${APP}.`,
-        'Ask another admin to turn this on too, for when yours is off.'
-      ])
+      h('p', {}, 'Usually a computer downloads a file only when someone opens it there. If the sender goes offline before that, others have to wait for them.'),
+      h('p', {}, `With this on, this computer downloads every file as soon as it can, old ones too. Members can then get them from you whenever ${APP} is open here.`),
+      h('p', {}, 'Files can be up to 100 MB each. They take up space on this computer, and passing them on uses your internet connection.')
     ],
-    action: 'Keep available',
+    action: 'Keep copies',
     submit: () => api.setAvailable({ on })
   })
 }
 
 // For admins and the owner. Drawn again only when something changed, so that the keyboard focus
 // stays where it is.
-async function renderSettings() {
-  const { loginBlocked } = unwrap(await window.bridge.availableStatus())
-  if (!side || side.kind !== 'settings') return
-  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.isOwner, state.inviteSettings, state.available, loginBlocked])
+function renderSettings() {
+  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.isOwner, state.inviteSettings, state.available])
   const old = layout.side.querySelector('.settings')
   if (old && old.dataset.drawn === drawn) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
@@ -924,13 +908,10 @@ async function renderSettings() {
     setting(
       'available',
       AVAILABLE,
-      state.available
-        ? 'This computer passes on messages and files for people who are offline. Leave it plugged in and online. For times when it is off, ask another admin to turn this on too.'
-        : 'Lets this computer pass on messages and files for people who are offline. Only affects this computer.',
+      `Lets members get files from this computer while the sender is offline and ${APP} is open here. Only affects this computer.`,
       state.available,
       setAvailable
-    ),
-    state.available && loginBlocked && h('li', {}, h('small', { role: 'status' }, `Your Mac does not let ${APP} open by itself. Turn it on in System Settings > General > Login Items & Extensions.`))
+    )
   )
   list.dataset.drawn = drawn
   layout.side.replaceChildren(

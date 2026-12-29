@@ -1,5 +1,5 @@
-// Turns on "Keep this community available" in the real app, closes the window, and checks that the
-// app goes on passing messages to others.
+// Turns on "Keep copies of all files" in the real app, and checks that somebody gets a file from it
+// after the sender went offline. Also starts the app as version 0.1.3 did at login.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -7,12 +7,11 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, person, texts, until } = require('./helpers')
+const { inviteFrom, person, until } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-available-'))
-const mac = process.platform === 'darwin'
 
 async function main() {
   const testnet = await createTestnet(4)
@@ -27,34 +26,25 @@ async function main() {
   }
   const stop = (p) => (peers.delete(p), p.close())
   const ready = (p) => until(async () => (await p.state()).status === 'ready' && !(await p.state()).locked, 'ready')
-  const launch = (...more) => {
+  const launch = async (...more) => {
     const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
     const args = [root, '--storage', path.join(dir, 'owner'), '--bootstrap', bootstrap, ...more]
     if (process.getuid && process.getuid() === 0) args.push('--no-sandbox')
-    return _electron.launch({ executablePath: require('electron'), args, colorScheme: 'light' })
-  }
-  const watch = (page) => {
+    app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: 'light' })
+    const page = await app.firstWindow()
     page.setDefaultTimeout(12000)
     page.on('pageerror', (err) => problems.push(err.message))
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
     return page
   }
-  const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)
-  // What opens the window again: the Dock on a Mac, and starting the app again elsewhere.
-  const reopen = async () => {
-    const shown = app.waitForEvent('window')
-    await app.evaluate(({ app }, name) => void app.emit(name), mac ? 'activate' : 'second-instance')
-    return watch(await shown)
-  }
   const settings = async (page) => {
     await page.locator('.community-name').click()
     await page.getByRole('menuitem', { name: 'Community settings' }).click()
-    return page.getByRole('switch', { name: 'Keep this community available' })
+    return page.getByRole('switch', { name: 'Keep copies of all files' })
   }
 
   try {
-    app = await launch()
-    let page = watch(await app.firstWindow())
+    let page = await launch()
     const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
     const start = page.locator('form', { hasText: 'Create community' })
     await start.getByLabel('Community name').fill('Maple Street')
@@ -65,7 +55,7 @@ async function main() {
     await page.getByRole('button', { name: 'New room' }).click()
     await page.locator('dialog').getByLabel('Name').fill('General')
     await page.locator('dialog').getByRole('button', { name: 'Create' }).click()
-    let ana = await open('ana')
+    const ana = await open('ana')
     await ana.join({ invite, name: 'Ana' })
     await ready(ana)
 
@@ -76,53 +66,31 @@ async function main() {
     await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click()
     assert.equal(await toggle.isChecked(), false, 'nothing changed')
     await toggle.click()
-    await page.locator('dialog').getByRole('button', { name: 'Keep available' }).click()
+    await page.locator('dialog').getByRole('button', { name: 'Keep copies' }).click()
     await page.locator('#available:checked').waitFor()
     await shot('2-on')
-    const status = await page.evaluate(() => window.bridge.availableStatus())
-    assert.equal(status.result.login, false, 'a copy with its own storage never opens at login')
 
-    // Without a window, a message still gets from one person to another who is never online with them.
-    await page.close()
-    await until(async () => (await windows()) === 0, 'no window')
     const room = (await until(async () => (await ana.state()).rooms.find((r) => r.name === 'General'), 'the room')).id
-    await ana.send({ room, text: 'while the window is closed' })
+    const file = path.join(dir, 'plan.pdf')
+    fs.writeFileSync(file, 'the plan')
+    const id = await ana.send({ room, text: 'the plan', files: [{ path: file, name: 'plan.pdf', type: 'application/pdf' }] })
+    await page.getByRole('button', { name: /plan.pdf/ }).waitFor()
     await new Promise((resolve) => setTimeout(resolve, 2000))
     await stop(ana)
     const ben = await open('ben')
     await ben.join({ invite, name: 'Ben' })
     await ready(ben)
-    await until(async () => (await texts(ben, room)).includes('while the window is closed'), 'Ben gets it')
+    const out = path.join(dir, 'out.pdf')
+    await until(() => ben.saveFile({ id, index: 0, to: out }).then(() => true), 'Ben gets the file')
+    assert.equal(fs.readFileSync(out, 'utf8'), 'the plan')
 
-    page = await reopen()
-    await page.getByText('while the window is closed').first().waitFor()
-
-    // As at login: no window until somebody asks for it.
+    // Version 0.1.3 started without a window at login and after updates. This one always has one.
     await app.close()
-    app = await launch('--background')
-    await new Promise((resolve) => setTimeout(resolve, 3000))
-    assert.equal(await windows(), 0, 'it starts without a window')
-    await until(async () => (await ben.state()).peers > 0, 'the app is connected')
-    await ben.send({ room, text: 'after a restart' })
-    await new Promise((resolve) => setTimeout(resolve, 2000))
-    await stop(ben)
-    ana = await open('ana')
-    await until(async () => (await texts(ana, room)).includes('after a restart'), 'Ana gets it')
-    page = await reopen()
+    page = await launch('--background', '--tried-update=0.1.4')
     toggle = await settings(page)
-    assert.equal(await toggle.isChecked(), true)
-
-    // Once it is off, closing the window ends the app again, except on a Mac.
+    assert.equal(await toggle.isChecked(), true, 'it stays on')
     await toggle.click()
     await page.locator('#available:not(:checked)').waitFor()
-    if (!mac) {
-      const ended = app.waitForEvent('close')
-      await page.close()
-      await ended
-    } else await app.close()
-    app = await launch('--background')
-    page = watch(await app.firstWindow())
-    await page.locator('.community-name').waitFor()
     assert.deepEqual(problems, [])
     console.log('ok')
   } finally {

@@ -6,7 +6,7 @@ const { setup, until, texts, synced } = require('./helpers')
 
 const opts = { timeout: 120000 }
 
-test('an admin who keeps the community available passes on files, also after a restart', opts, async (t) => {
+test('an admin who keeps copies of files passes them on, also after a restart', opts, async (t) => {
   const { root, community, peer, member } = await setup(t)
   let [owner, ana] = await community('ana')
   const ben = await member(owner, 'ben')
@@ -49,7 +49,7 @@ test('an admin who keeps the community available passes on files, also after a r
   t.is((await ana.state()).available, false, 'it only concerns one device')
 })
 
-test('only admins and the owner can keep a community available', opts, async (t) => {
+test('only admins and the owner can keep copies of all files', opts, async (t) => {
   const { community } = await setup(t)
   const [owner, ana] = await community('ana')
   await t.exception(ana.setAvailable({ on: true }), /Only admins/)
@@ -63,21 +63,4 @@ test('only admins and the owner can keep a community available', opts, async (t)
   await owner.setRole({ key: ana.me, role: 'admin' })
   await until(async () => (await ana.state()).canRunRooms, 'ana is an admin again')
   t.is((await ana.state()).available, false, 'and does not come back by itself')
-})
-
-test('a device is available while any of its communities is', opts, async (t) => {
-  const { client } = await setup(t)
-  let ana = await client('ana')
-  t.is(ana.available, false)
-  const one = await ana.create({ community: 'One', name: 'Ana' })
-  const two = await ana.create({ community: 'Two' })
-  await ana.get(one).setAvailable({ on: true })
-  await ana.get(two).setAvailable({ on: true })
-  await ana.get(one).setAvailable({ on: false })
-  t.is(ana.available, true)
-  await ana.stop()
-  ana = await client('ana')
-  t.is(ana.available, true, 'known as soon as the communities are open')
-  await ana.get(two).setAvailable({ on: false })
-  t.is(ana.available, false)
 })

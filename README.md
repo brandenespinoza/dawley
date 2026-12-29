@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="128" height="128" alt="Dawley logo: a white rat on a red background">
+<img src="docs/images/logo.svg" width="128" height="128" alt="Dawley logo: a white rat sitting in front of a letter D">
 
 # Dawley
 

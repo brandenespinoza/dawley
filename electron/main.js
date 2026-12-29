@@ -150,7 +150,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 480,
     title: APP_NAME,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141917' : '#f3f6f4',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1b18' : '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       additionalArguments: ['--app-name=' + APP_NAME],

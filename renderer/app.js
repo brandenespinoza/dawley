@@ -1,6 +1,7 @@
 import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, choosePicture } from './pictures.js'
 import { createMailbox, deletePrivate } from './chats.js'
+import { logo } from './logo.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
@@ -241,6 +242,7 @@ function renderRail() {
   )
   messages.dataset.community = MAILBOX
   shell.rail.replaceChildren(
+    h('div', { class: 'logo' }, logo()),
     ...(hasMailbox() ? [messages] : []),
     ...communities.map((c) => {
       const unread = unreadIn(c)
@@ -439,7 +441,7 @@ function buildLayout() {
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, h('label', { class: 'search' }, icon('search'), layout.search)), layout.sidebar, layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )
@@ -447,7 +449,7 @@ function buildLayout() {
 }
 
 function renderSidebar() {
-  layout.title.replaceChildren(h('span', {}, state.community), icon('more'))
+  layout.title.replaceChildren(h('span', {}, state.community), icon('down'))
   layout.phrase.hidden = !client.unsavedPhrase
   const reports = reportsIn(state)
   layout.reports.hidden = reports === 0
@@ -456,7 +458,7 @@ function renderSidebar() {
   const link = state.peers === 0 ? 'Nobody else online' : `Connected to ${state.peers}`
   layout.foot.replaceChildren(
     face(state.me.name, state.me.key),
-    h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', { class: state.peers ? 'online' : '' }, `${ROLES[state.me.role]} · ${link}`))
+    h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', {}, `${ROLES[state.me.role]} · ${link}`))
   )
   if (layout.search.value.trim()) return
   const section = (kind, title, empty) => {
@@ -478,17 +480,22 @@ const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
 // Text that is nothing but formatting marks is shown as typed.
 const preview = (m) => (m.poll ? 'Poll: ' + m.poll.question : '') || oneLine(plain(m.text)) || oneLine(m.text) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
 
+// One line. What was last said is in the tooltip.
 function roomRow(room) {
+  const { last } = room
   return h(
     'button',
-    { type: 'button', class: room.id === selected ? 'row current' : 'row', 'aria-current': room.id === selected ? 'true' : null, onclick: () => select(room.id), oncontextmenu: (e) => state.canRunRooms && roomMenu(e, room) },
-    h('span', { class: 'row-top' }, h('strong', {}, room.name), h('time', {}, room.last ? when(room.last.ts) : '')),
-    h(
-      'span',
-      { class: 'row-bottom' },
-      h('span', { class: 'row-preview' }, room.last ? `${room.last.own ? 'You' : room.last.name}: ${preview(room.last)}` : room.about || 'No messages yet'),
-      room.unread > 0 && h('span', { class: 'unread', 'aria-label': `${room.unread} unread` }, room.unread > 98 ? '99+' : room.unread)
-    )
+    {
+      type: 'button',
+      class: 'row room-row' + (room.id === selected ? ' current' : '') + (room.unread > 0 ? ' new' : ''),
+      title: last ? `${last.own ? 'You' : last.name}: ${preview(last)} (${when(last.ts)})` : room.about || 'No messages yet',
+      'aria-current': room.id === selected ? 'true' : null,
+      onclick: () => select(room.id),
+      oncontextmenu: (e) => state.canRunRooms && roomMenu(e, room)
+    },
+    icon(room.kind),
+    h('strong', {}, room.name),
+    room.unread > 0 && h('span', { class: 'unread', 'aria-label': `${room.unread} unread` }, room.unread > 98 ? '99+' : room.unread)
   )
 }
 
@@ -615,24 +622,27 @@ async function renderPolls() {
 }
 
 function renderMembers() {
-  const order = { owner: 0, admin: 1, mod: 2, user: 3 }
-  const members = [...state.members].sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))
+  const groups = [['owner', 'Owner'], ['admin', 'Admins'], ['mod', 'Mods'], ['user', 'Members']]
+  const row = (m) => {
+    const items = memberActions(m)
+    return h(
+      'li',
+      {},
+      face(m.name, m.key),
+      h('span', { class: 'member-text' }, h('strong', {}, m.name + (m.key === state.me.key ? ' (you)' : ''))),
+      m.key !== state.me.key && iconButton('chat', 'Message ' + m.name, () => attempt(openChat(m.key))),
+      items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
+    )
+  }
   layout.side.replaceChildren(
     h('header', { class: 'side-header' }, h('h2', {}, 'Members'), iconButton('close', 'Close members', closeSide)),
     state.invites ? h('button', { type: 'button', class: 'button wide', onclick: openInvites }, 'Invite people') : '',
     h(
-      'ul',
-      { class: 'members' },
-      members.map((m) => {
-        const items = memberActions(m)
-        return h(
-          'li',
-          {},
-          face(m.name, m.key),
-          h('span', { class: 'member-text' }, h('strong', {}, m.name + (m.key === state.me.key ? ' (you)' : '')), h('small', {}, ROLES[m.role])),
-          m.key !== state.me.key && iconButton('chat', 'Message ' + m.name, () => attempt(openChat(m.key))),
-          items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
-        )
+      'div',
+      { class: 'member-list' },
+      groups.map(([role, title]) => {
+        const members = state.members.filter((m) => m.role === role).sort((a, b) => a.name.localeCompare(b.name))
+        return members.length > 0 && h('section', {}, h('div', { class: 'section-title' }, h('h2', {}, title)), h('ul', { class: 'members', 'aria-label': title }, members.map(row)))
       })
     ),
     state.bans ? banList() : ''
@@ -1692,7 +1702,7 @@ function composer(where, sent) {
     sent()
   })
   const sendButton = iconButton('send', 'Send', submit, { class: 'icon-button send' })
-  const bar = h('div', { class: 'compose-bar' }, attach, poll, input, sendButton)
+  const bar = h('div', { class: 'compose-bar' }, input, attach, poll, sendButton)
   const closed = h('p', { class: 'compose-closed', hidden: true })
   const el = h(
     'div',

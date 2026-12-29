@@ -3,6 +3,7 @@ import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js
 import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { createHome } from './home.js'
 import { logo } from './logo.js'
+import { linkCard, linkDraft } from './links.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
 import { isSound, readSound, soundCard, soundBar, toggleSound, pauseSound, checkSound, follow, drawPlay } from './sound.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
@@ -1693,6 +1694,7 @@ const accountMenu = (event) =>
     { label: client.hasPicture ? 'Change your picture' : 'Add your picture', run: changePicture },
     client.hasPicture && { label: 'Remove your picture', run: dropPicture },
     { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
+    { label: client.previews ? 'Turn off link previews' : 'Turn on link previews', run: () => switchPreviews(!client.previews) },
     theme !== 'system' && { label: 'Use the computer’s light or dark mode', run: () => setTheme('system') },
     client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
   ])
@@ -1724,6 +1726,17 @@ function communityMenu(event) {
     }
   ])
 }
+
+const switchPreviews = (on) =>
+  dialog({
+    title: on ? 'Turn on link previews?' : 'Turn off link previews?',
+    body: [
+      h('p', {}, 'To make a preview of a link that you write, this computer opens the page. The website can see its internet address, as if you had visited it. The people who read your message don’t contact the website unless they click the link.'),
+      h('p', {}, on ? 'This is for this device only.' : 'Without previews, your links are sent as plain links. You still see the previews that others send. This is for this device only.')
+    ],
+    action: on ? 'Turn on' : 'Turn off',
+    submit: () => app.setPreviews({ on })
+  }).then(refresh)
 
 const changePicture = () =>
   attempt(
@@ -2065,6 +2078,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
           ? pollCard(m, { api, attempt, face, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
           : m.text && h('div', { class: 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited')),
       !m.poll && m.files.map((file, index) => attachment(m, file, index, stick)),
+      m.preview && linkCard(m.preview, () => loadPreview(m)),
       m.reactions.length > 0 &&
         h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
       m.status && h('small', { class: 'sent' }, m.status),
@@ -2208,6 +2222,17 @@ function loadStill(m, file, index) {
   return stills.get(key)
 }
 
+// The picture of the preview of a link.
+function loadPreview(m) {
+  const key = m.id + '/preview'
+  if (!pictures.has(key)) {
+    const load = (m.chat ? app.chatReadPreview({ key: m.chat, id: m.id }) : api.readPreview({ id: m.id })).then(urlOf)
+    load.catch(() => pictures.delete(key))
+    pictures.set(key, load)
+  }
+  return pictures.get(key)
+}
+
 // Runs `read` with where the content of a file is. One after another, because each takes a whole file
 // into memory.
 let reading = Promise.resolve()
@@ -2298,7 +2323,10 @@ function composer(where, sent) {
     rows: 1,
     'aria-label': 'Message',
     maxLength: 8000,
-    oninput: fit,
+    oninput() {
+      fit()
+      drawLink()
+    },
     onkeydown(e) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault()
@@ -2316,6 +2344,8 @@ function composer(where, sent) {
   })
   const context = h('div', { class: 'compose-context', hidden: true })
   const tray = h('div', { class: 'tray', hidden: true })
+  const link = linkDraft({ look: (url) => app.linkPreview({ url }), isOn: () => client.previews && canAttach && !editing })
+  const drawLink = () => link.update(input.value)
   const attach = iconButton('clip', 'Attach files', async () => {
     const { result, error } = await window.bridge.pickFiles()
     if (error !== undefined) return toast(error)
@@ -2346,6 +2376,7 @@ function composer(where, sent) {
       ondrop: (e) => (e.preventDefault(), !bar.hidden && addFiles(e.dataTransfer.files))
     },
     context,
+    link.el,
     tray,
     bar,
     closed
@@ -2383,6 +2414,7 @@ function composer(where, sent) {
     context.hidden = false
     context.replaceChildren(h('div', {}, h('strong', {}, label), h('span', {}, preview({ ...m, files: m.files.length }))), iconButton('close', 'Cancel', clearContext))
     drawTools()
+    drawLink()
     input.focus()
   }
 
@@ -2391,6 +2423,7 @@ function composer(where, sent) {
     reply = editing = null
     context.hidden = true
     drawTools()
+    drawLink()
     fit()
   }
 
@@ -2399,21 +2432,29 @@ function composer(where, sent) {
     const text = input.value
     if (busy || !at || (!text.trim() && !files.length)) return
     busy = true
-    sendButton.disabled = true
+    sendButton.disabled = input.readOnly = true
+    const attached = files // another room can be opened while this waits
     try {
       if (editing) await apiOf(at).edit({ id: editing.id, text })
-      else await apiOf(at).send({ ...at, text, reply: reply ? reply.id : undefined, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
-      input.value = ''
-      files = []
-      drawTray()
-      clearContext()
+      else {
+        const to = reply ? reply.id : undefined
+        const preview = await link.take()
+        await apiOf(at).send({ ...at, text, preview, reply: to, files: at.chat ? attached : await Promise.all(attached.map(withDetails)) })
+      }
+      if (place === placeOf(at)) {
+        input.value = ''
+        link.reset()
+        files = []
+        drawTray()
+        clearContext()
+      } else drafts.delete(placeOf(at))
       await refresh()
       sent()
     } catch (err) {
       toast(err.message)
     } finally {
       busy = false
-      sendButton.disabled = false
+      sendButton.disabled = input.readOnly = false
       input.focus()
     }
   }
@@ -2444,8 +2485,10 @@ function composer(where, sent) {
         drawTray()
         place = next
         input.value = drafts.get(next) || ''
+        link.reset()
         if (at) requestAnimationFrame(() => input.focus())
       }
+      drawLink()
       const allowed = at && (at.parent ? room.comments : room.canPost) && !state.locked
       bar.hidden = !allowed
       closed.hidden = !at || !!allowed

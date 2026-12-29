@@ -70,6 +70,16 @@ export const iconButton = (name, label, onclick, props = {}) =>
 const TOKENS =
   /```([\s\S]+?)```|`([^`\n]+)`|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|(https?:\/\/[^\s<>"]+)/g
 
+const trimLink = (url) => url.replace(/[.,;:!?)\]]+$/, '')
+
+// The links in a text that `rich` makes clickable, in their order.
+export function links(text) {
+  return [...text.matchAll(TOKENS)].flatMap((m) => {
+    const inner = m[3] || m[4] || m[5]
+    return inner ? links(inner) : m[6] ? [trimLink(m[6])] : []
+  })
+}
+
 // Turns **bold**, __italic__, ~~struck~~, `code`, ```blocks``` and links into elements.
 export function rich(text) {
   const out = []
@@ -83,7 +93,7 @@ export function rich(text) {
     else if (m[4]) out.push(h('em', {}, rich(m[4])))
     else if (m[5]) out.push(h('s', {}, rich(m[5])))
     else {
-      const url = m[6].replace(/[.,;:!?)\]]+$/, '')
+      const url = trimLink(m[6])
       out.push(h('a', { href: url, target: '_blank', rel: 'noreferrer' }, url), m[6].slice(url.length))
     }
   }

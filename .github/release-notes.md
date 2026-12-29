@@ -4,6 +4,7 @@ December 29, 2026
 
 ## 🎉 What's new
 
+- **🏠 Home.** Click the rat. It shows everything that's new or waiting for you, from all your communities and private messages, on one screen: requests, polls you haven't voted in, unread messages, announcements. There's a **Mark all as read** button too, for when you'd rather not know. What you've read in rooms now carries over to your other devices, and only counts once it was on your screen.
 - **💅 A new look.** Warm grays, ruby red, round pictures and more room to breathe, because the old look was mostly "the buttons work". Everyday buttons are now calm and gray. If one has a red outline, it removes something, so maybe read it first.
 - **🌙 Light and dark.** Click the moon or sun at the bottom left to switch. Until you do, Dawley follows your Mac. Rats are nocturnal, so we know which one they'd pick.
 - **📎 Every picture, file and link in one place.** The **i** button above a room lists everything that was shared there, comments included. No more scrolling back to March for that one PDF. Opening the list downloads nothing.
@@ -13,14 +14,19 @@ December 29, 2026
 
 ## 🐛 Bug fixes
 
-- A community that you just closed no longer reports an error about being closed. We know. You closed it. *Affected: every platform, so, Mac.*
-- When two of your devices let in a third at the same moment, a one-time code could be left lying around. Only the device that was already in could use it. It now gets swept up. *Affected: see above.*
+*All of these affected every platform, so, Mac.*
+
+- **Lost messages.** If two moderators removed someone at the same moment, or replaced the community's key, messages that one of them wrote afterwards could vanish for everyone. No joke here, that one was bad. New messages are safe now, but what was already lost can't be brought back.
+- **Late messages.** What you wrote just before restarting Dawley could fail to reach someone who connected later. Now it gets there.
+- **Dueling admins.** Two admins who changed different things about a community at once used to undo each other. Now both win.
+- A community you just closed no longer reports an error about being closed. We know. You closed it.
+- A one-time code could be left behind when two of your devices let in a third. It now gets swept up.
 
 ## ✨ How to upgrade
 
-> **Admins and owners, update before you redecorate.** An admin still on 0.2.0 who renames the community or changes its icon wipes out its banner and sections. Messages, rooms and files are safe.
+> **Community owners, warn your people first.** Once your app has this version, members still on an older one are paused in your community until they update too. Nothing is lost.
 
-- **From 0.1.3 or 0.2.0:** Still nothing to do. Dawley finds the update within about an hour and offers to restart. Versions 0.2.0 and 0.2.1 get along in the same community, but the older one doesn't show the new things.
+- **From 0.1.3 or 0.2.0:** Still nothing to do. Dawley finds the update within about an hour and offers to restart.
 - **New here:** Follow the [install steps](https://github.com/brandenespinoza/dawley#install). You need macOS 13 or later, and nerves for one Apple warning.
 
 This is still an early test version, so [tell us](https://github.com/brandenespinoza/dawley/issues) what breaks.

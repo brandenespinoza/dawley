@@ -1,4 +1,4 @@
-**The one where the rats learn to whisper.**
+# v{version} The one where the rats learn to whisper
 
 ## 📅 Date
 

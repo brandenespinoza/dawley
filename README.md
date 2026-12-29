@@ -4,64 +4,73 @@
 
 # Dawley
 
-### Your community shouldn't need a platform's permission to exist.
+### The platform can't close your community if there is no platform.
 
 </div>
 
-You spend years building a community. Then a platform changes its policy, misreads a report or simply shuts down, and it's gone, along with every conversation in it.
+You spend years building a community. Then the rules change. A policy is rewritten, a report is misread, an account is frozen, a service pulls out of your country. Overnight the group is gone, along with every conversation in it and every way to reach your people.
 
-**Dawley is censorship-resistant community chat.** It has the rooms, channels, polls and moderators you'd expect from an app like Telegram, but no company in the middle. Your community runs on its members' own computers, which find each other, connect directly and keep a signed, encrypted history in sync. There is no host to pressure, no account to suspend, and nobody upstairs deciding what your people may talk about.
+**Dawley is community management for uncertain times.** You get the rooms, channels, polls, roles and moderation tools you'd expect from an app like Telegram, with no company in the middle. Your community runs on its members' own computers, which find each other, connect directly and keep a signed, encrypted history in sync. There is no host to pressure and no account to suspend.
 
-**You decide. That's the whole idea.**
+**You run it. Your members carry it. Nobody else gets a vote.**
 
 <div align="center">
 
-**[Download for Mac](https://github.com/brandenespinoza/dawley/releases/latest)** · [How it works](#a-community-without-a-server) · [How to install it](#install) · [What it can't do](#straight-talk)
+**[Download for Mac](https://github.com/brandenespinoza/dawley/releases/latest)** · [Why it holds up](#built-for-when-things-go-wrong) · [How to install it](#install) · [What it can't do](#straight-talk)
 
 </div>
 
-![A tenants' group in Dawley. Someone asks who can close this group, and the answer is that no company runs it: it lives on the members' own computers.](docs/images/room.png)
+![A biohacking community in Dawley. The platform closed their old group overnight. Someone asks who can close this one, and the answer is that no company runs it: it lives on the members' own computers.](docs/images/room.png)
 
-> **Dawley is young.** It works, but no real community has relied on it yet. Start with a few people, and tell us what breaks.
+> **Dawley is young.** This is an early version, and no real community has relied on it yet. It resists censorship, but it doesn't make you anonymous: members' computers can see each other's internet addresses. If your safety depends on it, read [what it can't do](#straight-talk) first.
 
-## Why it's hard to silence
+## Who it's for
+
+For anyone whose community could lose its home because of someone else's decision:
+
+- **Groups that platforms are nervous about.** Biohackers comparing notes, people running experiments on themselves, coaches with unfashionable ideas. You can follow the law and still be one policy update away from losing everything.
+- **Communities in places where services come and go.** When an app leaves a country or gets switched off, the people in it still need each other.
+- **Organizers with years at stake.** The members, the history, the files and the trust are worth more than an account that someone else can close.
+
+## Built for when things go wrong
+
+| What happens | On a hosted platform | On Dawley |
+| --- | --- | --- |
+| A company decides you have to go | Your community is gone | There is no company that can close it |
+| The rules change | The platform's rules come first | You write the rules |
+| Someone demands your messages from the company | It may have them to hand over | We never have them |
+| The service shuts down | You start over | Installed copies keep working |
+| The owner's computer dies | It depends on the account | 12 words bring back the owner, while other members are around |
 
 **There is no plug to pull.** Members' computers connect directly to each other and keep the messages between them. There is no Dawley server to seize and no hosting account to close.
 
 **It doesn't depend on us.** If this project disappeared tomorrow, the copies people have installed would not switch off. The code is open, so anyone can pick it up and carry on.
 
-**Nobody outside can read along.** Messages, names and files are encrypted, and only members hold the keys. We couldn't hand over your conversations if we were asked to, because we never have them.
+**Outsiders can't read along.** Messages, names and files are encrypted, and only members hold the keys. We couldn't hand over your conversations if we were asked to.
 
-**No phone number, no email.** People join with an invite code and a name they choose. There is no central list of who your members are.
+**No phone number, no email.** People join with an invite code and a name they choose. No company keeps a list of your members.
 
 **Lose your computer, keep your community.** The messages also live with your other members. Twelve words that you wrote down bring back your identity and your role, as long as someone in your community is online. If a device is stolen, sign it out from another one, and those words can block it from joining new communities as you.
 
-| | On a hosted platform | On Dawley |
-| --- | --- | --- |
-| Who can shut your community down | The company that hosts it | No company can |
-| Who writes the rules | The platform, then you | You |
-| Where the messages are | On the company's servers | On your members' computers |
-| What people need to join | Usually an email or phone number | An invite code |
+**Your members can carry the weight.** Anyone can choose **Support this community** to keep copies of its files, so that they stay within reach when whoever posted them is offline. You decide how much space to give. It's off until you turn it on, because you'd be storing files you haven't seen.
 
-## A community without a server
+![Support this community: a member keeps copies of the community's files and sets how much space they may use](docs/images/copies.png)
+
+## How it works without a server
 
 Take away the server and you have to replace everything it did: finding people, delivering messages, keeping order, enforcing the rules. Dawley does all of that on your members' computers, using [Pear](https://docs.pears.com/p2p/), an open-source peer-to-peer stack.
 
 - **Computers that find each other.** Your community has an address on a distributed network, not on a company's website. Members look each other up there, then connect computer to computer. Dawley works its way through most home routers by itself, with nothing to set up.
 - **Two layers of encryption.** Every connection is encrypted from end to end. Inside it, messages, names and files are encrypted again with a key that only your members hold.
 - **History that nobody can quietly rewrite.** Each device adds to its own signed, append-only log. You can catch up from any member who has it, because a message changed along the way no longer matches its signature.
-- **One conversation, no referee.** Dawley weaves all those logs into a single timeline that every member's app works out for itself. Go offline, keep writing, and your messages fall into place when you're back.
+- **One conversation, no referee.** Dawley weaves all those logs into a single timeline that every member's app works out for itself. Lose your connection, keep writing, and your messages fall into place when you're back.
 - **Rules that run everywhere.** Every member's app checks every action against the same rules. If someone hacks their copy to post in a channel or ban an admin, everyone else's app simply ignores it.
 - **Locks that change.** When someone is banned, the community switches to a new key. They can't read anything sent under it.
 - **Updates that can't be swapped.** The Mac app only installs a new version signed with Dawley's release key. Breaking into the download page isn't enough.
 
-And your members can keep it going. Anyone can choose **Support this community** to keep copies of its files, so that they stay within reach when whoever posted them is offline. You decide how much space to give. It's off until you turn it on, because you'd be storing files you haven't seen.
+## Freedom needs good management
 
-![Support this community: a member keeps copies of the community's files and sets how much space they may use](docs/images/copies.png)
-
-## Your community, your rules
-
-Censorship-resistant doesn't mean anything goes. It means that the people who run a community are the ones who moderate it, not a distant company or an algorithm. Dawley gives them real tools to do it.
+Censorship-resistant doesn't mean anything goes. A community with no moderation gets taken over by whoever shouts loudest or sells hardest. In Dawley, the people who run a community are the ones who moderate it, and they have real tools to do it.
 
 - **A clear chain of command.** One owner, with admins and mods they trust. Nobody can demote or remove the owner, and the owner can hand the community to someone else.
 - **Every member can raise a flag.** Reporting a post or comment alerts the people who can remove it, and hides it right away for whoever reported it.
@@ -69,7 +78,7 @@ Censorship-resistant doesn't mean anything goes. It means that the people who ru
 - **Bans that stick to the person.** Mods can ban a member and delete everything they posted. No invite code lets that identity back in until an admin or the owner says so.
 - **You hold the door.** Decide who can invite: just you, your admins too, or everyone.
 
-![A rental scam, reported by two members. The owner can dismiss the report or remove the post.](docs/images/reports.png)
+![Someone is selling unlabeled miracle vials, and two members reported it. The owner can dismiss the report or remove the post.](docs/images/reports.png)
 
 With that control comes responsibility. The law still applies to you and your members, and no platform is cleaning up behind you. Reports go to your own team, not to the makers of Dawley or to any authority.
 
@@ -79,23 +88,23 @@ With that control comes responsibility. The law still applies to you and your me
 
 Everyone can post in a room. Only admins and the owner post in a channel, and members can react and comment. Share pictures and files, reply, edit, pin what matters, and search it all later.
 
-Sort them into sections with names of your own, so that a big community stays easy to find your way around. And when someone asks for that one document from last month, every room lists its pictures, files and links in one place.
+Sort them into sections with names of your own, so that a big community stays easy to navigate. And when someone asks for that one study from last month, every room lists its pictures, files and links in one place.
 
 ### One look, and you're caught up
 
 Click the rat, and Home shows what's new in all your communities and private messages. What needs you comes first: message requests, polls you haven't voted in, and reports you can act on. Answer what matters, mark the rest as read, and get on with your day.
 
-![Home: a message request, a reported message and a poll wait at the top, with new messages from three communities below](docs/images/home.png)
+![Home: a message request, a reported message and a poll wait at the top, with new messages from three fitness and biohacking communities below](docs/images/home.png)
 
 ### A place that feels like yours
 
-Give your community an icon and a banner across the top. People add a picture and a few words about themselves, so a name in the chat becomes a neighbor. Click it to see who they are, what they've shared here, and which communities you have in common.
+Give your community an icon and a banner across the top. People add a picture and a few words about themselves, so a name in the chat becomes a person. Click it to see who they are, what they've shared here, and which communities you have in common.
 
 ![A profile card: a picture, a role, a few words about the person, and the files they shared in this community](docs/images/profile.png)
 
 ### Polls that settle things
 
-Ask a question with up to 12 answers, set a deadline, or turn it into a quiz. Everyone can see who voted for what.
+Which experiment comes next? Ask with up to 12 answers, set a deadline, or turn it into a quiz. Everyone can see who voted for what.
 
 ### Private messages, just between two people
 
@@ -114,7 +123,7 @@ If the other person is offline, your message can wait on the computers of owners
 - **Light or dark.** It follows your computer, or you pick with one click.
 - **No ads.**
 
-*The community, people and posts in these pictures are made up.*
+*The communities, people and posts in these pictures are made up. Nothing in them is health advice.*
 
 ## Install
 
@@ -157,7 +166,7 @@ Stay online while your friend joins, because somebody in the community has to le
 
 ## Straight talk
 
-You should know what you're relying on, so here is what Dawley can't do.
+When things are uncertain, you need to know exactly what you're relying on. Here is what Dawley can't do.
 
 - **It resists censorship. It isn't immune to it.** No single company can switch your community off, but a network or a government could still try to block the connections. Members' computers also find each other through a shared public network that this project doesn't run.
 - **It doesn't make you anonymous.** Computers that connect directly can see each other's internet address. If being identified would put you in danger, don't rely on Dawley.
@@ -167,6 +176,7 @@ You should know what you're relying on, so here is what Dawley can't do.
 - **Deleting has limits.** A removed post disappears from everyone's app, but nobody can take back a copy that someone saved. The encrypted original also stays in the stored history, where a member with a modified app could still read it.
 - **Someone who starts over is a new person.** A banned member could come back with a new identity, if somebody gives them an invite code.
 - **Protect your computer.** Your keys are stored on it without extra encryption, so anyone who gets into it could read your communities and act as you.
+- **It's an early version, and Apple hasn't checked it.** Nobody outside the project has reviewed its security either. macOS warns you the first time you open it.
 - **Downloads and updates come from GitHub.** If GitHub removed them, installed copies would keep working, but new versions would have to reach people another way.
 - **It will change.** A new version may not open communities made with an older one.
 

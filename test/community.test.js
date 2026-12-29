@@ -237,3 +237,47 @@ test('an always-on peer delivers messages and files, and admits people', opts, a
   await until(async () => !(await (await relay._filesOf(owner.device)).has(0)), 'copies are erased')
   t.pass()
 })
+
+test('a member can write while the history gets a new order', opts, async (t) => {
+  const { peer, member } = await setup(t)
+  const owner = await peer('owner')
+  await owner.create({ community: 'Test', name: 'Owner' })
+  const people = [await member(owner, 'one'), await member(owner, 'two')]
+  await synced(owner, ...people)
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  const invite = await owner.createInvite({ label: 'Late' })
+  await synced(owner, ...people)
+  // Without the owner nothing is final, and what is written at the same time is sorted by device.
+  await owner.stop()
+  const [early, host] = people.sort((a, b) => (a.device < b.device ? -1 : 1))
+  await early.swarm.suspend()
+  await early.send({ room, text: 'from before' })
+
+  const late = await peer('late')
+  await late.join({ invite, name: 'Late' })
+  await until(async () => (await late.state()).status === 'ready', 'late joins')
+  await synced(host, late)
+
+  // Now `early` comes back with a message that belongs before the one that let `late` in.
+  const writer = late.base.localWriter
+  let removed = writer.isRemoved
+  let sent = null
+  let status = null
+  Object.defineProperty(writer, 'isRemoved', {
+    get: () => removed,
+    set(value) {
+      removed = value
+      if (!value || sent) return
+      sent = late.send({ room, text: 'just now' })
+      sent.catch(() => {})
+      status = late.state().then((state) => state.status)
+    }
+  })
+  await early.swarm.resume()
+  await until(() => sent !== null, 'a new order')
+  await t.execution(sent)
+  t.is(await status, 'ready')
+  await synced(early, host, late)
+  t.alike((await texts(early, room)).sort(), ['from before', 'just now'])
+  for (const p of [early, host, late]) t.alike(p.errors, [])
+})

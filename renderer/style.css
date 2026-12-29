@@ -277,13 +277,12 @@ button.home-card:hover { border-color: var(--edge); }
 .picture-wait { display: grid; place-items: center; width: 240px; height: 150px; padding: 12px; border-radius: 14px; background: var(--fill); color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
 
 .video { max-width: 100%; }
-.still { position: relative; display: block; max-width: min(420px, 100%); padding: 0; border: 0; border-radius: 14px; background: none; }
-.still video { display: block; max-width: 100%; max-height: 320px; border-radius: 14px; }
+.still { position: relative; display: block; max-width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 14px; background: var(--fill); }
+.still img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .still span { position: absolute; inset: 0; display: grid; place-items: center; }
 .still span svg { box-sizing: content-box; padding: 14px; border-radius: 50%; background: rgb(20 14 10 / 65%); color: #fff; fill: currentColor; }
 .still:hover span svg { background: var(--accent); }
 .still small { position: absolute; right: 8px; bottom: 8px; padding: 1px 7px; border-radius: 8px; background: rgb(20 14 10 / 65%); color: #fff; }
-.still small:empty { display: none; }
 
 .reactions { display: flex; flex-wrap: wrap; gap: 5px; }
 .reaction { padding: 2px 10px; border: 1px solid transparent; border-radius: 14px; background: var(--fill); font-size: 13.5px; font-weight: 600; }

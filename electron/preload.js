@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('bridge', {
   appName: process.argv.find((arg) => arg.startsWith(NAME)).slice(NAME.length),
   call: (method, args, community) => ipcRenderer.invoke('call', method, args, community),
   pickFiles: () => ipcRenderer.invoke('pick-files'),
+  // The bytes of a file that the person picked, dropped or pasted.
+  readFile: (path) => ipcRenderer.invoke('read-file', path),
   saveFile: (args) => ipcRenderer.invoke('save-file', args),
   // A dropped or pasted file: its path if it is on disk, otherwise a temporary copy.
   fileInfo: async (file) => {

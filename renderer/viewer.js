@@ -87,20 +87,50 @@ export async function checkViewer() {
   if (shut && (await gone()) && close === shut) shut()
 }
 
-// A video in a message. It is downloaded only once somebody plays it, and has a still picture from then on.
-export function videoCard({ file, size, url, play }) {
-  const label = 'Play ' + file.name
-  if (!url) return h('button', { type: 'button', class: 'file', title: label, onclick: play }, icon('play'), h('span', {}, h('strong', {}, file.name), h('small', {}, `${size} · Play`)))
-  const length = h('small', {})
-  const still = h('video', { muted: true, preload: 'metadata', tabIndex: -1 })
-  const el = h('button', { type: 'button', class: 'still', title: label, 'aria-label': label, onclick: play }, still, h('span', {}, icon('play')), length)
-  still.onloadedmetadata = () => {
-    const s = Math.round(still.duration)
-    if (Number.isFinite(s)) length.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-    else length.remove()
-    if (!still.videoWidth) el.replaceWith(videoCard({ file, size, play }))
+// The opening picture of a video: { blob, width, height, length }, or null if it can't be played here.
+const STILL_SIDE = 800 // pixels
+const STILL_BYTES = 64 * 1024 // one chunk of a file
+export async function drawStill(url) {
+  const video = h('video', { muted: true, preload: 'auto' })
+  try {
+    const ready = await new Promise((resolve) => {
+      video.onloadeddata = () => resolve(video.videoWidth > 0)
+      video.onerror = () => resolve(false)
+      setTimeout(resolve, 8000, false)
+      video.src = url
+    })
+    if (!ready) return null
+    const scale = Math.min(1, STILL_SIDE / Math.max(video.videoWidth, video.videoHeight))
+    const size = (side) => Math.max(1, Math.round(side * scale))
+    const canvas = h('canvas', { width: size(video.videoWidth), height: size(video.videoHeight) })
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
+    // Every platform can make a JPEG, unlike WebP.
+    for (const quality of [0.85, 0.7, 0.5, 0.3, 0.1]) {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+      if (!blob) return null
+      const length = Number.isFinite(video.duration) ? Math.round(video.duration) : null
+      if (blob.size <= STILL_BYTES) return { blob, width: canvas.width, height: canvas.height, length }
+    }
+    return null
+  } finally {
+    video.onerror = null
+    video.removeAttribute('src')
+    video.load()
   }
-  still.onerror = () => el.replaceWith(videoCard({ file, size, play }))
-  still.src = url
+}
+
+// A video in a message. `still` is what is known of its opening picture, { width, height, length } and,
+// once it is here, its `url`.
+export function videoCard({ file, size, still, play }) {
+  const label = 'Play ' + file.name
+  if (!still) return h('button', { type: 'button', class: 'file', title: label, onclick: play }, icon('play'), h('span', {}, h('strong', {}, file.name), h('small', {}, `${size} · Play`)))
+  const { url, width, height, length } = still
+  const time = length === null ? size : `${Math.floor(length / 60)}:${String(length % 60).padStart(2, '0')}`
+  const img = url && h('img', { alt: '' })
+  if (img) img.src = url
+  const el = h('button', { type: 'button', class: 'still', title: `${label} (${size})`, 'aria-label': label, onclick: play }, img, h('span', {}, icon('play')), h('small', {}, time))
+  // It has its size before the picture is here, so that nothing moves when it arrives.
+  el.style.width = Math.max(96, Math.round(width * Math.min(1, 420 / width, 320 / height))) + 'px'
+  el.style.aspectRatio = width / height
   return el
 }

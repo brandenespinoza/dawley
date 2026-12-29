@@ -6,40 +6,11 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { until } = require('./helpers')
+const { record, until } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-viewer-'))
-
-// Records two seconds of a moving drawing, wider than it is high.
-const record = (page, type) =>
-  page.evaluate(async (type) => {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 })
-    const pen = canvas.getContext('2d')
-    let at = 0
-    const timer = setInterval(() => {
-      pen.fillStyle = '#345995'
-      pen.fillRect(0, 0, 640, 360)
-      pen.fillStyle = '#f4d6c0'
-      pen.beginPath()
-      pen.arc(80 + (at += 8), 180, 60, 0, 7)
-      pen.fill()
-    }, 33)
-    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type })
-    const parts = []
-    recorder.ondataavailable = (e) => parts.push(e.data)
-    const stopped = new Promise((resolve) => (recorder.onstop = resolve))
-    recorder.start()
-    await new Promise((resolve) => setTimeout(resolve, 2000))
-    recorder.stop()
-    await stopped
-    clearInterval(timer)
-    const bytes = new Uint8Array(await new Blob(parts).arrayBuffer())
-    let text = ''
-    for (const b of bytes) text += String.fromCharCode(b)
-    return btoa(text)
-  }, type)
 
 async function main() {
   const testnet = await createTestnet(4)
@@ -125,33 +96,33 @@ async function main() {
 
     // Videos, among them one that only claims to be one.
     const clip = path.join(dir, 'clip.webm')
-    fs.writeFileSync(clip, Buffer.from(await record(page, 'video/webm;codecs=vp8'), 'base64'))
+    fs.writeFileSync(clip, Buffer.from(await record(page), 'base64'))
     const broken = path.join(dir, 'broken.mp4')
     fs.writeFileSync(broken, 'not a video')
     const files = [clip, broken]
     // Such as a phone makes. Given by hand, because Chromium for tests cannot always make one.
     if (process.env.PHONE_VIDEO) files.push(process.env.PHONE_VIDEO)
     await attach(...files)
-    await page.getByRole('button', { name: 'Play clip.webm' }).or(page.locator('.file', { hasText: 'clip.webm' })).first().waitFor()
+    // It shows its opening picture before anybody plays it.
+    const still = page.getByRole('button', { name: 'Play clip.webm' })
+    await still.locator('img').waitFor()
+    const drawnAt = await still.evaluate((el) => [el.offsetWidth / el.offsetHeight, el.querySelector('img').naturalWidth])
+    assert(Math.abs(drawnAt[0] - 16 / 9) < 0.02 && drawnAt[1] === 640)
     await shot('2-room')
-    await page.locator('.file', { hasText: 'clip.webm' }).click()
+    await still.click()
     const playing = () => viewer.locator('video').evaluate((v) => v.currentTime > 0.3)
     await until(playing, 'the video plays')
     await fills('video', 16 / 9)
     await shot('3-video')
     await viewer.getByRole('button', { name: 'Close' }).click()
     await closed()
-    await page.locator('.still', { has: page.locator('video') }).waitFor()
-    const [frame, still] = await page.locator('.still').evaluate((el) => [el.offsetWidth, el.querySelector('video').offsetWidth])
-    assert.equal(frame, still)
-    await shot('4-still')
 
     await page.locator('.file', { hasText: 'broken.mp4' }).click()
     await viewer.getByText('can’t be played here').waitFor()
     await page.keyboard.press('Escape')
     await closed()
     if (process.env.PHONE_VIDEO) {
-      await page.locator('.file', { hasText: path.basename(process.env.PHONE_VIDEO) }).click()
+      await page.getByRole('button', { name: 'Play ' + path.basename(process.env.PHONE_VIDEO) }).locator('img').click()
       await until(playing, 'the video from a phone plays')
       await page.keyboard.press('Escape')
       await closed()

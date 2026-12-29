@@ -198,3 +198,36 @@ test('a file that nobody has does not hold up the others, and a full disk stops 
   await until(() => has(ben, late), 'it goes on once there is space')
   t.is((await ben.state()).copies.diskFull, false)
 })
+
+test('the still picture of a video comes without the video, and goes with it', opts, async (t) => {
+  const { root, owner, ana, ben, room } = await start(t)
+  const file = path.join(root, 'clip.mp4')
+  fs.writeFileSync(file, box.randomBytes(FILE))
+  const data = box.randomBytes(5000).toString('base64')
+  const still = { type: 'image/jpeg', data, width: 640, height: 360, length: 12 }
+  const video = { path: file, name: 'clip.mp4', type: 'video/mp4', still }
+  await t.exception(owner.send({ room, files: [{ ...video, still: { ...still, data: box.randomBytes(65 * KB).toString('base64') } }] }), /too large/)
+  // Files before and after it are not mixed up with it.
+  const id = await owner.send({ room, files: [video, { path: file, name: 'b.mp4', type: 'video/mp4' }, video] })
+  await synced(owner, ana, ben)
+  const { files } = await ana.message(id)
+  t.alike(files.map((f) => f.still && f.still.length), [12, null, 12])
+
+  const at = await ana._get('file/' + id)
+  const core = await ana._filesOf(at.device)
+  const [{ start: from, count }] = at.files
+  t.is(count, 5)
+  for (const index of [0, 2]) t.alike(await ana.readStill({ id, index }), { type: 'image/jpeg', data })
+  await t.exception(ana.readStill({ id, index: 1 }))
+  await ana.copies.update()
+  t.ok(await core.has(from + 4), 'it stays although the video is not here')
+  t.absent(await core.has(from, from + 4))
+  for (const index of [0, 1, 2]) t.is((await ana.readImage({ id, index })).data, fs.readFileSync(file).toString('base64'))
+
+  const copy = await ben._filesOf(at.device)
+  await until(async () => (await copy.has(from, from + 5)) && (await copy.has(at.files[2].start + 4)), 'copies include it')
+  await until(async () => (await ben.state()).copies.used === 3 * FILE, 'but do not count it')
+  await owner.remove({ id })
+  await synced(owner, ana, ben)
+  for (const c of [core, copy, owner.files]) await until(async () => !(await c.has(from + 4)), 'erased with the message')
+})

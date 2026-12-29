@@ -23,7 +23,7 @@ const COMMUNITY = new Set([
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setIcon', 'picture', 'setRole',
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
-  'report', 'countReviewers', 'dismissReports', 'cancelLinkCode', 'saveFile', 'readImage',
+  'report', 'countReviewers', 'dismissReports', 'cancelLinkCode', 'saveFile', 'readImage', 'readStill',
   'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'addSection', 'renameSection', 'moveSection',
   'deleteSection'
 ])

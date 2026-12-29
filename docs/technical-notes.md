@@ -168,7 +168,7 @@ Admins and the owner can put rooms and channels into sections with names of thei
 
 ## Pictures, files and links of a room
 
-The **i** button above a room or channel shows what it is for, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture leads to its message. Files can be saved from the list, and links open in the browser.
+The **i** button above a room or channel shows what it is for, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Other files can be saved from the list, and links open in the browser.
 
 Opening the list downloads nothing. A picture that is not on this computer yet shows as its name. Files in polls are not listed, because one of them can give away the answer to a quiz. Private messages have no such list yet.
 
@@ -267,6 +267,8 @@ The limits of deleting by hand apply here too, see below.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - The name, icon, banner, each section and the order of the sections are saved separately, so admins who change different ones at the same time don't undo each other. If two change the same one, the change that is ordered last stays, and nobody is told. A section that somebody deleted stays deleted.
 - Files can be up to 20 MB each, ten to a message.
+- MP4, MOV, M4V and WebM videos play in the app. Which formats inside them work depends on the computer: HEVC, which many iPhones record in, plays on a Mac but not in the Linux build. What does not play can still be saved.
+- A video in a community shows its opening picture before anybody downloads the video. The sender's app makes it, at most 64 KB large, and stores it as one more chunk right after those of the file, so it is erased and passed on with the file. In private messages, each app makes it from the video once that has arrived. Videos sent with version 0.2.1 or earlier show it once they are played.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.

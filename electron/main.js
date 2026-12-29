@@ -218,6 +218,13 @@ handle('pick-files', async () => {
 
 handle('dropped-file', (file, type) => describeFile(file, type))
 
+// What the person is about to send, for making a still picture of a video.
+handle('read-file', async (file) => {
+  if (!allowedFiles.has(file)) throw new Error('Choose that file again')
+  if ((await fs.promises.stat(file)).size > 20 * 1024 * 1024) throw new Error('That file is larger than 20 MB')
+  return fs.promises.readFile(file)
+})
+
 function describeFile(file, type) {
   const stat = fs.statSync(file)
   if (!stat.isFile()) throw new Error('Folders cannot be attached')

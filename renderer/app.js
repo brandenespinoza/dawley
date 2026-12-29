@@ -1,9 +1,9 @@
 import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
-import { avatar, choosePicture, fillPicture } from './pictures.js'
+import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js'
 import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { createHome } from './home.js'
 import { logo } from './logo.js'
-import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard } from './viewer.js'
+import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
@@ -38,6 +38,7 @@ const lastRooms = new Map() // community id -> room id
 let side = null
 const drafts = new Map()
 const pictures = new Map() // message id/index -> where the content of its picture or video is
+const stills = new Map() // the same for the opening pictures of videos, as { url, width, height, length }
 let newVersion = null // of the app itself, once it is downloaded
 let faces = new Map() // person -> their picture, { community, id }, on the screen that is shown
 let mailbox = null
@@ -2111,16 +2112,70 @@ function attachment(m, file, index, stick) {
 
 function video(m, file, index, stick) {
   const slot = h('div', { class: 'video' })
-  const draw = (url) => slot.replaceChildren(videoCard({ file, size: bytes(file.size), url, play }))
-  const load = async () => {
-    const url = await loadContent(m, index)
-    stick(() => draw(url))
-    return url
+  const size = bytes(file.size)
+  const play = () => viewFile(m, index, file, { load: () => loadContent(m, index).then((url) => (show(), url)) })
+  const draw = (still) => slot.replaceChildren(videoCard({ file, size, still, play }))
+  const show = async () => {
+    try {
+      const still = await loadStill(m, file, index)
+      if (still) stick(() => draw(still))
+    } catch {
+      // Whoever has it may come online later.
+      if (file.still) setTimeout(() => slot.isConnected && show(), 5000)
+    }
   }
-  const play = () => viewFile(m, index, file, { load })
-  draw(null)
-  if (pictures.has(m.id + '/' + index)) load().catch(() => {})
+  draw(file.still)
+  show()
   return slot
+}
+
+// The opening picture of a video, or null. In a community it comes with the message. For what was sent
+// without one, it is made here from the video, but the video is not downloaded for that.
+function loadStill(m, file, index) {
+  const key = m.id + '/' + index
+  if (!stills.has(key)) {
+    const isHere = m.chat || pictures.has(key)
+    if (!file.still && !isHere) return Promise.resolve(null)
+    const load = file.still ? api.readStill({ id: m.id, index }).then((data) => ({ ...file.still, url: urlOf(data) })) : makeStill(m, index)
+    load.catch(() => stills.delete(key))
+    stills.set(key, load)
+  }
+  return stills.get(key)
+}
+
+// One after another, because each takes a whole video into memory.
+let making = Promise.resolve()
+function makeStill(m, index) {
+  const known = pictures.get(m.id + '/' + index)
+  const run = making.then(async () => {
+    const url = await (known || readContent(m, index))
+    try {
+      const still = await drawStill(url)
+      return still && { ...still, url: URL.createObjectURL(still.blob) }
+    } finally {
+      if (!known) URL.revokeObjectURL(url)
+    }
+  })
+  making = run.catch(() => {})
+  return run
+}
+
+// Adds its opening picture to a video that is about to be sent. Without one, it is still sent.
+async function withStill(file) {
+  if (!file || !isVideo(file)) return file
+  let url = null
+  try {
+    url = URL.createObjectURL(new Blob([unwrap(await window.bridge.readFile(file.path))], { type: file.type }))
+    const still = await drawStill(url)
+    if (!still) return file
+    const { blob, ...size } = still
+    return { ...file, still: { ...size, type: blob.type, data: await base64(blob) } }
+  } catch (err) {
+    console.log('No still picture:', err.message)
+    return file
+  } finally {
+    if (url) URL.revokeObjectURL(url)
+  }
 }
 
 // A file of a private message that this device doesn't have yet.
@@ -2135,18 +2190,17 @@ function onItsWay(m, file, index) {
 }
 
 // The content of a picture or a video, which is downloaded if it is not here yet.
-function loadContent({ chat, id }, index) {
-  const key = id + '/' + index
+function loadContent(m, index) {
+  const key = m.id + '/' + index
   if (!pictures.has(key)) {
-    const load = (chat ? app.chatReadImage({ key: chat, id, index }) : api.readImage({ id, index })).then(async ({ type, data }) => {
-      const raw = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
-      return URL.createObjectURL(new Blob([raw], { type }))
-    })
+    const load = readContent(m, index)
     load.catch(() => pictures.delete(key))
     pictures.set(key, load)
   }
   return pictures.get(key)
 }
+
+const readContent = ({ chat, id }, index) => (chat ? app.chatReadImage({ key: chat, id, index }) : api.readImage({ id, index })).then(urlOf)
 
 // Somebody on the screen that is shown, with their picture. Someone who is gone has none.
 function face(name, key) {
@@ -2203,7 +2257,7 @@ function composer(where, sent) {
     const to = reply
     const made = await newPoll({
       isPicture: (file) => PICTURES.includes(file.type),
-      create: (args) => api.createPoll({ ...args, ...at, reply: to ? to.id : undefined })
+      create: async (args) => api.createPoll({ ...args, file: await withStill(args.file), explanationFile: await withStill(args.explanationFile), ...at, reply: to ? to.id : undefined })
     })
     if (!made) return
     if (reply === to) clearContext()
@@ -2277,7 +2331,7 @@ function composer(where, sent) {
     sendButton.disabled = true
     try {
       if (editing) await apiOf(at).edit({ id: editing.id, text })
-      else await apiOf(at).send({ ...at, text, reply: reply ? reply.id : undefined, files })
+      else await apiOf(at).send({ ...at, text, reply: reply ? reply.id : undefined, files: at.chat ? files : await Promise.all(files.map(withStill)) })
       input.value = ''
       files = []
       drawTray()

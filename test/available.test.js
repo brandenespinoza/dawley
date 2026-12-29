@@ -15,6 +15,7 @@ async function start(t, copies) {
   const s = await setup(t)
   const [owner, ana] = await s.community('ana')
   const ben = await s.member(owner, 'ben', { copies: { ...FAST, ...copies } })
+  await ben.setCopies({ on: true })
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
   await synced(owner, ana, ben)
   const send = async (from, text, bytes = FILE) => {
@@ -37,11 +38,11 @@ async function start(t, copies) {
   return { ...s, owner, ana, ben, room, send, has, limit }
 }
 
-test('every member keeps copies of files for the others', opts, async (t) => {
+test('any member can keep copies of files for the others', opts, async (t) => {
   const { root, owner, ana, ben, send, has, peer } = await start(t)
   await ana.stop()
-  t.is((await ben.state()).copies.on, true, 'on at first')
-  t.is((await ben.state()).copies.max, Copies.DEFAULT_MAX)
+  t.is((await owner.state()).copies.on, false, 'off until someone turns it on')
+  t.is((await owner.state()).copies.max, Copies.DEFAULT_MAX)
   await ben.setCopies({ on: false })
   const early = await send(owner, 'early')
   await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -136,6 +137,7 @@ test('copies are made slowly, but an opened file comes at once', opts, async (t)
 
 test('nothing of a deleted file arrives after it was erased', opts, async (t) => {
   const { ana, ben, owner, send, has } = await start(t, { rate: 64 * KB })
+  await ana.setCopies({ on: true })
   ana._clearFiles = async () => {} // so that somebody still has it
   const id = await send(owner, 'slow')
   await until(() => ben.copies.active.has(id), 'it starts')

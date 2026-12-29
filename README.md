@@ -92,7 +92,7 @@ Stay online while your friend joins, because somebody in the community has to le
 
 ## Good to know
 
-**Somebody has to be online.** Messages travel between members' computers, so they arrive when someone who has them is connected. Members' computers also keep copies of files for each other. To choose how much space that may take, or to turn it off, click the community's name and then **Support this community**. For a community that is always reachable, leave a spare computer or small server running as an [always-on member](docs/technical-notes.md#keep-an-always-on-peer-running). It keeps a copy of everything and can read it, so choose a machine you trust.
+**Somebody has to be online.** Messages travel between members' computers, so they arrive when someone who has them is connected. Any member can also let their computer keep copies of files for the others, including ones they have not seen: click the community's name and then **Support this community**. For a community that is always reachable, leave a spare computer or small server running as an [always-on member](docs/technical-notes.md#keep-an-always-on-peer-running). It keeps a copy of everything and can read it, so choose a machine you trust.
 
 **It is independent, not unstoppable.** No single company can switch your community off, but a network or a government could still try to block it. Members' computers also find each other through a shared public network.
 

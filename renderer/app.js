@@ -862,6 +862,7 @@ function setCopies(on) {
   return dialog({
     title: `Keep copies of files in ${state.community}?`,
     body: [
+      h('p', {}, 'You would be storing files that you have not seen. Anything members post here is saved on this computer, whatever it is, until it is removed for everyone or makes room for newer files.'),
       h('p', {}, `This computer downloads files in the background, newest first, ${max === null ? 'until it has all of them' : `until ${bytes(max)} are used`}. In an old, busy community that can be a large download.`),
       h('p', {}, 'Passing files on to others uses your internet connection too. How much depends on what they open.')
     ],
@@ -953,7 +954,7 @@ function renderCopies() {
   const panel = h(
     'div',
     { class: 'copies' },
-    h('p', {}, `A file normally stays with whoever sent it and whoever opened it. This computer can keep copies too, so that members get files while the sender is offline, as long as ${APP} is open here.`),
+    h('p', {}, `A file normally stays with whoever sent it and whoever opened it. If you turn this on, this computer keeps copies too, so that members get files while the sender is offline, as long as ${APP} is open here. You would be storing files that you have not seen.`),
     h(
       'ul',
       { class: 'settings' },

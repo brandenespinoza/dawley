@@ -1,5 +1,5 @@
 // Two real app windows: one person asks another to talk, who accepts, and they write to each other.
-// Screenshots go to the folder given as the first argument.
+// Screenshots go to the folder given as the first argument. With APP, it tests that installed app.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
 const fs = require('fs')
@@ -18,9 +18,9 @@ async function main() {
   const apps = new Map()
   const launch = async (name, scheme = 'light') => {
     const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
-    const args = [root, '--storage', path.join(dir, name), '--bootstrap', bootstrap]
+    const args = [...(process.env.APP ? [] : [root]), '--storage', path.join(dir, name), '--bootstrap', bootstrap]
     if (process.getuid && process.getuid() === 0) args.push('--no-sandbox')
-    const app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: scheme })
+    const app = await _electron.launch({ executablePath: process.env.APP || require('electron'), args, colorScheme: scheme })
     apps.set(name, app)
     const page = await app.firstWindow()
     page.setDefaultTimeout(15000)

@@ -408,7 +408,9 @@ test('one always-on peer serves several communities', opts, async (t) => {
   await until(() => peer.out().includes('ready in Books') && peer.out().includes('ready in Chess'), 'both')
   t.is((await books.state()).members.length, 2, 'the first invite is not used twice')
   await books.send({ room, text: 'while others sleep' })
-  await until(() => books._isSent(), 'the peer has it')
+  // `_isSent` is always true for the owner, who settles the history alone. Look at what the peer has.
+  const { local } = books.base
+  await until(() => local.peers.some((p) => p.remoteContiguousLength >= local.length), 'the peer has it')
   await ana.stop()
 
   const ben = await client('ben')

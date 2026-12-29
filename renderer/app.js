@@ -636,6 +636,43 @@ const monthOf = (ts) => {
   return date.getMonth() === now.getMonth() ? 'This month' : date.toLocaleDateString([], { month: 'long' })
 }
 
+// The list for the card about a room or a person, by month. `sourceOf` names the person or the room
+// that something came from.
+function sharedItems(kind, items, sourceOf) {
+  if (items.length === 0) return [h('p', { class: 'empty' }, SHARED[kind][1])]
+  const months = new Map()
+  for (const item of items) {
+    const month = monthOf(item.ts)
+    if (!months.has(month)) months.set(month, [])
+    months.get(month).push(item)
+  }
+  return [...months].map(([month, list]) => h('div', {}, h('h4', {}, month), h('ul', { class: kind === 'pictures' ? 'thumbs' : 'shared-list' }, list.map((item) => sharedItem(kind, item, sourceOf(item))))))
+}
+
+function sharedItem(kind, item, source) {
+  const show = () => {
+    if (window.innerWidth <= 860) closeSide() // it lies over the messages there
+    attempt(openMessage(item))
+  }
+  const from = `${source}, ${when(item.ts)}`
+  const find = iconButton('chat', 'Show the message', show)
+  if (kind === 'links') return h('li', { class: 'shared' }, h('a', { class: 'shared-main', href: item.url, target: '_blank', rel: 'noreferrer', title: item.url }, icon('link'), h('span', {}, h('strong', {}, item.url.replace(/^https?:\/\/(www\.)?/, '')), h('small', {}, from))), find)
+  if (kind === 'files') return h('li', { class: 'shared' }, h('button', { type: 'button', class: 'shared-main', title: `Save ${item.file.name} (${bytes(item.file.size)})`, onclick: () => saveFile(item, item.index, item.file) }, icon('file'), h('span', {}, h('strong', {}, item.file.name), h('small', {}, from))), find)
+  const label = `${item.file.name}, from ${from}`
+  const el = h('button', { type: 'button', class: 'thumb', title: label, 'aria-label': label, onclick: show }, item.here ? '' : h('span', {}, item.file.name))
+  if (item.here) {
+    loadPicture(item, item.index).then(
+      (url) => {
+        const img = h('img', { alt: '', onerror: () => el.replaceChildren(h('span', {}, item.file.name)) })
+        img.src = url
+        el.replaceChildren(img)
+      },
+      () => el.replaceChildren(h('span', {}, item.file.name))
+    )
+  }
+  return h('li', {}, el)
+}
+
 // What a room is for, who is there, and what was shared in it. Nothing is downloaded for the list.
 async function renderAbout() {
   const room = state.rooms.find((r) => r.id === selected)
@@ -654,34 +691,6 @@ async function renderAbout() {
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
   const scrolled = old && old.dataset.tab === tab && old.dataset.room === room.id ? old.scrollTop : 0
 
-  const show = (item) => attempt(openMessage(item))
-  const row = (item) => {
-    const from = `${item.name}, ${when(item.ts)}`
-    const find = iconButton('chat', 'Show the message', () => show(item))
-    if (tab === 'links') return h('li', { class: 'shared' }, h('a', { class: 'shared-main', href: item.url, target: '_blank', rel: 'noreferrer', title: item.url }, icon('link'), h('span', {}, h('strong', {}, item.url.replace(/^https?:\/\/(www\.)?/, '')), h('small', {}, from))), find)
-    return h('li', { class: 'shared' }, h('button', { type: 'button', class: 'shared-main', title: `Save ${item.file.name} (${bytes(item.file.size)})`, onclick: () => saveFile(item, item.index, item.file) }, icon('file'), h('span', {}, h('strong', {}, item.file.name), h('small', {}, from))), find)
-  }
-  const tile = (item) => {
-    const label = `${item.file.name}, from ${item.name}, ${when(item.ts)}`
-    const el = h('button', { type: 'button', class: 'thumb', title: label, 'aria-label': label, onclick: () => show(item) }, item.here ? '' : h('span', {}, item.file.name))
-    if (item.here) {
-      loadPicture(item, item.index).then(
-        (url) => {
-          const img = h('img', { alt: '', onerror: () => el.replaceChildren(h('span', {}, item.file.name)) })
-          img.src = url
-          el.replaceChildren(img)
-        },
-        () => el.replaceChildren(h('span', {}, item.file.name))
-      )
-    }
-    return h('li', {}, el)
-  }
-  const months = new Map()
-  for (const item of items) {
-    const month = monthOf(item.ts)
-    if (!months.has(month)) months.set(month, [])
-    months.get(month).push(item)
-  }
   const count = state.members.length
   const panel = h(
     'div',
@@ -698,8 +707,7 @@ async function renderAbout() {
       { class: 'tabs', role: 'group', 'aria-label': 'What to list' },
       Object.entries(SHARED).map(([kind, [title]]) => h('button', { type: 'button', id: 'shared-' + kind, 'aria-pressed': String(kind === tab), onclick: () => ((side = { kind: 'about', tab: kind }), refresh()) }, title))
     ),
-    items.length === 0 && h('p', { class: 'empty' }, SHARED[tab][1]),
-    [...months].map(([month, list]) => h('section', {}, h('h3', {}, month), h('ul', { class: tab === 'pictures' ? 'thumbs' : 'shared-list' }, list.map(tab === 'pictures' ? tile : row))))
+    sharedItems(tab, items, (item) => item.name)
   )
   Object.assign(panel.dataset, { drawn, tab, room: room.id })
   layout.side.replaceChildren(h('header', { class: 'side-header' }, h('h2', {}, `About this ${room.kind}`), iconButton('close', 'Close', closeSide)), panel)
@@ -787,6 +795,34 @@ function editable(id, shown, { label, value, max, multiline, save }) {
   return box
 }
 
+// What somebody shared in this community. It is drawn apart from the rest of the card, so that it
+// keeps up while the person writes there.
+async function drawShared(el, key) {
+  const place = community
+  const tab = el.dataset.tab
+  const items = await api.shared({ from: key, kind: tab })
+  if (el.dataset.tab !== tab || community !== place) return
+  const roomOf = (item) => (state.rooms.find((r) => r.id === item.room) || { name: '' }).name
+  const drawn = JSON.stringify([tab, items, items.map(roomOf)])
+  if (el.dataset.drawn === drawn) return
+  el.dataset.drawn = drawn
+  const focused = el.contains(document.activeElement) && document.activeElement.id
+  const choose = (kind) => {
+    el.dataset.tab = kind
+    attempt(drawShared(el, key))
+  }
+  el.replaceChildren(
+    h(
+      'div',
+      { class: 'tabs', role: 'group', 'aria-label': 'What to list' },
+      Object.entries(SHARED).map(([kind, [title]]) => h('button', { type: 'button', id: 'their-' + kind, 'aria-pressed': String(kind === tab), onclick: () => choose(kind) }, title))
+    ),
+    ...sharedItems(tab, items, roomOf)
+  )
+  const again = focused && document.getElementById(focused)
+  if (again) again.focus()
+}
+
 // Who somebody is: picture, name, role here, what they wrote about themselves, and the communities
 // that they share with this person. `isOpen` says that their conversation is on screen.
 async function drawPerson(box, { key, name: known, back, isOpen }, close) {
@@ -802,8 +838,13 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
   const actions = member ? memberActions(member) : []
   const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label)])
   const old = box.querySelector('.person')
+  const place = community + '/' + key
+  const isSame = old && old.dataset.place === place
+  const theirs = inCommunity && ((isSame && old.querySelector('.theirs')) || h('section', { class: 'theirs' }))
+  if (theirs && !theirs.dataset.tab) theirs.dataset.tab = 'pictures'
   // Nothing may replace what the person is writing.
-  if (old && (old.dataset.drawn === drawn || (old.dataset.key === key && old.querySelector('form')))) return
+  if (isSame && (old.dataset.drawn === drawn || old.querySelector('form'))) return theirs && drawShared(theirs, key)
+  const scrolled = isSame ? old.scrollTop : 0
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
 
   const panel = h(
@@ -837,7 +878,8 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
         found.map((c) => h('button', { type: 'button', class: 'row chat-row', onclick: () => show(c.id) }, emblem(c, c.community), h('strong', {}, c.community)))
       )
   )
-  Object.assign(panel.dataset, { drawn, key })
+  if (theirs) panel.append(theirs)
+  Object.assign(panel.dataset, { drawn, place })
   box.replaceChildren(
     h(
       'header',
@@ -848,8 +890,10 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
     ),
     panel
   )
+  panel.scrollTop = scrolled
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
+  if (theirs) await drawShared(theirs, key)
 }
 
 async function renderPolls() {

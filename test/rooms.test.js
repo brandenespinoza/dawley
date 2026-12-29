@@ -112,7 +112,7 @@ test('lists what was shared in a room, without downloading it', opts, async (t) 
   const news = await owner.createRoom({ kind: 'channel', name: 'News' })
   const other = await owner.createRoom({ kind: 'room', name: 'Other' })
   const post = await owner.send({ room: news, text: 'See https://a.example/x. And https://a.example/x.', files: [png, pdf] })
-  await owner.send({ room: other, text: 'https://b.example', files: [pdf] })
+  const elsewhere = await owner.send({ room: other, text: 'https://b.example', files: [pdf] })
   await owner.createPoll({ room: news, question: 'Quiz', quiz: true, options: [{ text: 'A', correct: true, file: png }, { text: 'B' }] })
   await synced(owner, ana)
   const comment = await ana.send({ room: news, parent: post, text: '(https://c.example/y)', files: [pdf] })
@@ -127,10 +127,23 @@ test('lists what was shared in a room, without downloading it', opts, async (t) 
   await ana.readImage({ id: post, index: 0 })
   t.is((await list(ana, 'pictures'))[0].here, true)
 
+  // The same for one member, everywhere.
+  const of = async (from, kind) => (await ana.shared({ from, kind })).map((i) => i.id)
+  t.alike(await of(owner.me, 'files'), [elsewhere, post])
+  t.alike(await of(owner.me, 'pictures'), [post])
+  t.alike(await of(owner.me, 'links'), [elsewhere, post])
+  t.alike(await of(ana.me, 'files'), [comment])
+
   // What somebody reported is gone from their lists, with its comments.
   await until(async () => (await ana.message(post)).canReport)
   await ana.report({ id: post })
   await synced(owner, ana)
   for (const kind of ['pictures', 'files', 'links']) t.alike(await list(ana, kind), [])
   t.is((await list(owner, 'files')).length, 2)
+  t.alike(await of(owner.me, 'files'), [elsewhere])
+
+  // A deleted room takes everything along.
+  await owner.deleteRoom({ id: other })
+  await synced(owner, ana)
+  t.alike(await of(owner.me, 'files'), [])
 })

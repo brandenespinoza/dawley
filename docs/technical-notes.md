@@ -171,7 +171,7 @@ Opening the list downloads nothing. A picture that is not on this computer yet s
 
 ## Profile cards
 
-Clicking a name or picture opens a card about the person: a larger picture, their role in this community, a few words about themselves, and buttons to message or block them. It also lists the communities that both people are in. It never names others.
+Clicking a name or picture opens a card about the person: a larger picture, their role in this community, a few words about themselves, and buttons to message or block them. It also lists the communities that both people are in. It never names others. In a community, the card also has the pictures, files and links that the person shared there, listed like those of a room.
 
 - Everybody can write up to 300 characters about themselves, on their own card or under **Your profile** in the menu of their name. Like the name and picture, the text is the same in all their communities and on all their devices.
 - Mods, admins and the owner can remove the text of somebody whose role is not above theirs, in their community only. This and the picture go together: whoever has both loses both, and can set them again.

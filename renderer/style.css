@@ -402,8 +402,8 @@ dialog form > button { justify-self: start; }
 .tabs button { min-height: 34px; padding: 0 4px; border: 0; border-radius: 9px; background: none; color: var(--soft); font-size: 13.5px; font-weight: 600; }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-pressed='true'] { background: var(--surface); color: var(--ink); }
-.about .empty { padding: 16px 0; }
-.about h3 { margin: 16px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.about .empty, .theirs .empty { padding: 16px 0; }
+.about h4, .theirs h4 { margin: 16px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--soft); }
 .thumbs, .shared-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .thumbs { grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden; border: 0; border-radius: 11px; background: var(--fill); }

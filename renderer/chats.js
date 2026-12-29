@@ -55,7 +55,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
     edit: ({ id, text }) => app.chatEdit({ key, id, text }),
     react: ({ id, emoji, on }) => app.chatReact({ key, id, emoji, on }),
     remove: ({ id }) => app.chatRemove({ key, id }),
-    markRead: () => app.chatRead({ key })
+    markRead: ({ id }) => app.chatRead({ key, id })
   })
 
   function build() {

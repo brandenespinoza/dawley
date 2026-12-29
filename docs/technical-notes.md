@@ -66,6 +66,18 @@ npm run peer -- --storage ./peer-data --invite <code>
 
 It joins as a member named "Always-on peer", keeps a copy of every message and file, and lets invited people in at any hour. After the first run it needs only `--storage`. One peer can serve several communities: give it one `--invite` for each, at the start or later. Make it a mod, so that it can also replace the community key when someone signs out a device while no mod, admin or owner is online. It can read the community's messages, so run it on a machine you trust.
 
+## Home
+
+The rat at the top left opens Home: what is new and what waits for you, in all communities and in private. The list on the left narrows it to one community or to private messages. "Waiting for you" has message requests, reports that you can act on, and open polls by others that you have not voted in. A poll without an end is left out after two weeks. Below that are the rooms and conversations with new messages, and the last post of each channel. Home stores nothing of its own. It is drawn from what the other screens use (`renderer/home.js`).
+
+**What counts as read.** A message counts as read once it has been on screen in the window that you are using, not when its room is opened. New messages that come in while you read further up stay new. A room opens at its newest message, though, so everything above that counts as read too. "Mark all as read" covers what Home showed when you clicked it, and nothing that came later.
+
+**On your other devices.** How far you have read in each room goes to your other devices. That works like private messages between them (see below), with one difference: if the other device is offline, the computer of any member of one of your communities can hold it, not only those of owners and admins. The two devices never have to be on at the same time, as long as another member is online with each of them. If nobody is, it waits until your devices are online together. The furthest position counts, so nothing becomes new again.
+
+A member's computer holds only one small sealed letter from each of your devices to each other one, for 30 days at most, and the next one takes its place. It takes such a letter only between two devices of the same person, and never private messages. It can't read it, but it can see that your devices exchange something and when. The community's rules and history are not involved. Versions before 0.2.1 refuse to hold these letters, and the app then asks the next member.
+
+A device takes over a position only once the message it stands for has arrived there. What is stored is how many messages there were up to that one, so a message that somebody wrote offline, and that ends up between older ones, still counts as new.
+
 ## Private messages
 
 Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline or a block. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. **Report** blocks the sender and leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends no report.
@@ -287,6 +299,7 @@ npm run test:ui:reports
 npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:available
+npm run test:ui:home
 npm run test:ui:private
 npm run test:ui:rooms
 npm run test:ui:lost

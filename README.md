@@ -87,7 +87,7 @@ Ask a question with up to 12 answers, set a deadline, or turn it into a quiz. Ev
 
 Write to anyone you share a community with. Your first message is a request, and they choose whether to accept, decline or block. The conversation belongs to the two of you, not to the community, so it goes on even if one of you leaves.
 
-If the other person is offline, your message can wait on the computers of owners and admins, in a community you share or another one they belong to. It's sealed so that only its recipient can read it. Private messages are text only for now.
+If the other person is offline, your message can wait on the computers of owners and admins, in a community you share or another one they belong to. It's sealed so that only its recipient can read it. Pictures and files, up to 20 MB each, take no detours: once your request is accepted, they go straight from your computer to the other person's.
 
 ### And the rest
 
@@ -147,6 +147,7 @@ You should know what you're relying on, so here is what Dawley can't do.
 - **It resists censorship. It isn't immune to it.** No single company can switch your community off, but a network or a government could still try to block the connections. Members' computers also find each other through a shared public network that this project doesn't run.
 - **It doesn't make you anonymous.** Computers that connect directly can see each other's internet address. If being identified would put you in danger, don't rely on Dawley.
 - **Somebody has to be online.** Messages arrive when a member who has them is connected. To stay reachable around the clock, run an [always-on member](docs/technical-notes.md#keep-an-always-on-peer-running) on a spare computer or small server. It can read everything, so choose a machine you trust.
+- **Files in private messages need you both online.** They wait only on the sender's computer, so you have to be online at the same time at some point. If two networks never allow a direct connection, the text arrives but the files don't.
 - **Private messages leave traces.** The computers that hold one for you can't read it, but they can see who it is for, when it was sent, and internet addresses. Nobody can moderate private messages. **Report** blocks the sender and points to the [CyberTipline](https://report.cybertip.org), where you can report the sexual abuse of a child.
 - **Deleting has limits.** A removed post disappears from everyone's app, but nobody can take back a copy that someone saved. The encrypted original also stays in the stored history, where a member with a modified app could still read it.
 - **Someone who starts over is a new person.** A banned member could come back with a new identity, if somebody gives them an invite code.

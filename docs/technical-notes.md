@@ -139,6 +139,7 @@ The owner can always invite people. Whether admins, mods and members can depends
 - A person's codes stop working when they are removed or leave, and an admin's also when they are demoted. Nobody else sees or manages them.
 - When ownership is transferred, the former owner's codes keep working. They move to the new owner's list.
 - Any member who is online can let a newcomer in, such as the always-on peer, so a code also works while every admin is offline.
+- A member who was offline when a code was deleted can still let somebody in with it, until they connect to someone who knows. The community then usually does not accept the newcomer, who can have read messages in between.
 
 The app hides codes from everybody else, but someone with a modified app could read them.
 
@@ -264,12 +265,12 @@ The limits of deleting by hand apply here too, see below.
 - A blocked device is let in if the network does not answer, or if whoever lets it in has version 0.1.3 or older. Those versions also can't use a phrase that has blocked a device, so recover with the newest one.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
-- The name, icon, banner and sections of a community are saved together. If two admins change any of them at the same time, or one does while offline, only one of the changes stays, and nobody is told. Rooms of a section that got lost this way are listed under **Channels** and **Rooms**.
+- The name, icon, banner, each section and the order of the sections are saved separately, so admins who change different ones at the same time don't undo each other. If two change the same one, the change that is ordered last stays, and nobody is told. A section that somebody deleted stays deleted.
 - Files can be up to 20 MB each, ten to a message.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
-- Version 0.2.0 and earlier do not show banners, sections, lists of files or profile cards. Changing the name or picture with such a version drops the text about the person. If an admin renames a community or changes its icon with such a version, its banner and sections are gone, and editing a room takes it out of its section. An always-on peer with such a version does not pass banners on.
+- Once the owner's app has 0.2.1, everybody in the community needs it, see the next point. Until then: version 0.2.0 and earlier do not show banners, sections, lists of files or profile cards. Changing the name or picture with such a version drops the text about the person. If an admin renames a community or changes its icon with such a version, its banner and sections are gone, and editing a room takes it out of its section. An always-on peer with such a version does not pass banners on.
 - Every member needs a version that knows the community's rules. A change to `lib/rules.js` raises `LEVEL` there and has no effect until the owner's app has the new version. From then on, older versions stop and show that they need an update, and go on where they stopped once they have it. Versions up to 0.1.2 don't stop, and their stored history can get out of step for good.
 
 ## How it is put together

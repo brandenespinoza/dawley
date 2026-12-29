@@ -151,6 +151,13 @@ test('linking a device brings every community, now and later', opts, async (t) =
   t.alike(all.map((c) => c.base.view.version), before, 'it settles')
   for (const c of all) t.is((await c._list('invite/')).filter((i) => i.for).length, 0, 'no codes are left')
 
+  // Nor is one that a device made while another one let the third device in.
+  const last = ana.get(books)
+  const codes = async () => (await last._list('invite/')).filter((i) => i.for).length
+  await last._newLinkCode(third.account.install)
+  t.is(await codes(), 1)
+  await until(async () => (await codes()) === 0, 'it is revoked')
+
   // Signing a device out covers all communities, and nothing brings it back.
   await ana.signOut({ install: phone.account.install })
   await until(async () => (await phone.state()).communities.every((c) => c.status === 'signed-out'))

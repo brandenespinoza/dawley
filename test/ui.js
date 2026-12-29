@@ -87,6 +87,7 @@ async function main() {
 
     // Save the recovery phrase, after getting the check wrong once.
     await ana.getByRole('button', { name: 'Save your recovery phrase' }).click()
+    await ana.locator('.phrase li').first().waitFor() // the next line does not wait
     const words = await ana.locator('.phrase li').allTextContents()
     assert.equal(words.length, 12)
     await shot(ana, '5-phrase')

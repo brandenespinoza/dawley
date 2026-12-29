@@ -1,30 +1,31 @@
-An early test version of Dawley for Mac. One download for Apple silicon and Intel, **macOS 13 or later**.
+# v{version} The one where the rats learn to whisper
 
-## Install
+December 29, 2026
 
-1. Download `Dawley-{version}.dmg` below, open it, and drag **Dawley** onto **Applications**.
-2. Open Dawley from Applications. macOS says that it could not verify the app. Click **Done**, not **Move to Trash**.
-3. Open **System Settings > Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to Dawley. The button is there for about an hour after step 2.
-4. Confirm, and enter your Mac's password if it asks.
+## 🎉 What's new
 
-After that Dawley opens normally. The warning appears because the app is not registered with Apple. Only go past it for a copy that you got from someone you trust. See [Apple's instructions](https://support.apple.com/guide/mac-help/mh40616/mac).
+- **🤫 Private messages.** Not everything needs an audience of forty. Write to one person you share a community with, pictures and files included. Text can wait for them, sealed, on computers of owners and admins. Files wait only on yours, so **you both need to be online at the same time at some point**.
+- **🚩 Report.** No jokes here. In a community, it alerts the people who can remove the message, shows them that you reported it, and hides it from you. In private messages, it blocks the sender and points you to the [CyberTipline](https://report.cybertip.org), for sexual images or abuse of a child. Dawley itself reports nothing to any authority.
+- **💾 Support this community.** Keep copies of a community's files, so they're there when whoever posted them has gone to bed. Off until you turn it on, because **you would be storing files that you have not seen**. Only do it for a community you trust.
+- **🔒 Stolen device blocking.** Your 12 words can now stop a lost device from joining new communities as you, with [a few limits](https://github.com/brandenespinoza/dawley/blob/main/docs/technical-notes.md#known-limits). Write them down. On paper. Like it's 1987.
+- **🐀 A face.** Sprague Dawleys are lab rats, so the icon is now one too. Your Dock has a rat in it. You're welcome.
 
-If macOS asks whether Dawley may find devices on your local network, or whether `bare` may accept incoming connections, click **Allow**. `bare` is the part of Dawley that connects to other members.
+## 🐛 Bug fixes
 
-## Update
+- Dawley no longer says that you are "not a member" of a community you are very much a member of. It was sorting its history and panicked. *Affected: every platform, so, Mac.*
 
-From 0.1.3 on, Dawley looks for new versions by itself and offers to restart when one is ready.
+## ✨ How to upgrade
 
-Coming from 0.1.2, install this version by hand: quit Dawley, drag the new version onto Applications, and choose **Replace**. Your communities stay. macOS will probably ask you to approve it as in steps 2 to 4. Everyone in a community should move from 0.1.2 at about the same time.
+> **Community owners, warn your people first.** Once your app updates, members still on 0.1.3 are paused in your community until they update too. Nothing is lost.
 
-## Remove
+- **From 0.1.3:** Do nothing, dramatically. Dawley finds the update within about an hour and offers to restart.
+- **New here:** Follow the [install steps](https://github.com/brandenespinoza/dawley#install). You need macOS 13 or later, and nerves for one Apple warning.
 
-Quit Dawley and drag it from Applications to the Trash. To erase your identity and communities on this Mac too, delete the `p2p-community` folder in `~/Library/Application Support`. That cannot be undone.
+This is an early test version. Private messages haven't been tried between two real networks yet, so [tell us](https://github.com/brandenespinoza/dawley/issues) what breaks.
 
-## Known limits
+## 👻 Deprecated
 
-- Messages travel directly between members, so someone who has them must be online. No always-on peer is included.
-- Photos in the HEIC format, which iPhones use, can't be used as icons or profile pictures yet. Save them as JPEG first.
-- Tested automatically on an Apple silicon and an Intel Mac at GitHub, on a private network. The first-open steps above come from Apple's documentation.
+- **Keep this community available.** It opened Dawley at login and kept your Mac awake, a lot of commitment for one checkbox. **Support this community** replaces it.
+- **New community files over 20 MB.** The limit was 100 MB, but they live on somebody's actual computer.
 
 SHA-256: `{sha256}`

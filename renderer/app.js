@@ -3,12 +3,12 @@ import { avatar, choosePicture, fillPicture } from './pictures.js'
 import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { createHome } from './home.js'
 import { logo } from './logo.js'
+import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard } from './viewer.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
 const REACTIONS = ['👍', '❤️', '😂', '🎉', '🔥', '👏', '🤔', '😢']
 const ROLES = { owner: 'Owner', admin: 'Admin', mod: 'Mod', user: 'Member', removed: 'Removed', left: 'Left' }
-const PICTURES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 const PAGE = 60
 const BANNER = { width: 960, height: 456 } // pixels
 const MAILBOX = 'messages' // on screen instead of a community
@@ -37,7 +37,7 @@ const lastRooms = new Map() // community id -> room id
 // null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab }, { kind: 'person', key, name, back } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
-const pictures = new Map()
+const pictures = new Map() // message id/index -> where the content of its picture or video is
 let newVersion = null // of the app itself, once it is downloaded
 let faces = new Map() // person -> their picture, { community, id }, on the screen that is shown
 let mailbox = null
@@ -77,6 +77,7 @@ async function runRefresh() {
       // Only the community that was asked for comes with all it takes to show it.
       if (state.status === 'ready' && !state.members) again = true
       else await render()
+      await checkViewer()
       notify(previous)
     } while (again)
   } catch (err) {
@@ -716,12 +717,13 @@ function sharedItem(kind, item, source) {
   }
   const from = `${source}, ${when(item.ts)}`
   const find = iconButton('chat', 'Show the message', show)
+  const view = () => viewFile(item, item.index, item.file, { find: show })
   if (kind === 'links') return h('li', { class: 'shared' }, h('a', { class: 'shared-main', href: item.url, target: '_blank', rel: 'noreferrer', title: item.url }, icon('link'), h('span', {}, h('strong', {}, item.url.replace(/^https?:\/\/(www\.)?/, '')), h('small', {}, from))), find)
-  if (kind === 'files') return h('li', { class: 'shared' }, h('button', { type: 'button', class: 'shared-main', title: `Save ${item.file.name} (${bytes(item.file.size)})`, onclick: () => saveFile(item, item.index, item.file) }, icon('file'), h('span', {}, h('strong', {}, item.file.name), h('small', {}, from))), find)
+  if (kind === 'files') return h('li', { class: 'shared' }, h('button', { type: 'button', class: 'shared-main', title: `${isVideo(item.file) ? 'Play' : 'Save'} ${item.file.name} (${bytes(item.file.size)})`, onclick: isVideo(item.file) ? view : () => saveFile(item, item.index, item.file) }, icon(isVideo(item.file) ? 'play' : 'file'), h('span', {}, h('strong', {}, item.file.name), h('small', {}, from))), find)
   const label = `${item.file.name}, from ${from}`
-  const el = h('button', { type: 'button', class: 'thumb', title: label, 'aria-label': label, onclick: show }, item.here ? '' : h('span', {}, item.file.name))
+  const el = h('button', { type: 'button', class: 'thumb', title: label, 'aria-label': label, onclick: view }, item.here ? '' : h('span', {}, item.file.name))
   if (item.here) {
-    loadPicture(item, item.index).then(
+    loadContent(item, item.index).then(
       (url) => {
         const img = h('img', { alt: '', onerror: () => el.replaceChildren(h('span', {}, item.file.name)) })
         img.src = url
@@ -2060,27 +2062,64 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
   )
 }
 
-async function saveFile(m, index, file) {
+async function saveFile(m, index, file, tell = toast) {
   const { error, result } = await window.bridge.saveFile({ community, chat: m.chat, id: m.id, index, name: file.name })
-  if (error !== undefined) toast(error)
-  else if (result) toast(`Saved ${file.name}`)
+  if (error !== undefined) tell(error)
+  else if (result) tell(`Saved ${file.name}`)
+}
+
+// Shows a picture or a video on its own, over the whole window.
+function viewFile(m, index, file, { load = () => loadContent(m, index), find } = {}) {
+  const from = community
+  openViewer({
+    file,
+    about: `${m.name}, ${when(m.ts) === time(m.ts) ? '' : when(m.ts) + ', '}${time(m.ts)}`,
+    load,
+    save: (tell) => saveFile(m, index, file, tell),
+    async gone() {
+      try {
+        const now = m.chat
+          ? (await app.chat({ key: m.chat, limit: Number.MAX_SAFE_INTEGER })).messages.find((x) => x.id === m.id)
+          : unwrap(await window.bridge.call('message', m.id, from))
+        return !now || !now.files[index]
+      } catch {
+        return true // the whole community is gone
+      }
+    },
+    find
+  })
 }
 
 function attachment(m, file, index, stick) {
   if (m.chat && file.share < 1) return onItsWay(m, file, index)
   const save = () => saveFile(m, index, file)
   const chip = () => h('button', { type: 'button', class: 'file', onclick: save }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, `${bytes(file.size)} · Save`)))
-  if (!PICTURES.includes(file.type) || file.size > 20 * 1024 * 1024) return chip()
+  if (isVideo(file)) return video(m, file, index, stick)
+  if (!isPicture(file)) return chip()
 
   const slot = h('div', { class: 'picture' }, h('span', { class: 'picture-wait' }, `Loading ${file.name}`))
-  loadPicture(m, index).then(
+  loadContent(m, index).then(
     (url) => {
       const img = h('img', { alt: file.name, onerror: () => stick(() => slot.replaceChildren(chip())) })
-      img.onload = () => stick(() => slot.replaceChildren(h('button', { type: 'button', title: `Save ${file.name}`, onclick: save }, img)))
+      img.onload = () => stick(() => slot.replaceChildren(h('button', { type: 'button', title: `Open ${file.name}`, 'aria-label': `Open ${file.name}`, onclick: () => viewFile(m, index, file) }, img)))
       img.src = url
     },
     (err) => stick(() => slot.replaceChildren(chip(), h('small', { class: 'form-error' }, err.message)))
   )
+  return slot
+}
+
+function video(m, file, index, stick) {
+  const slot = h('div', { class: 'video' })
+  const draw = (url) => slot.replaceChildren(videoCard({ file, size: bytes(file.size), url, play }))
+  const load = async () => {
+    const url = await loadContent(m, index)
+    stick(() => draw(url))
+    return url
+  }
+  const play = () => viewFile(m, index, file, { load })
+  draw(null)
+  if (pictures.has(m.id + '/' + index)) load().catch(() => {})
   return slot
 }
 
@@ -2095,7 +2134,8 @@ function onItsWay(m, file, index) {
   return h('div', { class: 'file waiting' }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, text)))
 }
 
-function loadPicture({ chat, id }, index) {
+// The content of a picture or a video, which is downloaded if it is not here yet.
+function loadContent({ chat, id }, index) {
   const key = id + '/' + index
   if (!pictures.has(key)) {
     const load = (chat ? app.chatReadImage({ key: chat, id, index }) : api.readImage({ id, index })).then(async ({ type, data }) => {

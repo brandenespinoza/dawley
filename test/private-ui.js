@@ -105,6 +105,15 @@ async function main() {
     await ann.locator('.message .picture img').waitFor()
     await bob.locator('.message .picture img').waitFor()
     await bob.getByText('Delivered', { exact: true }).waitFor()
+    // It opens over the whole window, and stays open when something else changes.
+    await ann.getByRole('button', { name: 'Open icon.png' }).click()
+    await ann.locator('dialog.viewer img').waitFor()
+    await write(bob, 'Do you like it?')
+    await reads(ann, 'Do you like it?')
+    await ann.waitForTimeout(300)
+    assert.equal(await ann.locator('dialog.viewer img').count(), 1)
+    await ann.keyboard.press('Escape')
+    await ann.locator('dialog.viewer').waitFor({ state: 'detached' })
     const saved = path.join(dir, 'saved.txt')
     await apps.get('ann').evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ filePath })

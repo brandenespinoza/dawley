@@ -121,6 +121,7 @@ async function main() {
     await thumb.locator('img').waitFor() // the message list loaded it
     await shot('2-pictures')
     await thumb.click()
+    await page.locator('dialog.viewer').getByRole('button', { name: 'Show the message' }).click()
     await page.locator('.message.flash', { hasText: 'Flyer and agenda' }).waitFor()
     await button('Files').click()
     await page.getByTitle('Save agenda.pdf (').waitFor()
@@ -151,6 +152,7 @@ async function main() {
     assert.ok((await theirs.getByRole('link').evaluateAll((all) => all.map((a) => a.href))).includes('https://example.org/meeting'))
     await theirs.getByRole('button', { name: 'Pictures' }).click()
     await theirs.locator('.thumb').click()
+    await page.locator('dialog.viewer').getByRole('button', { name: 'Show the message' }).click()
     await page.locator('.messages .text', { hasText: 'Flyer and agenda' }).waitFor()
     await button('Manage Ana Ruiz').click()
     await item('Remove their text').click()

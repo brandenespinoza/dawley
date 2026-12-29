@@ -19,7 +19,6 @@ December 29, 2026
 > **Community owners, warn your people first.** Once your app updates, members still on 0.1.3 are paused in your community until they update too. Nothing is lost.
 
 - **From 0.1.3:** Do nothing, dramatically. Dawley finds the update within about an hour and offers to restart.
-- **From 0.1.2:** Quit Dawley, download `Dawley-{version}.dmg` below, drag it onto **Applications** and choose **Replace**. Your communities stay.
 - **New here:** Follow the [install steps](https://github.com/brandenespinoza/dawley#install). You need macOS 13 or later, and nerves for one Apple warning.
 
 This is an early test version. Private messages haven't been tried between two real networks yet, so [tell us](https://github.com/brandenespinoza/dawley/issues) what breaks.

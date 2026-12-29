@@ -24,7 +24,7 @@ You spend years building a community. Then a platform changes its policy, misrea
 
 **No phone number, no email.** People join with an invite code and a name they choose. There is no central list of who your members are.
 
-**Lose your computer, keep your community.** Everything also lives with your other members. Twelve words that you wrote down bring back your identity and your role, as long as someone in your community is online.
+**Lose your computer, keep your community.** The messages also live with your other members. Twelve words that you wrote down bring back your identity and your role, as long as someone in your community is online.
 
 | | On a hosted platform | On Dawley |
 | --- | --- | --- |
@@ -128,6 +128,7 @@ You should know what you're relying on, so here is what Dawley can't do.
 - **Deleting has limits.** A removed post disappears from everyone's app, but nobody can take back a copy that someone saved. The encrypted original also stays in the stored history, where a member with a modified app could still read it.
 - **Someone who starts over is a new person.** A banned member could come back with a new identity, if somebody gives them an invite code.
 - **Protect your computer.** Your keys are stored on it without extra encryption, so anyone who gets into it could read your communities and act as you.
+- **Downloads and updates come from GitHub.** If GitHub removed them, installed copies would keep working, but new versions would have to reach people another way.
 - **It will change.** A new version may not open communities made with an older one.
 
 ## Learn more

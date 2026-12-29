@@ -1,7 +1,5 @@
 # v{version} The one where the rats learn to whisper
 
-## 📅 Date
-
 December 29, 2026
 
 ## 🎉 What's new

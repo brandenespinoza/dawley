@@ -92,6 +92,28 @@ async function main() {
     await shot(ann, '4-conversation')
     await shot(bob, '5-dark')
 
+    // A picture and a file.
+    const picture = path.join(root, 'build', 'icon.png')
+    const notes = path.join(dir, 'Recipe.txt')
+    fs.writeFileSync(notes, 'Two eggs')
+    await apps.get('bob').evaluate(({ dialog }, filePaths) => {
+      dialog.showOpenDialog = async () => ({ filePaths })
+    }, [picture, notes])
+    await bob.getByRole('button', { name: 'Attach files' }).click()
+    await bob.locator('.chip').nth(1).waitFor()
+    await bob.getByRole('button', { name: 'Send', exact: true }).click()
+    await ann.locator('.message .picture img').waitFor()
+    await bob.locator('.message .picture img').waitFor()
+    await bob.getByText('Delivered', { exact: true }).waitFor()
+    const saved = path.join(dir, 'saved.txt')
+    await apps.get('ann').evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ filePath })
+    }, saved)
+    await ann.locator('.file', { hasText: 'Recipe.txt' }).click()
+    await ann.getByText('Saved Recipe.txt').waitFor()
+    assert.equal(fs.readFileSync(saved, 'utf8'), 'Two eggs')
+    await shot(ann, '10-files')
+
     // What is written while the other one is away arrives later.
     await quit('ann')
     await write(bob, 'I will bring cake')

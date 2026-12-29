@@ -26,17 +26,17 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
       const newest = own[own.length - 1]
       const messages = chat.messages.map((m) => ({
         ...m,
-        files: [],
+        chat: key,
         role: 'user',
         canDelete: m.own,
-        reply: m.reply && { ...m.reply, files: [] },
-        status: m.own && (m === newest || m.sent === 'waiting') ? STATUS[m.sent] : null
+        reply: m.reply && { ...m.reply, files: new Array(m.reply.files) },
+        status: m.own && (m === newest || ['waiting', 'files'].includes(m.sent)) ? STATUS[m.sent] : null
       }))
       const known = client.chats.find((c) => c.key === key)
       const unread = known && chat.status === 'open' ? known.unread : 0
-      return { messages, more: chat.more, room: { kind: 'chat', canPost: chat.canWrite, canReact: chat.status === 'open', unread } }
+      return { messages, more: chat.more, room: { kind: 'chat', canPost: chat.canWrite, canReact: chat.status === 'open', canAttach: chat.status === 'open', unread } }
     },
-    send: ({ text, reply }) => app.chatSend({ key, text, reply }),
+    send: ({ text, reply, files }) => app.chatSend({ key, text, reply, files }),
     edit: ({ id, text }) => app.chatEdit({ key, id, text }),
     react: ({ id, emoji, on }) => app.chatReact({ key, id, emoji, on }),
     remove: ({ id }) => app.chatRemove({ key, id }),
@@ -108,7 +108,7 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
   }
 
   function row(c) {
-    const text = c.status === 'request' ? 'Wants to message you' : c.last ? (c.last.own ? 'You: ' : '') + preview({ text: c.last.text }) : 'No messages yet'
+    const text = c.status === 'request' ? 'Wants to message you' : c.last ? (c.last.own ? 'You: ' : '') + preview(c.last) : 'No messages yet'
     const button = h(
       'button',
       { type: 'button', class: c.key === selected ? 'row chat-row current' : 'row chat-row', 'aria-current': c.key === selected ? 'true' : null, onclick: () => open(c.key) },
@@ -229,7 +229,7 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
 }
 
 const CYBERTIPLINE = 'https://report.cybertip.org'
-const STATUS = { waiting: 'Waiting to be sent', sent: 'Sent', delivered: 'Delivered' }
+const STATUS = { waiting: 'Waiting to be sent', sent: 'Sent', delivered: 'Delivered', files: 'Delivered, but not all files yet. They follow while you are both online' }
 
 export const deletePrivate = (run) =>
   dialog({

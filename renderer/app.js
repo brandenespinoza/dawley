@@ -4,6 +4,7 @@ import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { createHome } from './home.js'
 import { logo } from './logo.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
+import { isSound, readSound, soundCard, soundBar, toggleSound, pauseSound, checkSound, follow, drawPlay } from './sound.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
@@ -37,8 +38,9 @@ const lastRooms = new Map() // community id -> room id
 // null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab }, { kind: 'person', key, name, back } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
-const pictures = new Map() // message id/index -> where the content of its picture or video is
+const pictures = new Map() // message id/index -> where the content of its picture, video or sound is
 const stills = new Map() // the same for the opening pictures of videos, as { url, width, height, length }
+const sounds = new Map() // the same for what is known about sounds, as { title, artist, length, url }
 let newVersion = null // of the app itself, once it is downloaded
 let faces = new Map() // person -> their picture, { community, id }, on the screen that is shown
 let mailbox = null
@@ -79,6 +81,7 @@ async function runRefresh() {
       if (state.status === 'ready' && !state.members) again = true
       else await render()
       await checkViewer()
+      await checkSound()
       notify(previous)
     } while (again)
   } catch (err) {
@@ -274,7 +277,7 @@ drawThemeButton()
 function renderRail() {
   if (!shell) {
     shell = { rail: h('nav', { class: 'rail', 'aria-label': 'Communities' }), stage: h('div', { class: 'stage' }) }
-    root.replaceChildren(h('div', { class: 'shell' }, shell.rail, shell.stage))
+    root.replaceChildren(h('div', { class: 'shell' }, shell.rail, h('div', { class: 'shell-main' }, soundBar(), shell.stage)))
   }
   const { communities } = client
   shell.rail.hidden = communities.length === 0 && !hasMailbox()
@@ -720,6 +723,7 @@ function sharedItem(kind, item, source) {
   const find = iconButton('chat', 'Show the message', show)
   const view = () => viewFile(item, item.index, item.file, { find: show })
   if (kind === 'links') return h('li', { class: 'shared' }, h('a', { class: 'shared-main', href: item.url, target: '_blank', rel: 'noreferrer', title: item.url }, icon('link'), h('span', {}, h('strong', {}, item.url.replace(/^https?:\/\/(www\.)?/, '')), h('small', {}, from))), find)
+  if (kind === 'files' && isSound(item.file)) return sharedSound(item, from, find)
   if (kind === 'files') return h('li', { class: 'shared' }, h('button', { type: 'button', class: 'shared-main', title: `${isVideo(item.file) ? 'Play' : 'Save'} ${item.file.name} (${bytes(item.file.size)})`, onclick: isVideo(item.file) ? view : () => saveFile(item, item.index, item.file) }, icon(isVideo(item.file) ? 'play' : 'file'), h('span', {}, h('strong', {}, item.file.name), h('small', {}, from))), find)
   const label = `${item.file.name}, from ${from}`
   const el = h('button', { type: 'button', class: 'thumb', title: label, 'aria-label': label, onclick: view }, item.here ? '' : h('span', {}, item.file.name))
@@ -734,6 +738,14 @@ function sharedItem(kind, item, source) {
     )
   }
   return h('li', {}, el)
+}
+
+function sharedSound(item, from, find) {
+  const { file, index } = item
+  const { title, artist } = file.sound || {}
+  const name = title || file.name
+  const button = h('button', { type: 'button', class: 'shared-main', onclick: () => playSound(item, index, { title: name, artist: artist || '' }) }, icon('play'), h('span', {}, h('strong', {}, name), h('small', {}, from)))
+  return h('li', { class: 'shared' }, follow(button, () => drawPlay(button, item.id + '/' + index, name)), find)
 }
 
 // What a room is for, who is there, and what was shared in it. Nothing is downloaded for the list.
@@ -2071,24 +2083,30 @@ async function saveFile(m, index, file, tell = toast) {
 
 // Shows a picture or a video on its own, over the whole window.
 function viewFile(m, index, file, { load = () => loadContent(m, index), find } = {}) {
-  const from = community
+  if (isVideo(file)) pauseSound()
   openViewer({
     file,
     about: `${m.name}, ${when(m.ts) === time(m.ts) ? '' : when(m.ts) + ', '}${time(m.ts)}`,
     load,
     save: (tell) => saveFile(m, index, file, tell),
-    async gone() {
-      try {
-        const now = m.chat
-          ? (await app.chat({ key: m.chat, limit: Number.MAX_SAFE_INTEGER })).messages.find((x) => x.id === m.id)
-          : unwrap(await window.bridge.call('message', m.id, from))
-        return !now || !now.files[index]
-      } catch {
-        return true // the whole community is gone
-      }
-    },
+    gone: goneCheck(m, index),
     find
   })
+}
+
+// Gives what tells whether a file was removed since, also when another community is on screen.
+function goneCheck(m, index) {
+  const from = community
+  return async () => {
+    try {
+      const now = m.chat
+        ? (await app.chat({ key: m.chat, limit: Number.MAX_SAFE_INTEGER })).messages.find((x) => x.id === m.id)
+        : unwrap(await window.bridge.call('message', m.id, from))
+      return !now || !now.files[index]
+    } catch {
+      return true // the whole community is gone
+    }
+  }
 }
 
 function attachment(m, file, index, stick) {
@@ -2096,6 +2114,7 @@ function attachment(m, file, index, stick) {
   const save = () => saveFile(m, index, file)
   const chip = () => h('button', { type: 'button', class: 'file', onclick: save }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, `${bytes(file.size)} · Save`)))
   if (isVideo(file)) return video(m, file, index, stick)
+  if (isSound(file)) return sound(m, file, index, stick)
   if (!isPicture(file)) return chip()
 
   const slot = h('div', { class: 'picture' }, h('span', { class: 'picture-wait' }, `Loading ${file.name}`))
@@ -2129,6 +2148,52 @@ function video(m, file, index, stick) {
   return slot
 }
 
+function playSound(m, index, about, load = () => loadContent(m, index)) {
+  const from = community
+  const find = () => attempt(m.chat ? openChat(m.chat) : show(from).then(() => openMessage(m)))
+  toggleSound({ ...about, key: m.id + '/' + index, load, gone: goneCheck(m, index), find })
+}
+
+function sound(m, file, index, stick) {
+  const slot = h('div', { class: 'sound-slot' })
+  const load = () => loadContent(m, index).then((url) => (update(), url))
+  let drawn = null
+  const draw = (about) => {
+    const focused = slot.contains(document.activeElement)
+    drawn = about
+    slot.replaceChildren(soundCard({ key: m.id + '/' + index, file, about, play: (about) => playSound(m, index, about, load), save: () => saveFile(m, index, file) }))
+    if (focused) slot.querySelector('button').focus()
+  }
+  const update = async () => {
+    try {
+      const about = await loadSound(m, file, index)
+      if (about && about !== drawn) stick(() => draw(about))
+    } catch {
+      // Whoever has its cover may come online later.
+      if (file.still) setTimeout(() => slot.isConnected && update(), 5000)
+    }
+  }
+  draw(file.sound)
+  update()
+  return slot
+}
+
+// What is known about a sound, or null. As with the picture of a video, it comes with the message in a
+// community, and is otherwise read from the file once that is here.
+function loadSound(m, file, index) {
+  if (file.sound && !file.still) return Promise.resolve(null) // it is shown already
+  const key = m.id + '/' + index
+  if (!sounds.has(key)) {
+    if (!file.sound && !m.chat && !pictures.has(key)) return Promise.resolve(null)
+    const load = file.sound
+      ? api.readStill({ id: m.id, index }).then((data) => ({ ...file.sound, url: urlOf(data) }))
+      : withContent(m, index, readSound).then((about) => about && { ...about, url: about.cover && URL.createObjectURL(about.cover.blob) })
+    load.catch(() => sounds.delete(key))
+    sounds.set(key, load)
+  }
+  return sounds.get(key)
+}
+
 // The opening picture of a video, or null. In a community it comes with the message. For what was sent
 // without one, it is made here from the video, but the video is not downloaded for that.
 function loadStill(m, file, index) {
@@ -2136,42 +2201,48 @@ function loadStill(m, file, index) {
   if (!stills.has(key)) {
     const isHere = m.chat || pictures.has(key)
     if (!file.still && !isHere) return Promise.resolve(null)
-    const load = file.still ? api.readStill({ id: m.id, index }).then((data) => ({ ...file.still, url: urlOf(data) })) : makeStill(m, index)
+    const load = file.still ? api.readStill({ id: m.id, index }).then((data) => ({ ...file.still, url: urlOf(data) })) : withContent(m, index, drawStill).then((still) => still && { ...still, url: URL.createObjectURL(still.blob) })
     load.catch(() => stills.delete(key))
     stills.set(key, load)
   }
   return stills.get(key)
 }
 
-// One after another, because each takes a whole video into memory.
-let making = Promise.resolve()
-function makeStill(m, index) {
+// Runs `read` with where the content of a file is. One after another, because each takes a whole file
+// into memory.
+let reading = Promise.resolve()
+function withContent(m, index, read) {
   const known = pictures.get(m.id + '/' + index)
-  const run = making.then(async () => {
+  const run = reading.then(async () => {
     const url = await (known || readContent(m, index))
     try {
-      const still = await drawStill(url)
-      return still && { ...still, url: URL.createObjectURL(still.blob) }
+      return await read(url)
     } finally {
       if (!known) URL.revokeObjectURL(url)
     }
   })
-  making = run.catch(() => {})
+  reading = run.catch(() => {})
   return run
 }
 
-// Adds its opening picture to a video that is about to be sent. Without one, it is still sent.
-async function withStill(file) {
-  if (!file || !isVideo(file)) return file
+// Adds its opening picture to a video that is about to be sent, and its title, length and cover to a
+// sound. Without them, it is still sent.
+async function withDetails(file) {
+  if (!file || !(isVideo(file) || isSound(file))) return file
   let url = null
   try {
     url = URL.createObjectURL(new Blob([unwrap(await window.bridge.readFile(file.path))], { type: file.type }))
-    const still = await drawStill(url)
-    if (!still) return file
-    const { blob, ...size } = still
-    return { ...file, still: { ...size, type: blob.type, data: await base64(blob) } }
+    const pack = async ({ blob, ...size }) => ({ ...size, type: blob.type, data: await base64(blob) })
+    if (isVideo(file)) {
+      const still = await drawStill(url)
+      return still ? { ...file, still: await pack(still) } : file
+    }
+    const about = await readSound(url)
+    if (!about) return file
+    const { cover, ...sound } = about
+    return { ...file, sound, still: cover ? await pack(cover) : undefined }
   } catch (err) {
-    console.log('No still picture:', err.message)
+    console.log('Nothing to show about a file:', err.message)
     return file
   } finally {
     if (url) URL.revokeObjectURL(url)
@@ -2189,7 +2260,7 @@ function onItsWay(m, file, index) {
   return h('div', { class: 'file waiting' }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, text)))
 }
 
-// The content of a picture or a video, which is downloaded if it is not here yet.
+// The content of a picture, a video or a sound, which is downloaded if it is not here yet.
 function loadContent(m, index) {
   const key = m.id + '/' + index
   if (!pictures.has(key)) {
@@ -2257,7 +2328,7 @@ function composer(where, sent) {
     const to = reply
     const made = await newPoll({
       isPicture: (file) => PICTURES.includes(file.type),
-      create: async (args) => api.createPoll({ ...args, file: await withStill(args.file), explanationFile: await withStill(args.explanationFile), ...at, reply: to ? to.id : undefined })
+      create: async (args) => api.createPoll({ ...args, file: await withDetails(args.file), explanationFile: await withDetails(args.explanationFile), ...at, reply: to ? to.id : undefined })
     })
     if (!made) return
     if (reply === to) clearContext()
@@ -2331,7 +2402,7 @@ function composer(where, sent) {
     sendButton.disabled = true
     try {
       if (editing) await apiOf(at).edit({ id: editing.id, text })
-      else await apiOf(at).send({ ...at, text, reply: reply ? reply.id : undefined, files: at.chat ? files : await Promise.all(files.map(withStill)) })
+      else await apiOf(at).send({ ...at, text, reply: reply ? reply.id : undefined, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
       input.value = ''
       files = []
       drawTray()

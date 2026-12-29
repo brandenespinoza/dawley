@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, record, until } = require('./helpers')
+const { inviteFrom, record, silence, until } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -133,6 +133,29 @@ async function main() {
     await bob.locator('.chip').waitFor()
     await bob.getByRole('button', { name: 'Send', exact: true }).click()
     for (const page of [bob, ann]) await page.getByRole('button', { name: 'Play clip.webm' }).locator('img').waitFor()
+
+    // A sound shows its title, cover and length once it is here, and goes on in a community.
+    const song = path.join(dir, 'song.mp3')
+    fs.writeFileSync(song, silence({ seconds: 95, title: 'Harbor Lights', artist: 'The Ferrymen', cover: fs.readFileSync(picture) }))
+    await apps.get('bob').evaluate(({ dialog }, filePaths) => {
+      dialog.showOpenDialog = async () => ({ filePaths })
+    }, [song])
+    await bob.getByRole('button', { name: 'Attach files' }).click()
+    await bob.locator('.chip').waitFor()
+    await bob.getByRole('button', { name: 'Send', exact: true }).click()
+    for (const page of [bob, ann]) {
+      const card = page.getByRole('group', { name: 'Harbor Lights' })
+      await card.locator('img').waitFor()
+      await card.getByText('1:35').waitFor()
+    }
+    await ann.getByRole('button', { name: 'Play Harbor Lights' }).click()
+    await ann.locator('.sound-time', { hasText: /^0:0[1-9] / }).waitFor()
+    await ann.getByRole('button', { name: 'Home', exact: true }).click()
+    const bar = ann.getByRole('group', { name: 'Now playing' })
+    await bar.getByRole('button', { name: /The Ferrymen/ }).click()
+    await ann.getByRole('group', { name: 'Harbor Lights' }).waitFor()
+    await bar.waitFor({ state: 'hidden' })
+    await ann.getByRole('button', { name: 'Pause Harbor Lights' }).click()
 
     // What is written while the other one is away arrives later.
     await quit('ann')

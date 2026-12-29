@@ -231,3 +231,21 @@ test('the still picture of a video comes without the video, and goes with it', o
   await synced(owner, ana, ben)
   for (const c of [core, copy, owner.files]) await until(async () => !(await c.has(from + 4)), 'erased with the message')
 })
+
+test('what is known about a sound comes without it, also when it has no cover', opts, async (t) => {
+  const { root, owner, ana, ben, room } = await start(t)
+  const file = path.join(root, 'song.mp3')
+  fs.writeFileSync(file, box.randomBytes(FILE))
+  const data = box.randomBytes(5000).toString('base64')
+  const still = { type: 'image/jpeg', data, width: 256, height: 256 }
+  const sound = { title: 'Harbor Lights', artist: 'The Ferrymen', length: 215 }
+  const song = { path: file, name: 'song.mp3', type: 'audio/mpeg' }
+  const id = await owner.send({ room, files: [{ ...song, sound, still }, { ...song, sound: { title: 'x'.repeat(500), artist: 7, length: -1 } }, song] })
+  await synced(owner, ana, ben)
+  const { files } = await ana.message(id)
+  t.alike(files.map((f) => f.sound), [sound, { title: 'x'.repeat(200), artist: '', length: null }, null])
+  t.alike(await ana.readStill({ id, index: 0 }), { type: 'image/jpeg', data })
+  const at = await ana._get('file/' + id)
+  t.absent(await (await ana._filesOf(at.device)).has(at.files[0].start), 'the sound itself was not downloaded')
+  for (const index of [0, 1, 2]) t.is((await ana.readImage({ id, index })).data, fs.readFileSync(file).toString('base64'))
+})

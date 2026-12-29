@@ -168,7 +168,7 @@ Admins and the owner can put rooms and channels into sections with names of thei
 
 ## Pictures, files and links of a room
 
-The **i** button above a room or channel shows what it is for, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Other files can be saved from the list, and links open in the browser.
+The **i** button above a room or channel shows what it is for, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Clicking a sound plays it. Other files can be saved from the list, and links open in the browser.
 
 Opening the list downloads nothing. A picture that is not on this computer yet shows as its name. Files in polls are not listed, because one of them can give away the answer to a quiz. Private messages have no such list yet.
 
@@ -269,6 +269,7 @@ The limits of deleting by hand apply here too, see below.
 - Files can be up to 20 MB each, ten to a message.
 - MP4, MOV, M4V and WebM videos play in the app. Which formats inside them work depends on the computer: HEVC, which many iPhones record in, plays on a Mac but not in the Linux build. What does not play can still be saved.
 - A video in a community shows its opening picture before anybody downloads the video. The sender's app makes it, at most 64 KB large, and stores it as one more chunk right after those of the file, so it is erased and passed on with the file. In private messages, each app makes it from the video once that has arrived. Videos sent with version 0.2.1 or earlier show it once they are played.
+- MP3, M4A, AAC, WAV, FLAC, Ogg, Opus and WebM sounds play in the chat, one at a time, and go on while another room or conversation is open. A sound is downloaded only once somebody plays it. In a community, the sender's app reads the title, artist and length and sends them with the message, sealed like the text, and stores the cover like the opening picture of a video. In private messages, each app reads them from the file once that has arrived. Ogg, Opus, WebM, WAV and AAC files show no cover, and the last three no title but the name of the file. Version 0.2.1 and earlier show sounds as files to save.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
@@ -301,6 +302,7 @@ npm run test:ui:moderation
 npm run test:ui:reports
 npm run test:ui:invites
 npm run test:ui:pictures
+npm run test:ui:sound
 npm run test:ui:available
 npm run test:ui:home
 npm run test:ui:private

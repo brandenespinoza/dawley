@@ -343,6 +343,12 @@ dialog form > button { justify-self: start; }
 .person .bio a { color: var(--accent-text); }
 .person .bio.empty { padding: 0; }
 .person-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 6px 0; }
+.person-actions .icon-button { width: 42px; height: 42px; border-radius: 50%; background: var(--fill); color: var(--ink); }
+.person-actions .icon-button:hover { background: var(--hover); }
+#person-message { background: var(--strong); color: var(--strong-ink); }
+#person-message:hover { opacity: 0.85; }
+#person-block { color: var(--danger); }
+#person-block.on { background: var(--danger); color: var(--surface); }
 .person section { width: 100%; padding-top: 14px; border-top: 1px solid var(--line); text-align: left; }
 .person h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--soft); }
 .person section .avatar { border-radius: 11px; }

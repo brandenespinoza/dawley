@@ -806,7 +806,6 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
   if (old && (old.dataset.drawn === drawn || (old.dataset.key === key && old.querySelector('form')))) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
 
-  const button = (id, label, run, kind = 'quiet') => h('button', { type: 'button', id: 'person-' + id, class: 'button ' + kind, onclick: run }, label)
   const panel = h(
     'div',
     { class: 'person' },
@@ -822,11 +821,12 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
         multiline: true,
         save: (value) => app.setBio({ bio: value })
       }),
+    !isMe && about.blocked && h('p', { class: 'bio empty' }, 'You blocked this person.'),
     !isMe && h(
       'div',
       { class: 'person-actions' },
-      !isOpen && (!inCommunity || member) && button('message', 'Message', () => attempt(openChat(key)), ''),
-      button('block', about.blocked ? 'Unblock' : 'Block', () => attempt(blockPerson(app, { key, name }, !about.blocked).then(refresh)), about.blocked ? 'quiet' : 'danger'),
+      !isOpen && (!inCommunity || member) && iconButton('letter', 'Message', () => attempt(openChat(key)), { id: 'person-message' }),
+      iconButton('block', about.blocked ? 'Unblock' : 'Block', () => attempt(blockPerson(app, { key, name }, !about.blocked).then(refresh)), { id: 'person-block', class: 'icon-button' + (about.blocked ? ' on' : '') }),
       actions.length > 0 && iconButton('more', 'Manage ' + name, (e) => menu(e, actions), { id: 'person-manage' })
     ),
     found.length > 0 &&

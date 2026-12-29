@@ -494,11 +494,11 @@ function renderSidebar() {
     h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', {}, `${ROLES[state.me.role]} · ${link}`))
   )
   if (layout.search.value.trim()) return
-  // Without groups of their own there is always a place for channels and one for rooms, so that
+  // Without sections of their own there is always a place for channels and one for rooms, so that
   // admins find out how to add them.
-  const section = (kind, title, empty) => {
-    const rooms = state.rooms.filter((r) => r.kind === kind && !r.group)
-    if (!rooms.length && state.groups.length) return ''
+  const others = (kind, title, empty) => {
+    const rooms = state.rooms.filter((r) => r.kind === kind && !r.section)
+    if (!rooms.length && state.sections.length) return ''
     return h(
       'section',
       {},
@@ -506,8 +506,8 @@ function renderSidebar() {
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, empty)
     )
   }
-  const group = ({ id, name }) => {
-    const rooms = state.rooms.filter((r) => r.group === id).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'channel' ? -1 : 1))
+  const section = ({ id, name }) => {
+    const rooms = state.rooms.filter((r) => r.section === id).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'channel' ? -1 : 1))
     if (!rooms.length && !state.canRunRooms) return ''
     return h(
       'section',
@@ -516,16 +516,16 @@ function renderSidebar() {
         'div',
         { class: 'section-title' },
         h('h2', {}, name),
-        state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => groupMenu(e, id)),
+        state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => sectionMenu(e, id)),
         state.canRunRooms && iconButton('plus', 'Add to ' + name, (e) => menu(e, [{ label: 'New channel', run: () => editRoom('channel', null, id) }, { label: 'New room', run: () => editRoom('room', null, id) }]))
       ),
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, 'Nothing here yet. Add a new room, or edit one to move it here.')
     )
   }
   layout.sidebar.replaceChildren(
-    ...state.groups.map(group),
-    section('channel', 'Channels', state.canRunRooms ? 'Channels are for announcements. Only admins post in them.' : 'No channels yet'),
-    section('room', 'Rooms', state.canRunRooms ? 'Rooms are for conversation. Everyone can post.' : 'No rooms yet')
+    ...state.sections.map(section),
+    others('channel', 'Channels', state.canRunRooms ? 'Channels are for announcements. Only admins post in them.' : 'No channels yet'),
+    others('room', 'Rooms', state.canRunRooms ? 'Rooms are for conversation. Everyone can post.' : 'No rooms yet')
   )
 }
 
@@ -1646,7 +1646,7 @@ function communityMenu(event) {
     state.invites && { label: 'Invite people', run: openInvites },
     state.reports && { label: 'Reports', run: openReports },
     state.canRunRooms && { label: 'Community settings', run: openSettings },
-    state.canRunRooms && { label: 'New group of rooms', run: newGroup },
+    state.canRunRooms && { label: 'New section', run: newSection },
     { label: 'Support this community', run: openCopies },
     {
       label: 'Leave community',
@@ -1696,40 +1696,40 @@ const editProfile = () =>
     submit: (data) => app.setProfile({ name: data.get('name') })
   })
 
-const newGroup = () =>
+const newSection = () =>
   dialog({
-    title: 'New group',
-    body: [h('p', {}, 'Groups put the list of rooms and channels in order, for everyone.'), field('Name', { name: 'name', required: true, maxLength: 64 })],
+    title: 'New section',
+    body: [h('p', {}, 'Sections put the list of rooms and channels in order, for everyone.'), field('Name', { name: 'name', required: true, maxLength: 64 })],
     action: 'Create',
-    submit: (data) => api.addGroup({ name: data.get('name') })
+    submit: (data) => api.addSection({ name: data.get('name') })
   })
 
-function groupMenu(event, id) {
-  const at = state.groups.findIndex((g) => g.id === id)
-  const { name } = state.groups[at]
+function sectionMenu(event, id) {
+  const at = state.sections.findIndex((s) => s.id === id)
+  const { name } = state.sections[at]
   menu(event, [
     {
-      label: 'Rename group',
+      label: 'Rename section',
       run: () =>
         dialog({
-          title: 'Rename group',
+          title: 'Rename section',
           body: [field('Name', { name: 'name', value: name, required: true, maxLength: 64 })],
           action: 'Save',
-          submit: (data) => api.renameGroup({ id, name: data.get('name') })
+          submit: (data) => api.renameSection({ id, name: data.get('name') })
         })
     },
-    at > 0 && { label: 'Move up', run: () => attempt(api.moveGroup({ id, by: -1 })) },
-    at < state.groups.length - 1 && { label: 'Move down', run: () => attempt(api.moveGroup({ id, by: 1 })) },
+    at > 0 && { label: 'Move up', run: () => attempt(api.moveSection({ id, by: -1 })) },
+    at < state.sections.length - 1 && { label: 'Move down', run: () => attempt(api.moveSection({ id, by: 1 })) },
     {
-      label: 'Delete group',
+      label: 'Delete section',
       danger: true,
       run: () =>
         dialog({
-          title: `Delete the group ${name}?`,
+          title: `Delete the section ${name}?`,
           body: [h('p', {}, 'Its rooms and channels stay, with everything in them. They move to the end of the list.')],
           action: 'Delete',
           danger: true,
-          submit: () => api.deleteGroup({ id })
+          submit: () => api.deleteSection({ id })
         })
     }
   ])
@@ -1783,7 +1783,7 @@ const confirmKeep = (keep, count) =>
     submit: () => true
   })
 
-async function editRoom(kind, room, group = room ? room.group : null) {
+async function editRoom(kind, room, section = room ? room.section : null) {
   const limit = keepFields(room && room.keep)
   const id = await dialog({
     title: room ? `Edit ${kind}` : `New ${kind}`,
@@ -1791,15 +1791,15 @@ async function editRoom(kind, room, group = room ? room.group : null) {
       !room && h('p', {}, kind === 'channel' ? 'Only admins post in a channel.' : 'Everyone can post in a room.'),
       field('Name', { name: 'name', value: room ? room.name : '', required: true, maxLength: 64 }),
       field('Description (optional)', { name: 'about', value: room ? room.about : '', maxLength: 300 }),
-      state.groups.length > 0 &&
-        h('label', { class: 'field' }, h('span', {}, 'Group'), h('select', { name: 'group' }, h('option', { value: '' }, 'None'), state.groups.map((g) => h('option', { value: g.id, selected: g.id === group }, g.name)))),
+      state.sections.length > 0 &&
+        h('label', { class: 'field' }, h('span', {}, 'Section'), h('select', { name: 'section' }, h('option', { value: '' }, 'None'), state.sections.map((s) => h('option', { value: s.id, selected: s.id === section }, s.name)))),
       kind === 'channel' && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'comments', checked: room ? room.comments : true }), 'Let members comment on posts'),
       limit.el
     ].filter(Boolean),
     action: room ? 'Save' : 'Create',
     submit: async (data) => {
       const args = { kind, name: data.get('name'), about: data.get('about'), comments: data.has('comments') }
-      if (data.has('group')) args.group = data.get('group') || null
+      if (data.has('section')) args.section = data.get('section') || null
       const keep = limit.read()
       if (!room) return api.createRoom({ ...args, keep })
       if (JSON.stringify(keep) !== JSON.stringify(room.keep || null)) {

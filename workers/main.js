@@ -24,8 +24,8 @@ const COMMUNITY = new Set([
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
   'report', 'countReviewers', 'dismissReports', 'cancelLinkCode', 'saveFile', 'readImage',
-  'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'addGroup', 'renameGroup', 'moveGroup',
-  'deleteGroup'
+  'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'addSection', 'renameSection', 'moveSection',
+  'deleteSection'
 ])
 
 const client = new Client(dir, { ...options, deviceName })

@@ -1,4 +1,4 @@
-// The banner, groups of rooms, profile cards, and the lists of what was shared in a room, in the real app.
+// The banner, sections of rooms, profile cards, and the lists of what was shared in a room, in the real app.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -42,13 +42,13 @@ async function main() {
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
     await button('New room').click()
-    assert.equal(await dialog.getByLabel('Group').count(), 0, 'no groups to choose from yet')
+    assert.equal(await dialog.getByLabel('Section').count(), 0, 'no sections to choose from yet')
     await newRoom('General')
 
-    // Groups.
+    // Sections.
     for (const name of ['The building', 'Neighbors']) {
       await page.locator('.community-name').click()
-      await item('New group of rooms').click()
+      await item('New section').click()
       await dialog.getByLabel('Name').fill(name)
       await dialog.getByRole('button', { name: 'Create' }).click()
       await page.locator('.section-title', { hasText: name }).waitFor()
@@ -62,17 +62,17 @@ async function main() {
     await page.locator('.row', { hasText: 'General' }).click()
     await button('Manage General').click()
     await item('Edit room').click()
-    await dialog.getByLabel('Group').selectOption('Neighbors')
+    await dialog.getByLabel('Section').selectOption('Neighbors')
     await dialog.getByRole('button', { name: 'Save' }).click()
     await page.locator('section[aria-label="Neighbors"] .row', { hasText: 'General' }).waitFor()
     assert.deepEqual(await titles(), ['The building', 'Neighbors'])
     await button('Manage Neighbors').click()
     await item('Move up').click()
-    await until(async () => (await titles())[0] === 'Neighbors', 'the group moves')
+    await until(async () => (await titles())[0] === 'Neighbors', 'the section moves')
     await button('Manage The building').click()
-    await item('Delete group').click()
+    await item('Delete section').click()
     await dialog.getByRole('button', { name: 'Delete' }).click()
-    await until(async () => (await titles()).join() === 'Neighbors,Channels', 'the group is gone, its channel is not')
+    await until(async () => (await titles()).join() === 'Neighbors,Channels', 'the section is gone, its channel is not')
 
     // The banner.
     await page.locator('.community-name').click()
@@ -240,7 +240,7 @@ async function main() {
     await until(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource === 'system'), 'the computer decides again')
 
     assert.deepEqual(problems, [])
-    console.log('The banner, groups, lists and profile cards work.')
+    console.log('The banner, sections, lists and profile cards work.')
   } finally {
     if (ana) await ana.close()
     if (app) await app.close()

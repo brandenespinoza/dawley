@@ -82,6 +82,11 @@ const apps = {},
     await p.locator('.conversation textarea').first().fill(t)
     await p.keyboard.press('Enter')
   }
+  // What is typed while the dialog is still open goes nowhere.
+  const save = async (p) => {
+    await dialog(p).getByRole('button', { name: 'Save' }).click()
+    await dialog(p).waitFor({ state: 'detached' })
+  }
   const create = async (p, name, who) => {
     const f = p.locator('form', { hasText: 'Create community' })
     await f.getByLabel('Community name').fill(name)
@@ -93,6 +98,7 @@ const apps = {},
     await button(p, 'New room').click()
     await dialog(p).getByLabel('Name', { exact: true }).fill('General')
     await dialog(p).getByRole('button', { name: 'Create' }).click()
+    await dialog(p).waitFor({ state: 'detached' })
     await p.locator('.room-title h1', { hasText: 'General' }).waitFor()
   }
   const icon = (p) => p.locator('.rail .tile .avatar:not(.mailbox)')
@@ -140,12 +146,12 @@ const apps = {},
     await choose(o, () => button(o, 'Upload icon').click(), photo)
     await upright(o, dialog(o).getByAltText('Preview'), 'preview')
     await shot(o, '1-preview')
-    await dialog(o).getByRole('button', { name: 'Save' }).click()
+    await save(o)
     await upright(o, icon(o).locator('img'), 'icon')
     step('icon, upright')
     await o.locator('.me').click()
     await choose(o, () => item(o, 'Add your picture').click(), photo)
-    await dialog(o).getByRole('button', { name: 'Save' }).click()
+    await save(o)
     await upright(o, o.locator('.me .avatar img'), 'own')
     await o.locator('.message .avatar img').first().waitFor()
     step('own picture')
@@ -167,7 +173,7 @@ const apps = {},
     step('the second person sees both')
     await a.locator('.me').click()
     await choose(a, () => item(a, 'Add your picture').click(), photo)
-    await dialog(a).getByRole('button', { name: 'Save' }).click()
+    await save(a)
     await say(a, 'Hi Dana')
     const fromAna = o.locator('.message', { hasText: 'Hi Dana' }).locator('.avatar')
     await o.locator('.row', { hasText: 'General' }).click()
@@ -209,7 +215,7 @@ const apps = {},
     step('removed for everyone')
     await a.locator('.me').click()
     await choose(a, () => item(a, /^(Add|Change) your picture$/).click(), photo)
-    await dialog(a).getByRole('button', { name: 'Save' }).click()
+    await save(a)
     await o.locator('.message', { hasText: 'Hi Dana' }).locator('.avatar img').first().waitFor()
     step('she chose another one')
     await settings()

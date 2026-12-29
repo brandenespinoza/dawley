@@ -49,6 +49,7 @@ async function main() {
     await owner.getByRole('button', { name: 'New room' }).click()
     await owner.locator('dialog').getByLabel('Name', { exact: true }).fill('General')
     await owner.locator('dialog').getByRole('button', { name: 'Create' }).click()
+    await owner.locator('dialog').waitFor({ state: 'detached' }) // typing goes nowhere before that
     await owner.locator('.room-title h1', { hasText: 'General' }).waitFor()
     await say(owner, 'Hello from the owner')
     console.log('created a community')

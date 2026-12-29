@@ -253,7 +253,7 @@ The limits of deleting by hand apply here too, see below.
 - A blocked device is let in if the network does not answer, or if whoever lets it in has version 0.1.3 or older. Those versions also can't use a phrase that has blocked a device, so recover with the newest one.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
-- The name, icon, banner and sections of a community are saved together. If two admins change any of them at the same time, or one does while offline, only one of the changes stays, and nobody is told. Rooms of a section that got lost this way are listed under **Channels** and **Rooms**.
+- The name, icon, banner, each section and the order of the sections are saved separately, so admins who change different ones at the same time don't undo each other. If two change the same one, the change that is ordered last stays, and nobody is told. A section that somebody deleted stays deleted.
 - Files can be up to 20 MB each, ten to a message.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.

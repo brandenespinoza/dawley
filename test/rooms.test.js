@@ -2,6 +2,7 @@ const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
 const { setup, until, synced } = require('./helpers')
+const { LEVEL } = require('../lib/rules')
 
 const opts = { timeout: 120000 }
 const names = async (p) => (await p.state()).sections.map((s) => s.name)
@@ -58,6 +59,98 @@ test('admins and the owner put rooms into sections', opts, async (t) => {
   t.is(await sectionOf(mod, repairs), null)
   t.is(await sectionOf(mod, general), null)
   for (const p of all) t.alike(p.errors, [])
+})
+
+test('admins who change the community at once do not undo each other', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, ana, ben] = await community('ana', 'ben')
+  const all = [owner, ana, ben]
+  for (const p of [ana, ben]) await owner.setRole({ key: p.me, role: 'admin' })
+  // One section from before the community had the new rules.
+  const old = 'b'.repeat(32)
+  await owner._appendSealed({ t: 'community' }, { name: 'Test', sections: [{ id: old, name: 'Old' }] })
+  await until(async () => (await owner._meta()).level === LEVEL, 'the new rules apply')
+  const [one, two] = [await owner.addSection({ name: 'One' }), await owner.addSection({ name: 'Two' })]
+  await synced(...all)
+  t.alike(await names(ana), ['Old', 'One', 'Two'])
+  const picture = { type: 'image/webp', data: Buffer.alloc(2000, '1').toString('base64') }
+
+  await ana.swarm.suspend()
+  await ana.setCommunity({ name: 'Harbor Street' })
+  await ana.addSection({ name: 'From Ana' })
+  await ana.renameSection({ id: old, name: 'Older' })
+  await ana.renameSection({ id: two, name: 'Second' })
+  await ben.setIcon({ picture })
+  await ben.setBanner({ picture })
+  await ben.addSection({ name: 'From Ben' })
+  await ben.moveSection({ id: two, by: -2 })
+  await ben.deleteSection({ id: one })
+  await ana.swarm.resume()
+  await synced(...all)
+
+  for (const p of all) {
+    const state = await p.state()
+    t.is(state.community, 'Harbor Street')
+    t.ok(state.hasIcon && state.hasBanner)
+    const list = state.sections.map((s) => s.name)
+    t.alike(list.slice(0, 2), ['Second', 'Older'])
+    t.alike(list.slice(2).sort(), ['From Ana', 'From Ben'])
+    t.alike(list, await names(owner), 'the same order for everyone')
+  }
+
+  // A deleted section does not come back because someone else renames it at the same time.
+  await ana.swarm.suspend()
+  await ana.renameSection({ id: old, name: 'Back' })
+  await ben.deleteSection({ id: old })
+  await ana.swarm.resume()
+  await synced(...all)
+  for (const p of all) t.absent((await names(p)).includes('Back'))
+  for (const p of all) t.alike(p.errors, [])
+})
+
+test('the community can be changed before it has the new rules', opts, async (t) => {
+  const { peer, member } = await setup(t)
+  const owner = await peer('owner', { level: 2 })
+  await owner.create({ community: 'Test', name: 'Owner' })
+  const ana = await member(owner, 'ana')
+  await owner.setRole({ key: ana.me, role: 'admin' })
+  await until(async () => (await owner._meta()).level === 2)
+  await synced(owner, ana)
+  const id = await ana.addSection({ name: 'One' })
+  await ana.addSection({ name: 'Two' })
+  await ana.moveSection({ id, by: 1 })
+  await ana.setCommunity({ name: 'Harbor Street' })
+  await synced(owner, ana)
+  for (const p of [owner, ana]) {
+    t.alike(await names(p), ['Two', 'One'])
+    t.is((await p.state()).community, 'Harbor Street')
+  }
+
+  // And then the owner updates.
+  await owner.stop()
+  const updated = await peer('owner')
+  await until(async () => (await ana._meta()).level === LEVEL, 'the new rules apply')
+  await updated.deleteSection({ id })
+  await updated.addSection({ name: 'Three' })
+  await synced(updated, ana)
+  t.alike(await names(ana), ['Two', 'Three'])
+  t.is((await ana.state()).community, 'Harbor Street')
+})
+
+test('only admins change parts of the community', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, ana] = await community('ana')
+  await until(async () => (await ana._meta()).level === LEVEL, 'the new rules apply')
+  const section = await owner.addSection({ name: 'One' })
+  await synced(owner, ana)
+  await ana._appendSealed({ t: 'community-part', part: 'name' }, { name: 'Mine' })
+  await ana._append({ t: 'community-part', part: 'section', id: section, gone: true })
+  await owner._appendSealed({ t: 'community-part', part: 'other' }, { other: 1 })
+  await owner._appendSealed({ t: 'community-part', part: 'order' }, { order: 'x' })
+  await synced(owner, ana)
+  const state = await owner.state()
+  t.is(state.community, 'Test')
+  t.is(state.sections.length, 1)
 })
 
 test('what another app wrote as sections cannot break the list', opts, async (t) => {

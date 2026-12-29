@@ -1,6 +1,12 @@
+<div align="center">
+
+<img src="docs/images/logo.svg" width="128" height="128" alt="The Dawley logo: a white rat with red eyes">
+
 # Dawley
 
-## Your community shouldn't need a platform's permission to exist.
+### Your community shouldn't need a platform's permission to exist.
+
+</div>
 
 You spend years building a community. Then a platform changes its policy, misreads a report or simply shuts down, and it's gone, along with every conversation in it.
 
@@ -8,7 +14,11 @@ You spend years building a community. Then a platform changes its policy, misrea
 
 **You decide. That's the whole idea.**
 
+<div align="center">
+
 **[Download for Mac](https://github.com/brandenespinoza/dawley/releases/latest)** · [How it works](#a-community-without-a-server) · [How to install it](#install) · [What it can't do](#straight-talk)
+
+</div>
 
 ![A room in Dawley, with replies, reactions and a poll](docs/images/room.png)
 

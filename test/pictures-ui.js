@@ -72,7 +72,7 @@ async function main() {
     await page.locator('.text', { hasText: 'Hello' }).waitFor()
 
     // The community's icon.
-    const inRail = page.locator('.rail .tile .avatar')
+    const inRail = page.locator('.rail .tile .avatar:not(.mailbox)')
     assert.equal(await inRail.textContent(), 'MS')
     await page.locator('.community-name').click()
     await item('Community settings').click()

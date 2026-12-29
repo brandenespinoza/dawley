@@ -3,6 +3,7 @@ const fs = require('fs')
 const path = require('path')
 const { setup, until, texts, forge, synced } = require('./helpers')
 const box = require('../lib/crypto')
+const { LEVEL } = require('../lib/rules')
 
 const opts = { timeout: 120000 }
 const roleOf = async (viewer, peer) =>
@@ -77,6 +78,8 @@ test('roles: a modified app cannot exceed its role', opts, async (t) => {
   await synced(owner, admin, mod, ana)
   await admin.setRole({ key: mod.me, role: 'mod' })
   await synced(owner, admin, mod, ana)
+  // The owner's app raises the level by itself, which would look like a change by someone else.
+  await until(async () => (await owner._meta()).level === LEVEL, 'the owner raises the level')
   const before = { ...(await owner._meta()) }
 
   const key = box.randomBytes(32)

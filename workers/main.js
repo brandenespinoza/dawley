@@ -25,7 +25,8 @@ const COMMUNITY = new Set([
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
   'report', 'countReviewers', 'dismissReports', 'cancelLinkCode', 'saveFile', 'readImage',
   'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'addGroup', 'renameGroup', 'moveGroup',
-  'deleteGroup'
+  'deleteGroup', 'createGroup', 'joinGroup', 'leaveGroup', 'addToGroup', 'blockFromGroup',
+  'unblockFromGroup', 'passGroup', 'setMemberGroups'
 ])
 
 const client = new Client(dir, { ...options, deviceName })

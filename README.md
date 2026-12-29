@@ -20,7 +20,7 @@ You spend years building a community. Then a platform changes its policy, misrea
 
 </div>
 
-![A room in Dawley, with replies, reactions and a poll](docs/images/room.png)
+![A tenants' group in Dawley. Someone asks who can close this group, and the answer is that no company runs it: it lives on the members' own computers.](docs/images/room.png)
 
 > **Dawley is young.** It works, but no real community has relied on it yet. Start with a few people, and tell us what breaks.
 
@@ -55,6 +55,10 @@ Take away the server and you have to replace everything it did: finding people, 
 - **Locks that change.** When someone is banned, the community switches to a new key. They can't read anything sent under it.
 - **Updates that can't be swapped.** The Mac app only installs a new version signed with Dawley's release key. Breaking into the download page isn't enough.
 
+And your members can keep it going. Anyone can choose **Support this community** to keep copies of its files, so that they stay within reach when whoever posted them is offline. You decide how much space to give. It's off until you turn it on, because you'd be storing files you haven't seen.
+
+![Support this community: a member keeps copies of the community's files and sets how much space they may use](docs/images/copies.png)
+
 ## Your community, your rules
 
 Censorship-resistant doesn't mean anything goes. It means that the people who run a community are the ones who moderate it, not a distant company or an algorithm. Dawley gives them real tools to do it.
@@ -65,7 +69,7 @@ Censorship-resistant doesn't mean anything goes. It means that the people who ru
 - **Bans that stick to the person.** Mods can ban a member and delete everything they posted. No invite code lets that identity back in until an admin or the owner says so.
 - **You hold the door.** Decide who can invite: just you, your admins too, or everyone.
 
-![The member list, with roles and the options to promote or remove someone](docs/images/members.png)
+![A rental scam, reported by two members. The owner can dismiss the report or remove the post.](docs/images/reports.png)
 
 With that control comes responsibility. The law still applies to you and your members, and no platform is cleaning up behind you. Reports go to your own team, not to the makers of Dawley or to any authority.
 
@@ -75,13 +79,9 @@ With that control comes responsibility. The law still applies to you and your me
 
 Everyone can post in a room. Only admins and the owner post in a channel, and members can react and comment. Share pictures and files, reply, edit, pin what matters, and search it all later.
 
-![An announcement channel with a pinned post, reactions and comments](docs/images/channel.png)
-
 ### Polls that settle things
 
 Ask a question with up to 12 answers, set a deadline, or turn it into a quiz. Everyone can see who voted for what.
-
-![A poll about the next workshop, with the results](docs/images/poll.png)
 
 ### Private messages, just between two people
 
@@ -89,12 +89,13 @@ Write to anyone you share a community with. Your first message is a request, and
 
 If the other person is offline, your message can wait on the computers of owners and admins, in a community you share or another one they belong to. It's sealed so that only its recipient can read it. Pictures and files, up to 20 MB each, take no detours: once your request is accepted, they go straight from your computer to the other person's.
 
+![A private conversation in dark mode, with a file that has been delivered](docs/images/private.png)
+
 ### And the rest
 
 - **Several communities in one app.** Own one, join others, and be the same person in all of them.
 - **Up to ten devices each.** Link another computer with a one-time code.
 - **Messages that clean up after themselves.** Give any room or channel a time limit.
-- **Members who pitch in.** Anyone can choose **Support this community** to keep copies of its files, so that they stay within reach when whoever posted them is offline. It's off until you turn it on, because you'd be storing files you haven't seen.
 - **A clean exit.** Anyone who leaves can take down everything they posted.
 - **Your own look.** Community icons and profile pictures.
 - **No ads.**

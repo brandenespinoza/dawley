@@ -1,4 +1,4 @@
-// The banner, groups of rooms, and the lists of what was shared in a room, in the real app.
+// The banner, groups of rooms, profile cards, and the lists of what was shared in a room, in the real app.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -133,8 +133,49 @@ async function main() {
     await page.getByText('No links here yet.').waitFor()
     await page.getByRole('heading', { name: 'About this channel' }).waitFor()
 
+    // Profile cards.
+    await ana.setProfile({ name: 'Ana Ruiz', ts: (await ana._self()).profile.ts + 1, bio: 'I fix bikes. See https://example.org/bikes', bioTime: Date.now() })
+    await page.locator('.row', { hasText: 'General' }).click()
+    await button('Close').click()
+    await page.locator('.byline .name', { hasText: 'Ana Ruiz' }).first().click()
+    const card = page.locator('.person')
+    await card.getByText('I fix bikes.').waitFor()
+    assert.equal(await card.locator('.role').textContent(), 'Member')
+    assert.equal(await card.getByRole('link').getAttribute('href'), 'https://example.org/bikes')
+    await shot('5-card')
+    await button('Manage Ana Ruiz').click()
+    await item('Remove their text').click()
+    await dialog.getByRole('button', { name: 'Remove' }).click()
+    await card.getByText('I fix bikes.').waitFor({ state: 'detached' })
+    await card.getByRole('button', { name: 'Block' }).click()
+    await dialog.getByRole('button', { name: 'Block' }).click()
+    await card.getByRole('button', { name: 'Unblock' }).click()
+    await card.getByRole('button', { name: 'Block', exact: true }).waitFor()
+
+    // From the members and back, and the person's own.
+    await page.locator('.members-button').click()
+    await page.locator('.members .name', { hasText: 'Dana Fox' }).click()
+    await card.getByRole('button', { name: 'Write something' }).click()
+    await dialog.getByLabel('A few words about yourself').fill('I run this place.')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await card.getByText('I run this place.').waitFor()
+    await until(async () => (await ana.state()).members.some((m) => m.bio === 'I run this place.'), 'Ana sees it')
+    await button('Back').click()
+    await page.getByRole('heading', { name: 'Members', exact: true }).first().waitFor()
+
+    // In a private conversation.
+    await page.locator('.members .name', { hasText: 'Ana Ruiz' }).click()
+    await card.getByRole('button', { name: 'Message' }).click()
+    await page.locator('.chat-panel', { hasText: 'Your first message is a request' }).waitFor()
+    await button('About Ana Ruiz').click()
+    await card.getByRole('button', { name: 'Maple Street' }).waitFor()
+    assert.equal(await card.getByRole('button', { name: 'Message' }).count(), 0, 'it is open already')
+    await shot('6-card-private')
+    await card.getByRole('button', { name: 'Maple Street' }).click()
+    await page.locator('.community-name').waitFor()
+
     assert.deepEqual(problems, [])
-    console.log('The banner, groups and lists work.')
+    console.log('The banner, groups, lists and profile cards work.')
   } finally {
     if (ana) await ana.close()
     if (app) await app.close()

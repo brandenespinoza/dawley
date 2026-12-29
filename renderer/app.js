@@ -1,6 +1,6 @@
 import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, choosePicture, fillPicture } from './pictures.js'
-import { createMailbox, deletePrivate } from './chats.js'
+import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { logo } from './logo.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
@@ -32,7 +32,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab }, { kind: 'person', key, name, back } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
 const pictures = new Map()
@@ -207,7 +207,7 @@ async function render() {
   shell.stage.replaceChildren(SCREENS[next]())
 }
 
-const getMailbox = () => (mailbox = mailbox || createMailbox({ app, attempt, messageView, person: face, preview, refresh }))
+const getMailbox = () => (mailbox = mailbox || createMailbox({ app, attempt, messageView, person: face, drawPerson, preview, refresh }))
 
 const openChat = (key) => {
   open({ id: MAILBOX })
@@ -563,6 +563,7 @@ async function openMessage(m) {
 
 async function select(id, panel) {
   if (id !== selected || panel) side = panel || (side && side.kind !== 'comments' ? side : null)
+  if (side && side.back && side.back.kind === 'comments' && id !== selected) side.back = null
   selected = id
   await refresh()
 }
@@ -608,6 +609,7 @@ async function renderSide() {
   if (side.kind === 'members') return renderMembers()
   if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'about') return renderAbout()
+  if (side.kind === 'person') return drawPerson(layout.side, side, closeSide)
   if (side.kind === 'devices') return renderDevices()
   if (side.kind === 'invites') return renderInvites()
   if (side.kind === 'settings') return renderSettings()
@@ -706,6 +708,76 @@ async function renderAbout() {
   if (again) again.focus()
 }
 
+// Opens the card about somebody, with a way back to the panel that it covers.
+function openPerson(key, name) {
+  if (community === MAILBOX) return getMailbox().showPerson(key)
+  const back = side && (side.kind === 'person' ? side.back : side)
+  side = { kind: 'person', key, name, back }
+  refresh()
+}
+
+const nameButton = (name, key, ...content) => h('button', { type: 'button', class: 'name', title: 'About ' + name, onclick: () => openPerson(key, name) }, content.length ? content : h('strong', {}, name))
+
+// Who somebody is: picture, name, role here, what they wrote about themselves, and the communities
+// that they share with this person. `isOpen` says that their conversation is on screen.
+async function drawPerson(box, { key, name: known, back, isOpen }, close) {
+  const about = await app.person({ key })
+  if (box === layout?.side && !(side && side.kind === 'person' && side.key === key)) return
+  const inCommunity = state.status === 'ready'
+  const member = inCommunity && state.members.find((m) => m.key === key)
+  const isMe = client.self !== null && client.self.key === key
+  const name = member ? member.name : inCommunity ? known : about.name
+  const bio = member ? member.bio : inCommunity ? '' : about.bio
+  const shared = isMe ? [] : about.shared
+  const found = shared.map((c) => client.communities.find((o) => o.id === c.id)).filter(Boolean)
+  const actions = member ? memberActions(member) : []
+  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label)])
+  const old = box.querySelector('.person')
+  if (old && old.dataset.drawn === drawn) return
+  const focused = old && old.contains(document.activeElement) && document.activeElement.id
+
+  const button = (id, label, run, kind = 'quiet') => h('button', { type: 'button', id: 'person-' + id, class: 'button ' + kind, onclick: run }, label)
+  const panel = h(
+    'div',
+    { class: 'person' },
+    face(name, key),
+    h('h3', {}, name),
+    inCommunity && h('span', { class: 'role' }, member ? ROLES[member.role] : 'No longer a member'),
+    bio && h('p', { class: 'bio' }, rich(bio)),
+    isMe && !bio && h('p', { class: 'bio empty' }, inCommunity && state.bioRemoved ? 'Your text was removed from this community by a mod, an admin or the owner. You can write another one.' : 'You have not written anything about yourself yet.'),
+    h(
+      'div',
+      { class: 'person-actions' },
+      isMe && button('bio', client.bio ? 'Edit text' : 'Write something', editBio, ''),
+      isMe && button('picture', client.hasPicture ? 'Change picture' : 'Add picture', changePicture),
+      isMe && button('name', 'Change name', editProfile),
+      !isMe && !isOpen && (!inCommunity || member) && button('message', 'Message', () => attempt(openChat(key)), ''),
+      !isMe && button('block', about.blocked ? 'Unblock' : 'Block', () => attempt(blockPerson(app, { key, name }, !about.blocked).then(refresh)), about.blocked ? 'quiet' : 'danger'),
+      actions.length > 0 && iconButton('more', 'Manage ' + name, (e) => menu(e, actions), { id: 'person-manage' })
+    ),
+    found.length > 0 &&
+      h(
+        'section',
+        {},
+        h('h4', {}, 'Communities you are both in'),
+        found.map((c) => h('button', { type: 'button', class: 'row chat-row', onclick: () => show(c.id) }, emblem(c, c.community), h('strong', {}, c.community)))
+      )
+  )
+  panel.dataset.drawn = drawn
+  box.replaceChildren(
+    h(
+      'header',
+      { class: 'side-header' },
+      back && iconButton('back', 'Back', () => ((side = back), refresh())),
+      h('h2', {}, isMe ? 'About you' : 'About this person'),
+      iconButton('close', 'Close', close)
+    ),
+    panel
+  )
+  const again = focused && document.getElementById(focused)
+  if (again) again.focus()
+}
+
 async function renderPolls() {
   const polls = selected ? await api.polls({ room: selected }) : []
   if (!side || side.kind !== 'polls') return
@@ -743,8 +815,7 @@ function renderMembers() {
     return h(
       'li',
       {},
-      face(m.name, m.key),
-      h('span', { class: 'member-text' }, h('strong', {}, m.name + (m.key === state.me.key ? ' (you)' : ''))),
+      nameButton(m.name, m.key, face(m.name, m.key), h('strong', {}, m.name + (m.key === state.me.key ? ' (you)' : ''))),
       m.key !== state.me.key && iconButton('chat', 'Message ' + m.name, () => attempt(openChat(m.key))),
       items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
     )
@@ -1006,15 +1077,17 @@ function memberActions(m) {
     if (m.role !== 'user') items.push({ label: `Remove as ${m.role}`, run: () => setRole('user') })
   }
   if (state.isOwner) items.push({ label: 'Transfer ownership', run: () => transfer(m) })
-  if (m.canRemovePicture) items.push({ label: 'Remove their picture', danger: true, run: () => removePictureOf(m) })
+  if (m.canRemovePicture) items.push({ label: `Remove their ${shownOf(m)}`, danger: true, run: () => removePictureOf(m) })
   if (m.canRemove) items.push({ label: 'Remove and ban', danger: true, run: () => removeMember(m) })
   return items
 }
 
+const shownOf = (m) => (!m.bio ? 'picture' : m.picture ? 'picture and text' : 'text')
+
 const removePictureOf = (m) =>
   dialog({
-    title: `Remove the picture of ${m.name}?`,
-    body: [h('p', {}, `It disappears for everyone in ${state.community}. Their other communities still show it, and they can choose another one here.`)],
+    title: `Remove the ${shownOf(m)} of ${m.name}?`,
+    body: [h('p', {}, `This is for everyone in ${state.community}. Their other communities still show what they had, and they can set something new here.`)],
     action: 'Remove',
     danger: true,
     submit: () => api.removePicture({ key: m.key })
@@ -1422,6 +1495,7 @@ function copyButton(code) {
 
 const accountMenu = (event) =>
   menu(event, [
+    { label: 'Your profile', run: () => openPerson(state.me.key, state.me.name) },
     { label: 'Change your name', run: editProfile },
     { label: client.hasPicture ? 'Change your picture' : 'Add your picture', run: changePicture },
     client.hasPicture && { label: 'Remove your picture', run: dropPicture },
@@ -1522,6 +1596,14 @@ function groupMenu(event, id) {
     }
   ])
 }
+
+const editBio = () =>
+  dialog({
+    title: 'About you',
+    body: [field('A few words about yourself', { name: 'bio', multiline: true, rows: 4, value: client.bio, maxLength: 300 }), h('p', {}, 'People in all your communities can read it. Leave it empty to remove it.')],
+    action: 'Save',
+    submit: (data) => app.setBio({ bio: data.get('bio') })
+  })
 
 const roomMenu = (event, room) =>
   menu(event, [
@@ -1708,7 +1790,7 @@ function removedRow(m, grouped) {
 }
 
 const byline = (m) =>
-  h('div', { class: 'byline' }, h('strong', {}, m.name), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts)))
+  h('div', { class: 'byline' }, nameButton(m.name, m.from), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts)))
 
 const deleteMessage = (m) =>
   dialog({
@@ -1758,7 +1840,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
   return h(
     'article',
     { class: 'message' + (grouped ? ' grouped' : '') + (m.own ? ' own' : ''), oncontextmenu: (e) => !String(getSelection()) && openMenu(e) },
-    grouped ? h('span', { class: 'avatar-space' }) : face(m.name, m.from),
+    grouped ? h('span', { class: 'avatar-space' }) : h('button', { type: 'button', class: 'face', tabIndex: -1, 'aria-hidden': 'true', onclick: () => openPerson(m.from, m.name) }, face(m.name, m.from)),
     h(
       'div',
       { class: 'message-body' },

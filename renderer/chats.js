@@ -2,9 +2,22 @@
 
 import { h, iconButton, dialog, menu, when } from './dom.js'
 
+// Blocks somebody's private messages after asking, or lets them through again.
+export async function blockPerson(app, { key, name }, on) {
+  if (!on) return app.chatBlock({ key, on })
+  return dialog({
+    title: `Block ${name}?`,
+    body: [h('p', {}, 'Nothing they write to you reaches you, and what they write while blocked does not arrive later either. They are not told. They still see you in communities you are both in.')],
+    action: 'Block',
+    danger: true,
+    submit: () => app.chatBlock({ key, on })
+  })
+}
+
 // `app` takes requests, `messageView` makes the message list, `person` shows a picture, `preview`
 // shortens a message, and `refresh` draws everything again.
-export function createMailbox({ app, attempt, messageView, person, preview, refresh }) {
+// `drawPerson` fills a panel with the card about somebody.
+export function createMailbox({ app, attempt, messageView, person, drawPerson, preview, refresh }) {
   let el = null
   let selected = null // the person whose conversation is open
   let current = null // that conversation, without its messages
@@ -14,6 +27,8 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
   const list = h('div', { class: 'sidebar-body' })
   const header = h('header', { class: 'room-header' })
   const panel = h('div', { class: 'chat-panel' })
+  const side = h('aside', { class: 'side', hidden: true })
+  let about = null // the person whose card is open
   const view = messageView(() => (selected ? { chat: selected } : null))
 
   // What the message list calls to read and change this conversation. It has the names that the
@@ -53,7 +68,8 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
         h('div', { class: 'sidebar-top chat-top' }, h('h1', {}, 'Messages'), iconButton('more', 'Message settings', settingsMenu)),
         list
       ),
-      h('main', { class: 'conversation' }, header, view.el, panel)
+      h('main', { class: 'conversation' }, header, view.el, panel),
+      side
     )
     return el
   }
@@ -85,7 +101,14 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
     drawHeader()
     await view.update()
     drawPanel()
+    if (about !== selected && !(client.self && about === client.self.key)) about = null
+    side.hidden = !about
+    if (about) await drawPerson(side, { key: about, isOpen: true }, closeAbout)
+    else side.replaceChildren()
   }
+
+  const closeAbout = () => ((about = null), refresh())
+  const showPerson = (key) => ((about = key), refresh())
 
   function drawList() {
     const section = (title, chats) => chats.length > 0 && h('section', {}, h('div', { class: 'section-title' }, h('h2', {}, title)), chats.map(row))
@@ -128,7 +151,7 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
     if (!current) return header.replaceChildren(h('h1', {}, 'Messages'))
     const { key, name, shared, status } = current
     header.replaceChildren(
-      person(name, key),
+      h('button', { type: 'button', class: 'face', title: 'About ' + name, 'aria-label': 'About ' + name, onclick: () => showPerson(key) }, person(name, key)),
       h('div', { class: 'room-title' }, h('h1', {}, name), h('p', {}, shared.length ? 'Also in ' + shared.join(', ') : 'Not in any of your communities')),
       iconButton('more', 'Manage conversation', (e) =>
         menu(e, [
@@ -161,15 +184,7 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
   }
 
   function block(on) {
-    const key = selected
-    if (!on) return act(app.chatBlock({ key, on }))
-    return dialog({
-      title: `Block ${current.name}?`,
-      body: [h('p', {}, 'Nothing they write to you reaches you, and what they write while blocked does not arrive later either. They are not told. They still see you in communities you are both in.')],
-      action: 'Block',
-      danger: true,
-      submit: () => app.chatBlock({ key, on })
-    }).then(refresh)
+    return act(blockPerson(app, current, on))
   }
 
   // Nobody can look into private messages, so this can only block, and say who else can help.
@@ -225,7 +240,7 @@ export function createMailbox({ app, attempt, messageView, person, preview, refr
     return refresh()
   }
 
-  return { get el() { return el || build() }, render, open, talk, selected: () => selected }
+  return { get el() { return el || build() }, render, open, showPerson, talk, selected: () => selected }
 }
 
 const CYBERTIPLINE = 'https://report.cybertip.org'

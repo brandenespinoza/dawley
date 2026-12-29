@@ -105,7 +105,7 @@ Up to three of those computers get a copy, because any of them can go offline. T
 | Report messages that they cannot delete | | yes | yes | yes |
 | Review reports about messages that they can delete | yes | yes | yes | |
 | Remove and ban members, with or without everything they posted | yes | yes | yes | |
-| Remove the picture of someone whose role is not above theirs | yes | yes | yes | |
+| Remove the picture and text of someone whose role is not above theirs | yes | yes | yes | |
 | See the ban list and unban people | yes | yes | | |
 | See that a message was removed, and by whom | yes | yes | | |
 | Pin in rooms | yes | yes | yes | |
@@ -164,10 +164,17 @@ Opening the list downloads nothing. A picture that is not on this computer yet s
 - **Community icon.** Admins and the owner upload, change or remove it under **Community settings**. Every member sees it in their list of communities.
 - **Community banner.** Admins and the owner upload, change or remove it in the same place. Every member sees it above the list of rooms, unless their window is very low. The app cuts out the middle and makes it at most 960 by 456 pixels.
 - **Your picture.** Click your name, then **Add your picture**. You set it once, and it shows beside your name in all your communities and on all your devices. Only you can set it.
-- **Removing somebody's picture.** Mods, admins and the owner can do that from the member list, without banning the person. It covers only that community, and does not work on someone with a higher role. The person can choose another picture.
+- **Removing somebody's picture.** Mods, admins and the owner can do that from the member list, without banning the person. It covers only that community, and does not work on someone with a higher role. The person can choose another picture. It also removes what they wrote about themselves, see below.
 - For icons and pictures of people, the app cuts out the middle square and makes it at most 256 pixels wide. Cutting also drops hidden details of a photo, such as where it was taken.
 - Every member's app fetches the pictures as soon as it can, so they reach people while whoever set them is offline. Without a picture, the initials show.
 - A picture that was changed or removed disappears at once, and is erased from members' devices about a minute later, or when they are next online. The same goes for the picture of someone who leaves or is banned.
+
+## Profile cards
+
+Clicking a name or picture opens a card about the person: a larger picture, their role in this community, a few words about themselves, and buttons to message or block them. It also lists the communities that both people are in. It never names others.
+
+- Everybody can write up to 300 characters about themselves, on their own card or under **Your profile** in the menu of their name. Like the name and picture, the text is the same in all their communities and on all their devices.
+- Mods, admins and the owner can remove the text of somebody whose role is not above theirs, in their community only. This and the picture go together: whoever has both loses both, and can set them again.
 
 ## Moderating posts and people
 
@@ -245,7 +252,7 @@ The limits of deleting by hand apply here too, see below.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
-- Version 0.2.0 and earlier do not show banners, groups or lists of files. If an admin renames a community or changes its icon with such a version, its banner and groups are gone, and editing a room takes it out of its group. An always-on peer with such a version does not pass banners on.
+- Version 0.2.0 and earlier do not show banners, groups, lists of files or profile cards. Changing the name or picture with such a version drops the text about the person. If an admin renames a community or changes its icon with such a version, its banner and groups are gone, and editing a room takes it out of its group. An always-on peer with such a version does not pass banners on.
 - Every member needs a version that knows the community's rules. A change to `lib/rules.js` raises `LEVEL` there and has no effect until the owner's app has the new version. From then on, older versions stop and show that they need an update, and go on where they stopped once they have it. Versions up to 0.1.2 don't stop, and their stored history can get out of step for good.
 
 ## How it is put together

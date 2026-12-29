@@ -134,13 +134,13 @@ dialog form > button { justify-self: start; }
 /* Main screen */
 .layout { display: flex; height: 100%; background: var(--surface); }
 .sidebar { width: 260px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
-.sidebar-top { display: grid; gap: 10px; padding: 14px 12px 6px; }
+.sidebar-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 12px 6px; }
 .community-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 38px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; text-align: left; }
 .community-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .community-name:hover { background: var(--hover); }
 .search { position: relative; display: block; }
 .search svg { position: absolute; top: 12px; left: 13px; width: 17px; height: 17px; color: var(--soft); pointer-events: none; }
-.search input { padding-left: 38px; }
+.search input { padding-right: 8px; padding-left: 38px; }
 .sidebar-body { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
 .section-title { display: flex; align-items: center; min-height: 34px; margin-top: 8px; padding-left: 10px; }
 .section-title h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--soft); }
@@ -173,7 +173,8 @@ dialog form > button { justify-self: start; }
 .avatar.pictured { background: none; }
 .avatar img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .settings .avatar { border-radius: 11px; }
-.icon-actions { display: flex; gap: 6px; width: 100%; padding-left: 48px; }
+.icon-actions { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.icon-actions .button { white-space: nowrap; }
 .picture-preview { justify-self: center; width: 128px; height: 128px; }
 .picture-preview img { display: block; width: 100%; height: 100%; border-radius: 28%; object-fit: cover; }
 .picture-preview.round img { border-radius: 50%; }
@@ -326,12 +327,17 @@ dialog form > button { justify-self: start; }
   * { animation: none !important; transition: none !important; }
 }
 
+/* Beside a panel there would be hardly any room left for the messages. */
+@media (max-width: 860px) {
+  .layout { position: relative; }
+  .side { position: absolute; z-index: 2; top: 0; right: 0; bottom: 0; width: min(320px, 100%); box-shadow: -8px 0 32px rgb(20 12 8 / 16%); }
+}
+
 /* The community's banner */
 .banner { aspect-ratio: 960 / 456; overflow: hidden; border-radius: 14px; background: var(--fill); }
 .banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .picture-preview.wide { width: 100%; height: auto; aspect-ratio: 960 / 456; }
 .picture-preview.wide img { border-radius: 14px; }
-.icon-actions.wide { padding-left: 0; }
 /* In a low window the rooms need the space. */
 @media (max-height: 600px) {
   .banner { display: none; }

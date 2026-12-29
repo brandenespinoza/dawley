@@ -123,7 +123,7 @@ async function main() {
     await thumb.click()
     await page.locator('.message.flash', { hasText: 'Flyer and agenda' }).waitFor()
     await button('Files').click()
-    await page.getByTitle('Save agenda.pdf').waitFor()
+    await page.getByTitle('Save agenda.pdf (').waitFor()
     assert.equal(await page.locator('.shared').count(), 1)
     await shot('3-files')
     await button('Links').click()

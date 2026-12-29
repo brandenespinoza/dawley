@@ -657,7 +657,7 @@ async function renderAbout() {
     const from = `${item.name}, ${when(item.ts)}`
     const find = iconButton('chat', 'Show the message', () => show(item))
     if (tab === 'links') return h('li', { class: 'shared' }, h('a', { class: 'shared-main', href: item.url, target: '_blank', rel: 'noreferrer', title: item.url }, icon('link'), h('span', {}, h('strong', {}, item.url.replace(/^https?:\/\/(www\.)?/, '')), h('small', {}, from))), find)
-    return h('li', { class: 'shared' }, h('button', { type: 'button', class: 'shared-main', title: `Save ${item.file.name}`, onclick: () => saveFile(item, item.index, item.file) }, icon('file'), h('span', {}, h('strong', {}, item.file.name), h('small', {}, `${bytes(item.file.size)} · ${from}`))), find)
+    return h('li', { class: 'shared' }, h('button', { type: 'button', class: 'shared-main', title: `Save ${item.file.name} (${bytes(item.file.size)})`, onclick: () => saveFile(item, item.index, item.file) }, icon('file'), h('span', {}, h('strong', {}, item.file.name), h('small', {}, from))), find)
   }
   const tile = (item) => {
     const label = `${item.file.name}, from ${item.name}, ${when(item.ts)}`
@@ -1327,7 +1327,7 @@ function renderSettings() {
       h('span', { class: 'member-text' }, h('strong', {}, 'Banner'), h('small', {}, 'A wide picture above the rooms')),
       h(
         'div',
-        { class: 'icon-actions wide' },
+        { class: 'icon-actions' },
         h('button', { type: 'button', class: 'button quiet small', id: 'change-banner', onclick: changeBanner }, state.hasBanner ? 'Change banner' : 'Upload banner'),
         state.hasBanner && h('button', { type: 'button', class: 'button danger small', id: 'remove-banner', onclick: removeBanner }, 'Remove banner')
       )

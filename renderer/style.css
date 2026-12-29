@@ -348,6 +348,27 @@ dialog form > button { justify-self: start; }
 .person section .avatar { border-radius: 11px; }
 .person section strong { align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* The person's own card */
+.own-picture { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; }
+.own-picture .avatar { width: 112px; height: 112px; font-size: 36px; }
+.own-picture:hover .avatar { opacity: 0.85; }
+.camera { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 34px; height: 34px; border: 3px solid var(--surface); border-radius: 50%; background: var(--strong); color: var(--strong-ink); }
+.camera svg { width: 16px; height: 16px; }
+/* As much room on the left as the pencil takes on the right, so that the text stays in the middle. */
+.editable { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; }
+.editable > :first-child:not(form) { min-width: 0; margin-left: 30px; }
+.editable > .icon-button { width: 28px; height: 28px; color: var(--soft); }
+.editable > .icon-button svg { width: 15px; height: 15px; }
+.editable.bio > .icon-button { align-self: flex-start; }
+.editable form { width: 100%; }
+.editable input:not([type='checkbox']), .editable textarea { display: block; width: 100%; max-height: 220px; text-align: center; }
+.editable.name input:not([type='checkbox']) { padding: 5px 10px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+.editable textarea { font-size: 14.5px; }
+.editable-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.editable-actions small { flex: 1; text-align: left; }
+.editable-actions .icon-button { width: 30px; height: 30px; }
+.editable-actions [type='submit'] { background: var(--strong); color: var(--strong-ink); }
+
 /* Beside a panel there would be hardly any room left for the messages. */
 @media (max-width: 860px) {
   .layout { position: relative; }

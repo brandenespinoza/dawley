@@ -718,6 +718,74 @@ function openPerson(key, name) {
 
 const nameButton = (name, key, ...content) => h('button', { type: 'button', class: 'name', title: 'About ' + name, onclick: () => openPerson(key, name) }, content.length ? content : h('strong', {}, name))
 
+// The person's own picture, with a camera on it to choose another one.
+function ownPicture(name, key) {
+  const label = client.hasPicture ? 'Change your picture' : 'Add your picture'
+  const press = (e) => (client.hasPicture ? menu(e, [{ label: 'Choose another picture', run: changePicture }, { label: 'Remove picture', danger: true, run: dropPicture }]) : changePicture())
+  return h('button', { type: 'button', class: 'own-picture', id: 'person-picture', title: label, 'aria-label': label, onclick: press }, face(name, key), h('span', { class: 'camera' }, icon('camera')))
+}
+
+// Something the person wrote, with a pencil beside it. That turns it into a field in the same
+// place. Enter saves, in a longer text with Command or Ctrl, and Escape leaves it as it was.
+function editable(id, shown, { label, value, max, multiline, save }) {
+  const box = h('div', { class: 'editable ' + id })
+  const show = () => box.replaceChildren(shown, iconButton('pencil', 'Edit ' + label.toLowerCase(), edit, { id: 'person-' + id }))
+  const cancel = () => {
+    show()
+    box.querySelector('.icon-button').focus()
+    refresh() // what arrived meanwhile
+  }
+  function edit() {
+    const fit = () => {
+      if (!multiline) return
+      input.style.height = 'auto'
+      input.style.height = input.scrollHeight + 2 + 'px'
+      count.textContent = `${input.value.length} of ${max}`
+    }
+    const input = h(multiline ? 'textarea' : 'input', { name: id, 'aria-label': label, value, maxLength: max, required: !multiline, autocomplete: 'off', oninput: fit })
+    const count = h('small', {})
+    const form = h(
+      'form',
+      {
+        async onsubmit(e) {
+          e.preventDefault()
+          if (form.inert) return
+          form.inert = true
+          try {
+            await save(input.value)
+          } catch (err) {
+            form.inert = false
+            input.focus()
+            return toast(err.message)
+          }
+          form.replaceWith(shown) // so that the refresh draws the new text
+          await refresh()
+          const pencil = document.getElementById('person-' + id)
+          if (pencil) pencil.focus()
+        },
+        onkeydown(e) {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation() // or it closes the card
+            cancel()
+          } else if (multiline && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            form.requestSubmit()
+          }
+        }
+      },
+      input,
+      h('div', { class: 'editable-actions' }, count, iconButton('close', 'Cancel', cancel), iconButton('check', 'Save', null, { type: 'submit' }))
+    )
+    box.replaceChildren(form)
+    input.focus()
+    if (!multiline) input.select()
+    fit()
+  }
+  show()
+  return box
+}
+
 // Who somebody is: picture, name, role here, what they wrote about themselves, and the communities
 // that they share with this person. `isOpen` says that their conversation is on screen.
 async function drawPerson(box, { key, name: known, back, isOpen }, close) {
@@ -733,26 +801,31 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
   const actions = member ? memberActions(member) : []
   const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label)])
   const old = box.querySelector('.person')
-  if (old && old.dataset.drawn === drawn) return
+  // Nothing may replace what the person is writing.
+  if (old && (old.dataset.drawn === drawn || (old.dataset.key === key && old.querySelector('form')))) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
 
   const button = (id, label, run, kind = 'quiet') => h('button', { type: 'button', id: 'person-' + id, class: 'button ' + kind, onclick: run }, label)
   const panel = h(
     'div',
     { class: 'person' },
-    face(name, key),
-    h('h3', {}, name),
+    isMe ? ownPicture(name, key) : face(name, key),
+    isMe ? editable('name', h('h3', {}, name), { label: 'Your name', value: client.name, max: 48, save: (value) => app.setProfile({ name: value }) }) : h('h3', {}, name),
     inCommunity && h('span', { class: 'role' }, member ? ROLES[member.role] : 'No longer a member'),
-    bio && h('p', { class: 'bio' }, rich(bio)),
-    isMe && !bio && h('p', { class: 'bio empty' }, inCommunity && state.bioRemoved ? 'Your text was removed from this community by a mod, an admin or the owner. You can write another one.' : 'You have not written anything about yourself yet.'),
-    h(
+    !isMe && bio && h('p', { class: 'bio' }, rich(bio)),
+    isMe &&
+      editable('bio', bio ? h('p', { class: 'bio' }, rich(bio)) : h('p', { class: 'bio empty' }, inCommunity && state.bioRemoved ? 'Your text was removed from this community by a mod, an admin or the owner. You can write another one.' : 'Add a few words about yourself'), {
+        label: 'About you',
+        value: client.bio,
+        max: 300,
+        multiline: true,
+        save: (value) => app.setBio({ bio: value })
+      }),
+    !isMe && h(
       'div',
       { class: 'person-actions' },
-      isMe && button('bio', client.bio ? 'Edit text' : 'Write something', editBio, ''),
-      isMe && button('picture', client.hasPicture ? 'Change picture' : 'Add picture', changePicture),
-      isMe && button('name', 'Change name', editProfile),
-      !isMe && !isOpen && (!inCommunity || member) && button('message', 'Message', () => attempt(openChat(key)), ''),
-      !isMe && button('block', about.blocked ? 'Unblock' : 'Block', () => attempt(blockPerson(app, { key, name }, !about.blocked).then(refresh)), about.blocked ? 'quiet' : 'danger'),
+      !isOpen && (!inCommunity || member) && button('message', 'Message', () => attempt(openChat(key)), ''),
+      button('block', about.blocked ? 'Unblock' : 'Block', () => attempt(blockPerson(app, { key, name }, !about.blocked).then(refresh)), about.blocked ? 'quiet' : 'danger'),
       actions.length > 0 && iconButton('more', 'Manage ' + name, (e) => menu(e, actions), { id: 'person-manage' })
     ),
     found.length > 0 &&
@@ -763,7 +836,7 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
         found.map((c) => h('button', { type: 'button', class: 'row chat-row', onclick: () => show(c.id) }, emblem(c, c.community), h('strong', {}, c.community)))
       )
   )
-  panel.dataset.drawn = drawn
+  Object.assign(panel.dataset, { drawn, key })
   box.replaceChildren(
     h(
       'header',
@@ -1596,14 +1669,6 @@ function groupMenu(event, id) {
     }
   ])
 }
-
-const editBio = () =>
-  dialog({
-    title: 'About you',
-    body: [field('A few words about yourself', { name: 'bio', multiline: true, rows: 4, value: client.bio, maxLength: 300 }), h('p', {}, 'People in all your communities can read it. Leave it empty to remove it.')],
-    action: 'Save',
-    submit: (data) => app.setBio({ bio: data.get('bio') })
-  })
 
 const roomMenu = (event, room) =>
   menu(event, [

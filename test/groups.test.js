@@ -38,6 +38,7 @@ test('any member creates a group, and everyone can join it', opts, async (t) => 
 
   await ben.joinGroup({ id })
   await ben.send({ room: id, text: 'hi' })
+  await synced(...all) // or adding Cy could come first in the history
   await ana.addToGroup({ id, key: cy.me })
   await synced(...all)
   t.alike(await people(owner, id), ['ana', 'ben', 'cy'])

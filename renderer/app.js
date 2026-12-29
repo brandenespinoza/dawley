@@ -112,6 +112,7 @@ window.bridge.onEvent((message) => {
   } else console.warn(message.message)
 })
 window.addEventListener('focus', refresh)
+window.bridge.theme().then(({ result }) => (theme = result))
 window.bridge.appUpdate().then(({ result }) => showUpdate(result))
 
 // The new version is installed when the app quits. This only offers to do that now.
@@ -214,6 +215,23 @@ const openChat = (key) => {
   return getMailbox().open(key)
 }
 
+// ---- Light and dark ----
+
+const darkMode = window.matchMedia('(prefers-color-scheme: dark)')
+let theme = 'system' // or 'light' or 'dark', once the person chose
+
+const setTheme = (wanted) => attempt(window.bridge.setTheme(wanted).then(unwrap).then(() => (theme = wanted)))
+
+const themeButton = h('button', { type: 'button', class: 'icon-button theme', onclick: () => setTheme(darkMode.matches ? 'light' : 'dark') })
+function drawThemeButton() {
+  const label = darkMode.matches ? 'Switch to light mode' : 'Switch to dark mode'
+  themeButton.title = label
+  themeButton.setAttribute('aria-label', label)
+  themeButton.replaceChildren(icon(darkMode.matches ? 'sun' : 'moon'))
+}
+darkMode.addEventListener('change', drawThemeButton)
+drawThemeButton()
+
 // ---- The list of communities ----
 
 function renderRail() {
@@ -267,7 +285,8 @@ function renderRail() {
       if (c.status !== 'ready') tile.classList.add('inactive')
       return tile
     }),
-    iconButton('plus', 'Add a community', () => show(null), { class: community === null ? 'icon-button add current' : 'icon-button add' })
+    iconButton('plus', 'Add a community', () => show(null), { class: community === null ? 'icon-button add current' : 'icon-button add' }),
+    themeButton
   )
   const again = focused && shell.rail.querySelector(`[data-community="${focused}"]`)
   if (again) again.focus()
@@ -1618,6 +1637,7 @@ const accountMenu = (event) =>
     { label: client.hasPicture ? 'Change your picture' : 'Add your picture', run: changePicture },
     client.hasPicture && { label: 'Remove your picture', run: dropPicture },
     { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
+    theme !== 'system' && { label: 'Use the computer’s light or dark mode', run: () => setTheme('system') },
     client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
   ])
 

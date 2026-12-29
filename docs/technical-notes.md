@@ -176,6 +176,10 @@ Clicking a name or picture opens a card about the person: a larger picture, thei
 - Everybody can write up to 300 characters about themselves, on their own card or under **Your profile** in the menu of their name. Like the name and picture, the text is the same in all their communities and on all their devices.
 - Mods, admins and the owner can remove the text of somebody whose role is not above theirs, in their community only. This and the picture go together: whoever has both loses both, and can set them again.
 
+## Light and dark mode
+
+Dawley follows the computer until you click the moon or sun at the bottom of the bar on the left. That switches between light and dark, on this computer only, and stays after a restart. **Use the computer's light or dark mode**, in the menu of your name, undoes it.
+
 ## Moderating posts and people
 
 - **Removing a message** (**Remove This Post** in its menu), your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Admins and the owner see a marker in its place: "REMOVED BY" with the name and role of whoever removed it, or "REMOVED BY USER" if its author did.

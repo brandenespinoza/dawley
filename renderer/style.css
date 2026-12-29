@@ -115,6 +115,8 @@ dialog form > button { justify-self: start; }
 .icon-button.add { width: 42px; height: 42px; margin-top: 5px; border: 1px dashed rgb(255 255 255 / 45%); border-radius: 12px; color: var(--rail-ink); }
 .icon-button.add:hover { background: rgb(255 255 255 / 12%); color: #fff; }
 .icon-button.add.current { border: 2px solid #fff; color: #fff; }
+.rail .theme { margin-top: auto; color: var(--rail-ink); }
+.rail .theme:hover { background: rgb(255 255 255 / 12%); color: #fff; }
 /* Private messages */
 .tile .avatar.mailbox { background: none; color: var(--rail-ink); }
 .tile.current .avatar.mailbox { background: #fff; color: #e0244f; }

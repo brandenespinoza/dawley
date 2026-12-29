@@ -22,7 +22,7 @@ async function main() {
     const args = [root, '--storage', path.join(dir, 'owner'), '--bootstrap', bootstrap]
     if (process.getuid && process.getuid() === 0) args.push('--no-sandbox')
     app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: 'light' })
-    const page = await app.firstWindow()
+    let page = await app.firstWindow()
     page.setDefaultTimeout(12000)
     page.on('pageerror', (err) => problems.push(err.message))
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
@@ -218,6 +218,26 @@ async function main() {
     await shot('6-card-private')
     await card.getByRole('button', { name: 'Maple Street' }).click()
     await page.locator('.community-name').waitFor()
+
+    // Light and dark. The choice is still there after a restart.
+    const ground = (color) => page.waitForFunction((c) => getComputedStyle(document.body).backgroundColor === c, color)
+    const [light, dark] = ['rgb(246, 243, 239)', 'rgb(23, 20, 18)']
+    await page.emulateMedia({ colorScheme: null })
+    await app.evaluate(({ nativeTheme }) => (nativeTheme.themeSource = 'light'))
+    await ground(light)
+    await button('Switch to dark mode').click()
+    await ground(dark)
+    await button('Switch to light mode').waitFor()
+    await shot('9-dark')
+    await app.close()
+    app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: null })
+    page = await app.firstWindow()
+    await ground(dark)
+    await button('Switch to light mode').click()
+    await ground(light)
+    await page.locator('.me').click()
+    await item('Use the computer’s light or dark mode').click()
+    await until(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource === 'system'), 'the computer decides again')
 
     assert.deepEqual(problems, [])
     console.log('The banner, groups, lists and profile cards work.')

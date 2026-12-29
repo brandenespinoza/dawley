@@ -45,6 +45,7 @@ function start() {
   dropLoginItem()
   startWorker()
   startUpdates()
+  startTheme()
   createWindow()
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -80,6 +81,20 @@ function dropLoginItem() {
   } catch (err) {
     console.error('Login item:', err.message)
   }
+}
+
+// 'light' or 'dark' once the person chose one, and the computer's own until then. It is kept here
+// and not with the page, so that the window opens in the right color.
+const themeFile = () => path.join(app.getPath('userData'), 'theme')
+const windowColor = () => (nativeTheme.shouldUseDarkColors ? '#1e1b18' : '#ffffff')
+
+function startTheme() {
+  let chosen = ''
+  try {
+    chosen = fs.readFileSync(themeFile(), 'utf8').trim()
+  } catch {} // nobody chose yet
+  if (['light', 'dark'].includes(chosen)) nativeTheme.themeSource = chosen
+  nativeTheme.on('updated', () => win && !win.isDestroyed() && win.setBackgroundColor(windowColor()))
 }
 
 function startUpdates() {
@@ -150,7 +165,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 480,
     title: APP_NAME,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1b18' : '#ffffff',
+    backgroundColor: windowColor(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       additionalArguments: ['--app-name=' + APP_NAME],
@@ -232,6 +247,12 @@ handle('temp-file', async (name, type, data) => {
 })
 
 handle('copy', (text) => clipboard.writeText(String(text)))
+handle('theme', () => nativeTheme.themeSource)
+handle('set-theme', (theme) => {
+  if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Unknown theme')
+  fs.writeFileSync(themeFile(), theme)
+  nativeTheme.themeSource = theme
+})
 handle('app-update', () => updates && updates.ready)
 handle('restart', () => {
   restart = true

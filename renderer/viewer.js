@@ -104,19 +104,24 @@ export async function drawStill(url) {
     const size = (side) => Math.max(1, Math.round(side * scale))
     const canvas = h('canvas', { width: size(video.videoWidth), height: size(video.videoHeight) })
     canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
-    // Every platform can make a JPEG, unlike WebP.
-    for (const quality of [0.85, 0.7, 0.5, 0.3, 0.1]) {
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
-      if (!blob) return null
-      const length = Number.isFinite(video.duration) ? Math.round(video.duration) : null
-      if (blob.size <= STILL_BYTES) return { blob, width: canvas.width, height: canvas.height, length }
-    }
-    return null
+    const blob = await toJpeg(canvas)
+    const length = Number.isFinite(video.duration) ? Math.round(video.duration) : null
+    return blob && { blob, width: canvas.width, height: canvas.height, length }
   } finally {
     video.onerror = null
     video.removeAttribute('src')
     video.load()
   }
+}
+
+// A drawing as a picture that fits into one chunk of a file, or null. Every platform can make a JPEG,
+// unlike WebP.
+export async function toJpeg(canvas) {
+  for (const quality of [0.85, 0.7, 0.5, 0.3, 0.1]) {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (!blob || blob.size <= STILL_BYTES) return blob
+  }
+  return null
 }
 
 // A video in a message. `still` is what is known of its opening picture, { width, height, length } and,

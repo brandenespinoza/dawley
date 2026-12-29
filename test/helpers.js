@@ -211,4 +211,25 @@ const record = (page, type = 'video/webm;codecs=vp8') =>
     return btoa(text)
   }, type)
 
-module.exports = { inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced }
+// An MP3 of silence, with its title, artist and a cover if there is one, as the bytes of a PNG.
+function silence({ seconds, title, artist, cover }) {
+  const frame = (name, ...parts) => {
+    const data = Buffer.concat(parts)
+    const head = Buffer.alloc(10)
+    head.write(name)
+    head.writeUInt32BE(data.length, 4)
+    return Buffer.concat([head, data])
+  }
+  const text = (value) => [Buffer.from([1, 0xff, 0xfe]), Buffer.from(value, 'utf16le')]
+  const tags = Buffer.concat([
+    frame('TIT2', ...text(title)),
+    frame('TPE1', ...text(artist)),
+    ...(cover ? [frame('APIC', Buffer.from('\0image/png\0\x03\0', 'latin1'), cover)] : [])
+  ])
+  const size = [21, 14, 7, 0].map((bits) => (tags.length >> bits) & 0x7f)
+  const sound = Buffer.alloc(417) // 1152 samples at 44,100 Hz, 128 kbit/s
+  sound.writeUInt32BE(0xfffb9000)
+  return Buffer.concat([Buffer.from('ID3\x03\0\0', 'latin1'), Buffer.from(size), tags, ...Array(Math.round((seconds * 44100) / 1152)).fill(sound)])
+}
+
+module.exports = { silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced }

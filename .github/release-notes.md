@@ -13,6 +13,7 @@ December 29, 2026
 ## 🐛 Bug fixes
 
 - Dawley no longer says that you are "not a member" of a community you are very much a member of. It was sorting its history and panicked. *Affected: every platform, so, Mac.*
+- A new profile picture that fails to load once no longer sulks as initials until you restart. It tries again. *Affected: also Mac. There is only Mac.*
 
 ## ✨ How to upgrade
 

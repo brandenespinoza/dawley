@@ -1,6 +1,7 @@
 import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, choosePicture, fillPicture } from './pictures.js'
 import { createMailbox, deletePrivate, blockPerson } from './chats.js'
+import { createHome } from './home.js'
 import { logo } from './logo.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
@@ -11,6 +12,7 @@ const PICTURES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 const PAGE = 60
 const BANNER = { width: 960, height: 456 } // pixels
 const MAILBOX = 'messages' // on screen instead of a community
+const HOME = 'home' // the same
 
 const unwrap = ({ result, error }) => {
   if (error !== undefined) throw new Error(error)
@@ -25,7 +27,7 @@ const APP = window.bridge.appName
 document.title = APP
 
 let client = null // the person's name, devices and communities
-let community = localStorage.getItem('community') // the id of the one on screen, MAILBOX, or null to add one
+let community = localStorage.getItem('community') // the id of the one on screen, HOME, MAILBOX, or null to add one
 let state = null // that community
 let shell = null // the list of communities and the space beside it
 let layout = null // a community's fixed parts, once built
@@ -39,6 +41,7 @@ const pictures = new Map()
 let newVersion = null // of the app itself, once it is downloaded
 let faces = new Map() // person -> their picture, { community, id }, on the screen that is shown
 let mailbox = null
+let home = null
 
 // ---- Refreshing ----
 
@@ -65,9 +68,9 @@ async function runRefresh() {
       const { communities } = client
       if (previous === null && community === null && communities.length) open(communities[0])
       if (community !== null && !isOnScreen(community)) open(communities[0])
-      state = communities.find((c) => c.id === community) || { status: community === MAILBOX ? MAILBOX : 'new' }
+      state = communities.find((c) => c.id === community) || { status: hasOwnScreen(community) ? community : 'new' }
       faces = new Map(
-        community === MAILBOX
+        hasOwnScreen(community)
           ? [client.self, ...client.chats].map((p) => [p.key, p.picture])
           : (state.members || []).map((m) => [m.key, m.picture && { community, id: m.picture }])
       )
@@ -82,7 +85,8 @@ async function runRefresh() {
 }
 
 const hasMailbox = () => client.self !== null && (client.chats.length > 0 || client.communities.some((c) => c.status === 'ready'))
-const isOnScreen = (id) => (id === MAILBOX ? hasMailbox() : client.communities.some((c) => c.id === id))
+const hasOwnScreen = (id) => id === MAILBOX || id === HOME
+const isOnScreen = (id) => (hasOwnScreen(id) ? hasMailbox() : client.communities.some((c) => c.id === id))
 
 // Puts another community on screen, or with none, the ways to add one. Needs a refresh to show.
 function open(next) {
@@ -119,10 +123,8 @@ window.bridge.appUpdate().then(({ result }) => showUpdate(result))
 function showUpdate(version) {
   newVersion = version || null
   if (layout) layout.update.hidden = newVersion === null
-  if (state && state.status === 'update-needed') {
-    screen = null
-    refresh()
-  }
+  if (state && state.status === 'update-needed') screen = null
+  if (state && ['update-needed', HOME].includes(state.status)) refresh()
 }
 const updateButton = (attrs) =>
   h('button', { type: 'button', ...attrs, onclick: () => attempt(window.bridge.restart().then(unwrap)) }, h('strong', {}, `Restart to update ${APP}`))
@@ -200,6 +202,11 @@ async function render() {
     screen = MAILBOX
     return getMailbox().render(client)
   }
+  if (community === HOME) {
+    if (screen !== HOME) shell.stage.replaceChildren(getHome().el)
+    screen = HOME
+    return getHome().render(client, { version: newVersion })
+  }
   // Redrawing a form would lose what the person has typed.
   const next = state.purging ? 'purging' : state.status
   const key = [community, next, state.community].join('/')
@@ -209,6 +216,34 @@ async function render() {
 }
 
 const getMailbox = () => (mailbox = mailbox || createMailbox({ app, attempt, messageView, person: face, drawPerson, preview, refresh }))
+
+const getHome = () =>
+  (home =
+    home ||
+    createHome({
+      app,
+      attempt,
+      go: {
+        chat: (key) => openChat(key),
+        community: (id) => show(id),
+        room: (id, room) => show(id).then(() => select(room)),
+        poll: (id, { id: poll, room, parent }) => show(id).then(() => openMessage({ id: poll, room, parent })),
+        reports: (id) => show(id).then(openReports)
+      },
+      counts: (c) => (c ? unreadIn(c) + reportsIn(c) : unreadPrivate()),
+      person: face,
+      emblem,
+      drawPerson,
+      preview,
+      storageBar,
+      updateButton,
+      refresh
+    }))
+
+function openHome() {
+  getHome().reset()
+  return show(HOME)
+}
 
 const openChat = (key) => {
   open({ id: MAILBOX })
@@ -246,6 +281,12 @@ function renderRail() {
   if (shell.drawn === drawn) return
   shell.drawn = drawn
   const focused = document.activeElement && document.activeElement.dataset.community
+  const rat = hasMailbox() && h(
+    'button',
+    { type: 'button', class: community === HOME ? 'tile current' : 'tile', title: 'Home', 'aria-label': 'Home', 'aria-current': community === HOME ? 'true' : null, onclick: openHome },
+    h('span', { class: 'logo-face' }, logo())
+  )
+  if (rat) rat.dataset.community = HOME
   const messages = h(
     'button',
     {
@@ -261,7 +302,7 @@ function renderRail() {
   )
   messages.dataset.community = MAILBOX
   shell.rail.replaceChildren(
-    h('div', { class: 'logo' }, logo()),
+    h('div', { class: rat ? 'logo button-logo' : 'logo' }, rat || logo()),
     ...(hasMailbox() ? [messages] : []),
     ...communities.map((c) => {
       const unread = unreadIn(c)
@@ -1828,12 +1869,37 @@ function messageView(where) {
   let rows = new Map() // message id -> { json, el }
   let shown = null
   let limit = PAGE
+  let open = null // what is shown: { at, talk, room, messages }
+  let told = null // the last message that was reported as read
+
+  // A message counts as read once it was on screen, in the window that the person is using.
+  function markSeen() {
+    if (!open || open.at.parent || !open.room.unread || !document.hasFocus()) return
+    const end = list.getBoundingClientRect().bottom
+    const isSeen = ({ id }) => {
+      const { top, height } = rows.get(id).el.getBoundingClientRect()
+      return height > 0 && top + Math.min(height, 40) <= end
+    }
+    const last = open.messages.findLast(isSeen)
+    if (!last || told === last.id) return
+    told = last.id
+    open.talk.markRead({ room: open.room.id, id: last.id }).catch(() => (told = null))
+  }
+  let waiting = false
+  list.addEventListener('scroll', () => {
+    if (waiting) return
+    waiting = true
+    requestAnimationFrame(() => ((waiting = false), markSeen()))
+  })
 
   async function update() {
     const at = where()
     const place = placeOf(at)
     const changed = place !== shown
-    if (changed) limit = PAGE
+    if (changed) {
+      limit = PAGE
+      open = told = null
+    }
     if (!at) {
       shown = place
       list.replaceChildren(h('p', { class: 'blank' }, community === MAILBOX ? 'No conversation is open.' : state.canRunRooms ? 'Create a room or a channel to get started.' : 'Nothing here yet. An admin can add rooms and channels.'))
@@ -1874,7 +1940,8 @@ function messageView(where) {
       list.scrollTop = atEnd ? list.scrollHeight : list.scrollHeight - fromEnd
     }
     compose.update(at, room)
-    if (!at.parent && document.hasFocus() && room.unread) talk.markRead({ room: room.id }).catch(() => {})
+    open = { at, talk, room, messages }
+    markSeen()
   }
 
   // Draws one message again although it has not changed, for what only this window knows.

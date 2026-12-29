@@ -134,6 +134,26 @@ test('copies are made slowly, but an opened file comes at once', opts, async (t)
   t.ok(Date.now() - since > 1500, 'four chunks take about four seconds')
 })
 
+test('nothing of a deleted file arrives after it was erased', opts, async (t) => {
+  const { ana, ben, owner, send, has } = await start(t, { rate: 64 * KB })
+  ana._clearFiles = async () => {} // so that somebody still has it
+  const id = await send(owner, 'slow')
+  await until(() => ben.copies.active.has(id), 'it starts')
+  const file = (await ben._allFiles()).find((f) => f.id === id)
+  const parts = async () => {
+    let n = 0
+    for (const { start, end } of file.ranges) for (let i = start; i < end; i++) n += await file.core.has(i)
+    return n
+  }
+  await until(() => has(ana, id), 'Ana has it')
+  await until(async () => (await parts()) >= 2, 'half of it is here')
+  ben.copies.update = async () => {} // it has not looked at the files again yet
+  await owner.remove({ id })
+  await until(async () => (await parts()) === 0, 'it is erased')
+  await new Promise((resolve) => setTimeout(resolve, 3000))
+  t.is(await parts(), 0)
+})
+
 test('a file that nobody has does not hold up the others, and a full disk stops copying', opts, async (t) => {
   const { ana, ben, owner, send, has } = await start(t, { stall: 300, retry: 1000 })
   await ben.setCopies({ on: false })

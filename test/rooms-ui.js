@@ -1,0 +1,152 @@
+// The banner, groups of rooms, and the lists of what was shared in a room, in the real app.
+// Screenshots go to the folder given as the first argument.
+const { _electron } = require('playwright-core')
+const assert = require('assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const createTestnet = require('hyperdht/testnet')
+const { inviteFrom, person, until } = require('./helpers')
+
+const shots = process.argv[2]
+const root = path.join(__dirname, '..')
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-rooms-'))
+
+async function main() {
+  const testnet = await createTestnet(4)
+  const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
+  const problems = []
+  let app = null
+  let ana = null
+  try {
+    const args = [root, '--storage', path.join(dir, 'owner'), '--bootstrap', bootstrap]
+    if (process.getuid && process.getuid() === 0) args.push('--no-sandbox')
+    app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: 'light' })
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(12000)
+    page.on('pageerror', (err) => problems.push(err.message))
+    page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
+    const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const item = (name) => page.getByRole('menuitem', { name, exact: true })
+    const dialog = page.locator('dialog')
+    const titles = () => page.locator('.sidebar .section-title h2').allTextContents()
+    const newRoom = async (name) => {
+      await dialog.getByLabel('Name', { exact: true }).fill(name)
+      await dialog.getByRole('button', { name: 'Create' }).click()
+      await page.locator('.room-title h1', { hasText: name }).waitFor()
+    }
+
+    const start = page.locator('form', { hasText: 'Create community' })
+    await start.getByLabel('Community name').fill('Maple Street')
+    await start.getByLabel('Your name').fill('Dana Fox')
+    await start.getByRole('button', { name: 'Create community' }).click()
+    await button('New room').click()
+    assert.equal(await dialog.getByLabel('Group').count(), 0, 'no groups to choose from yet')
+    await newRoom('General')
+
+    // Groups.
+    for (const name of ['The building', 'Neighbors']) {
+      await page.locator('.community-name').click()
+      await item('New group of rooms').click()
+      await dialog.getByLabel('Name').fill(name)
+      await dialog.getByRole('button', { name: 'Create' }).click()
+      await page.locator('.section-title', { hasText: name }).waitFor()
+    }
+    assert.deepEqual(await titles(), ['The building', 'Neighbors', 'Rooms'])
+    await button('Add to The building').click()
+    await item('New channel').click()
+    await newRoom('Announcements')
+    const building = page.locator('section[aria-label="The building"]')
+    await building.locator('.row', { hasText: 'Announcements' }).waitFor()
+    await page.locator('.row', { hasText: 'General' }).click()
+    await button('Manage General').click()
+    await item('Edit room').click()
+    await dialog.getByLabel('Group').selectOption('Neighbors')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await page.locator('section[aria-label="Neighbors"] .row', { hasText: 'General' }).waitFor()
+    assert.deepEqual(await titles(), ['The building', 'Neighbors'])
+    await button('Manage Neighbors').click()
+    await item('Move up').click()
+    await until(async () => (await titles())[0] === 'Neighbors', 'the group moves')
+    await button('Manage The building').click()
+    await item('Delete group').click()
+    await dialog.getByRole('button', { name: 'Delete' }).click()
+    await until(async () => (await titles()).join() === 'Neighbors,Channels', 'the group is gone, its channel is not')
+
+    // The banner.
+    await page.locator('.community-name').click()
+    await item('Community settings').click()
+    const drawing = await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 1600 })
+      const pen = canvas.getContext('2d')
+      // Noise is the hardest thing to make small.
+      const noise = pen.createImageData(1600, 1600)
+      for (let i = 0; i < noise.data.length; i++) noise.data[i] = i % 4 === 3 ? 255 : Math.random() * 256
+      pen.putImageData(noise, 0, 0)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    const chooser = page.waitForEvent('filechooser')
+    await button('Upload banner').click()
+    await (await chooser).setFiles({ name: 'street.png', mimeType: 'image/png', buffer: Buffer.from(drawing, 'base64') })
+    await dialog.getByAltText('Preview').waitFor()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    const banner = page.locator('.banner img')
+    await banner.waitFor()
+    assert.equal(await banner.evaluate((img) => img.decode().then(() => [img.naturalWidth, img.naturalHeight].join())), '960,456')
+    await shot('1-banner')
+
+    // What was shared in a room.
+    await page.locator('.members-button').click()
+    const code = await inviteFrom(app, page, 'Website')
+    ana = await person(path.join(dir, 'ana'), { bootstrap: testnet.bootstrap, maintainDelay: 300 })
+    await ana.open()
+    await ana.join({ invite: code, name: 'Ana Ruiz' })
+    await until(async () => (await ana.state()).status === 'ready' && !(await ana.state()).locked, 'Ana joins')
+    const room = (await ana.state()).rooms.find((r) => r.name === 'General').id
+    const files = [['flyer.png', 'image/png'], ['agenda.pdf', 'application/pdf']].map(([name, type]) => {
+      fs.writeFileSync(path.join(dir, name), Buffer.from(drawing.slice(0, 40000), 'base64'))
+      return { path: path.join(dir, name), name, type }
+    })
+    const png = await page.evaluate(() => Object.assign(document.createElement('canvas'), { width: 300, height: 200 }).toDataURL('image/png').split(',')[1])
+    fs.writeFileSync(files[0].path, Buffer.from(png, 'base64'))
+    await ana.send({ room, text: 'Flyer and agenda, more on https://example.org/meeting.', files })
+    for (let i = 0; i < 25; i++) await ana.send({ room, text: `Message ${i}\nwith\nfour\nlines` })
+
+    await page.locator('.row', { hasText: 'General' }).click()
+    await page.locator('.text', { hasText: 'Message 24' }).waitFor()
+    await button('About General').click()
+    await page.getByRole('heading', { name: 'About this room' }).waitFor()
+    const thumb = page.getByRole('button', { name: /^flyer\.png, from Ana Ruiz/ })
+    await thumb.locator('img').waitFor() // the message list loaded it
+    await shot('2-pictures')
+    await thumb.click()
+    await page.locator('.message.flash', { hasText: 'Flyer and agenda' }).waitFor()
+    await button('Files').click()
+    await page.getByTitle('Save agenda.pdf').waitFor()
+    assert.equal(await page.locator('.shared').count(), 1)
+    await shot('3-files')
+    await button('Links').click()
+    assert.equal(await page.locator('.shared a').getAttribute('href'), 'https://example.org/meeting')
+    await shot('4-links')
+    await page.locator('.row', { hasText: 'Announcements' }).click()
+    await page.getByText('No links here yet.').waitFor()
+    await page.getByRole('heading', { name: 'About this channel' }).waitFor()
+
+    assert.deepEqual(problems, [])
+    console.log('The banner, groups and lists work.')
+  } finally {
+    if (ana) await ana.close()
+    if (app) await app.close()
+    await testnet.destroy()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+main().then(
+  () => process.exit(0),
+  (err) => {
+    console.error(err)
+    process.exit(1)
+  }
+)

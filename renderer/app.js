@@ -1,5 +1,5 @@
 import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
-import { avatar, choosePicture } from './pictures.js'
+import { avatar, choosePicture, fillPicture } from './pictures.js'
 import { createMailbox, deletePrivate } from './chats.js'
 import { logo } from './logo.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
@@ -9,6 +9,7 @@ const REACTIONS = ['👍', '❤️', '😂', '🎉', '🔥', '👏', '🤔', '�
 const ROLES = { owner: 'Owner', admin: 'Admin', mod: 'Mod', user: 'Member', removed: 'Removed', left: 'Left' }
 const PICTURES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 const PAGE = 60
+const BANNER = { width: 960, height: 456 } // pixels
 const MAILBOX = 'messages' // on screen instead of a community
 
 const unwrap = ({ result, error }) => {
@@ -31,7 +32,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
 const pictures = new Map()
@@ -425,6 +426,7 @@ function buildLayout() {
   screen = 'main'
   layout = {
     sidebar: h('div', { class: 'sidebar-body' }),
+    banner: h('div', { class: 'banner', hidden: true }),
     title: h('button', { type: 'button', class: 'community-name', onclick: communityMenu }),
     foot: h('button', { type: 'button', class: 'me', onclick: accountMenu }),
     reports: h('button', { type: 'button', class: 'report-notice', hidden: true, onclick: () => openReports() }),
@@ -441,14 +443,26 @@ function buildLayout() {
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, h('label', { class: 'search' }, icon('search'), layout.search)), layout.sidebar, layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.banner, layout.title, h('label', { class: 'search' }, icon('search'), layout.search)), layout.sidebar, layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )
   )
 }
 
+const bannerId = () => state.banner && state.id + '/' + state.banner
+async function loadBanner() {
+  const [id, at] = [state.banner, state.id]
+  return unwrap(await window.bridge.call('picture', { id }, at))
+}
+
 function renderSidebar() {
+  if (layout.banner.dataset.picture !== String(bannerId())) {
+    layout.banner.dataset.picture = String(bannerId())
+    layout.banner.hidden = !state.banner
+    layout.banner.replaceChildren()
+    if (state.banner) fillPicture(layout.banner, bannerId(), loadBanner)
+  }
   layout.title.replaceChildren(h('span', {}, state.community), icon('down'))
   layout.phrase.hidden = !client.unsavedPhrase
   const reports = reportsIn(state)
@@ -461,8 +475,11 @@ function renderSidebar() {
     h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', {}, `${ROLES[state.me.role]} · ${link}`))
   )
   if (layout.search.value.trim()) return
+  // Without groups of their own there is always a place for channels and one for rooms, so that
+  // admins find out how to add them.
   const section = (kind, title, empty) => {
-    const rooms = state.rooms.filter((r) => r.kind === kind)
+    const rooms = state.rooms.filter((r) => r.kind === kind && !r.group)
+    if (!rooms.length && state.groups.length) return ''
     return h(
       'section',
       {},
@@ -470,7 +487,24 @@ function renderSidebar() {
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, empty)
     )
   }
+  const group = ({ id, name }) => {
+    const rooms = state.rooms.filter((r) => r.group === id).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'channel' ? -1 : 1))
+    if (!rooms.length && !state.canRunRooms) return ''
+    return h(
+      'section',
+      { 'aria-label': name },
+      h(
+        'div',
+        { class: 'section-title' },
+        h('h2', {}, name),
+        state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => groupMenu(e, id)),
+        state.canRunRooms && iconButton('plus', 'Add to ' + name, (e) => menu(e, [{ label: 'New channel', run: () => editRoom('channel', null, id) }, { label: 'New room', run: () => editRoom('room', null, id) }]))
+      ),
+      rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, 'Nothing here yet. Add a new room, or edit one to move it here.')
+    )
+  }
   layout.sidebar.replaceChildren(
+    ...state.groups.map(group),
     section('channel', 'Channels', state.canRunRooms ? 'Channels are for announcements. Only admins post in them.' : 'No channels yet'),
     section('room', 'Rooms', state.canRunRooms ? 'Rooms are for conversation. Everyone can post.' : 'No rooms yet')
   )
@@ -544,6 +578,7 @@ function renderHeader() {
     h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
     room.keep ? h('span', { class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted` }, icon('timer'), duration(room.keep)) : '',
     iconButton('poll', 'Polls in ' + room.name, () => ((side = side && side.kind === 'polls' ? null : { kind: 'polls' }), refresh())),
+    iconButton('info', 'About ' + room.name, () => ((side = side && side.kind === 'about' ? null : { kind: 'about', tab: 'pictures' }), refresh())),
     membersButton(),
     state.canRunRooms ? iconButton('more', 'Manage ' + room.name, (e) => roomMenu(e, room)) : ''
   )
@@ -572,6 +607,7 @@ async function renderSide() {
   if (!side) return layout.side.replaceChildren()
   if (side.kind === 'members') return renderMembers()
   if (side.kind === 'polls') return renderPolls()
+  if (side.kind === 'about') return renderAbout()
   if (side.kind === 'devices') return renderDevices()
   if (side.kind === 'invites') return renderInvites()
   if (side.kind === 'settings') return renderSettings()
@@ -589,6 +625,85 @@ async function renderSide() {
   }
   layout.side.querySelector('.post-quote').replaceChildren(h('strong', {}, post.name), h('p', {}, preview({ ...post, files: post.files.length })))
   await side.view.update()
+}
+
+const SHARED = { pictures: ['Pictures', 'No pictures here yet.'], files: ['Files', 'No files here yet.'], links: ['Links', 'No links here yet.'] }
+const monthOf = (ts) => {
+  const [date, now] = [new Date(ts), new Date()]
+  if (date.getFullYear() !== now.getFullYear()) return date.toLocaleDateString([], { month: 'long', year: 'numeric' })
+  return date.getMonth() === now.getMonth() ? 'This month' : date.toLocaleDateString([], { month: 'long' })
+}
+
+// What a room is for, who is there, and what was shared in it. Nothing is downloaded for the list.
+async function renderAbout() {
+  const room = state.rooms.find((r) => r.id === selected)
+  if (!room) {
+    side = null
+    layout.side.hidden = true
+    return
+  }
+  const { tab } = side
+  const items = await api.shared({ room: room.id, kind: tab })
+  if (!side || side.kind !== 'about' || side.tab !== tab || selected !== room.id) return
+  const drawn = JSON.stringify([community, room.id, room.kind, room.about, tab, items, state.members.map((m) => [m.name, m.picture])])
+  const old = layout.side.querySelector('.about')
+  if (old && old.dataset.drawn === drawn) return
+  // The keyboard focus and the place in the list stay where they are.
+  const focused = old && old.contains(document.activeElement) && document.activeElement.id
+  const scrolled = old && old.dataset.tab === tab && old.dataset.room === room.id ? old.scrollTop : 0
+
+  const show = (item) => attempt(openMessage(item))
+  const row = (item) => {
+    const from = `${item.name}, ${when(item.ts)}`
+    const find = iconButton('chat', 'Show the message', () => show(item))
+    if (tab === 'links') return h('li', { class: 'shared' }, h('a', { class: 'shared-main', href: item.url, target: '_blank', rel: 'noreferrer', title: item.url }, icon('link'), h('span', {}, h('strong', {}, item.url.replace(/^https?:\/\/(www\.)?/, '')), h('small', {}, from))), find)
+    return h('li', { class: 'shared' }, h('button', { type: 'button', class: 'shared-main', title: `Save ${item.file.name}`, onclick: () => saveFile(item, item.index, item.file) }, icon('file'), h('span', {}, h('strong', {}, item.file.name), h('small', {}, `${bytes(item.file.size)} · ${from}`))), find)
+  }
+  const tile = (item) => {
+    const label = `${item.file.name}, from ${item.name}, ${when(item.ts)}`
+    const el = h('button', { type: 'button', class: 'thumb', title: label, 'aria-label': label, onclick: () => show(item) }, item.here ? '' : h('span', {}, item.file.name))
+    if (item.here) {
+      loadPicture(item, item.index).then(
+        (url) => {
+          const img = h('img', { alt: '', onerror: () => el.replaceChildren(h('span', {}, item.file.name)) })
+          img.src = url
+          el.replaceChildren(img)
+        },
+        () => el.replaceChildren(h('span', {}, item.file.name))
+      )
+    }
+    return h('li', {}, el)
+  }
+  const months = new Map()
+  for (const item of items) {
+    const month = monthOf(item.ts)
+    if (!months.has(month)) months.set(month, [])
+    months.get(month).push(item)
+  }
+  const count = state.members.length
+  const panel = h(
+    'div',
+    { class: 'about' },
+    room.about && h('p', {}, room.about),
+    h(
+      'button',
+      { type: 'button', class: 'about-members', id: 'about-members', onclick: () => ((side = { kind: 'members' }), refresh()) },
+      h('small', {}, `${count} member${count === 1 ? '' : 's'}`),
+      h('span', { class: 'faces' }, state.members.slice(0, 5).map((m) => face(m.name, m.key)), count > 5 && h('span', { class: 'avatar more-faces' }, `+${count - 5}`))
+    ),
+    h(
+      'div',
+      { class: 'tabs', role: 'group', 'aria-label': 'What to list' },
+      Object.entries(SHARED).map(([kind, [title]]) => h('button', { type: 'button', id: 'shared-' + kind, 'aria-pressed': String(kind === tab), onclick: () => ((side = { kind: 'about', tab: kind }), refresh()) }, title))
+    ),
+    items.length === 0 && h('p', { class: 'empty' }, SHARED[tab][1]),
+    [...months].map(([month, list]) => h('section', {}, h('h3', {}, month), h('ul', { class: tab === 'pictures' ? 'thumbs' : 'shared-list' }, list.map(tab === 'pictures' ? tile : row))))
+  )
+  Object.assign(panel.dataset, { drawn, tab, room: room.id })
+  layout.side.replaceChildren(h('header', { class: 'side-header' }, h('h2', {}, `About this ${room.kind}`), iconButton('close', 'Close', closeSide)), panel)
+  panel.scrollTop = scrolled
+  const again = focused && document.getElementById(focused)
+  if (again) again.focus()
 }
 
 async function renderPolls() {
@@ -1167,7 +1282,7 @@ function renderCopies() {
 // For admins and the owner. Drawn again only when something changed, so that the keyboard focus
 // stays where it is.
 function renderSettings() {
-  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.isOwner, state.inviteSettings])
+  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.banner, state.hasBanner, state.isOwner, state.inviteSettings])
   const old = layout.side.querySelector('.settings')
   if (old && old.dataset.drawn === drawn) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
@@ -1209,6 +1324,17 @@ function renderSettings() {
     h(
       'li',
       {},
+      h('span', { class: 'member-text' }, h('strong', {}, 'Banner'), h('small', {}, 'A wide picture above the rooms')),
+      h(
+        'div',
+        { class: 'icon-actions wide' },
+        h('button', { type: 'button', class: 'button quiet small', id: 'change-banner', onclick: changeBanner }, state.hasBanner ? 'Change banner' : 'Upload banner'),
+        state.hasBanner && h('button', { type: 'button', class: 'button danger small', id: 'remove-banner', onclick: removeBanner }, 'Remove banner')
+      )
+    ),
+    h(
+      'li',
+      {},
       h('span', { class: 'member-text' }, h('strong', {}, 'Community name'), h('small', {}, state.community)),
       h('button', { type: 'button', class: 'button quiet small', id: 'rename-community', onclick: renameCommunity }, 'Rename')
     ),
@@ -1240,6 +1366,25 @@ const removeIcon = () =>
     action: 'Remove',
     danger: true,
     submit: () => api.setIcon({ picture: null })
+  })
+
+const changeBanner = () =>
+  attempt(
+    choosePicture({
+      title: 'Community banner',
+      note: `Every member of ${state.community} sees it above the list of rooms.`,
+      size: BANNER,
+      save: (picture) => api.setBanner({ picture })
+    })
+  )
+
+const removeBanner = () =>
+  dialog({
+    title: 'Remove the banner?',
+    body: [h('p', {}, 'It disappears for everyone.')],
+    action: 'Remove',
+    danger: true,
+    submit: () => api.setBanner({ picture: null })
   })
 
 const renameCommunity = () =>
@@ -1289,6 +1434,7 @@ function communityMenu(event) {
     state.invites && { label: 'Invite people', run: openInvites },
     state.reports && { label: 'Reports', run: openReports },
     state.canRunRooms && { label: 'Community settings', run: openSettings },
+    state.canRunRooms && { label: 'New group of rooms', run: newGroup },
     { label: 'Support this community', run: openCopies },
     {
       label: 'Leave community',
@@ -1338,6 +1484,45 @@ const editProfile = () =>
     submit: (data) => app.setProfile({ name: data.get('name') })
   })
 
+const newGroup = () =>
+  dialog({
+    title: 'New group',
+    body: [h('p', {}, 'Groups put the list of rooms and channels in order, for everyone.'), field('Name', { name: 'name', required: true, maxLength: 64 })],
+    action: 'Create',
+    submit: (data) => api.addGroup({ name: data.get('name') })
+  })
+
+function groupMenu(event, id) {
+  const at = state.groups.findIndex((g) => g.id === id)
+  const { name } = state.groups[at]
+  menu(event, [
+    {
+      label: 'Rename group',
+      run: () =>
+        dialog({
+          title: 'Rename group',
+          body: [field('Name', { name: 'name', value: name, required: true, maxLength: 64 })],
+          action: 'Save',
+          submit: (data) => api.renameGroup({ id, name: data.get('name') })
+        })
+    },
+    at > 0 && { label: 'Move up', run: () => attempt(api.moveGroup({ id, by: -1 })) },
+    at < state.groups.length - 1 && { label: 'Move down', run: () => attempt(api.moveGroup({ id, by: 1 })) },
+    {
+      label: 'Delete group',
+      danger: true,
+      run: () =>
+        dialog({
+          title: `Delete the group ${name}?`,
+          body: [h('p', {}, 'Its rooms and channels stay, with everything in them. They move to the end of the list.')],
+          action: 'Delete',
+          danger: true,
+          submit: () => api.deleteGroup({ id })
+        })
+    }
+  ])
+}
+
 const roomMenu = (event, room) =>
   menu(event, [
     { label: `Edit ${room.kind}`, run: () => editRoom(room.kind, room) },
@@ -1386,7 +1571,7 @@ const confirmKeep = (keep, count) =>
     submit: () => true
   })
 
-async function editRoom(kind, room) {
+async function editRoom(kind, room, group = room ? room.group : null) {
   const limit = keepFields(room && room.keep)
   const id = await dialog({
     title: room ? `Edit ${kind}` : `New ${kind}`,
@@ -1394,12 +1579,15 @@ async function editRoom(kind, room) {
       !room && h('p', {}, kind === 'channel' ? 'Only admins post in a channel.' : 'Everyone can post in a room.'),
       field('Name', { name: 'name', value: room ? room.name : '', required: true, maxLength: 64 }),
       field('Description (optional)', { name: 'about', value: room ? room.about : '', maxLength: 300 }),
+      state.groups.length > 0 &&
+        h('label', { class: 'field' }, h('span', {}, 'Group'), h('select', { name: 'group' }, h('option', { value: '' }, 'None'), state.groups.map((g) => h('option', { value: g.id, selected: g.id === group }, g.name)))),
       kind === 'channel' && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'comments', checked: room ? room.comments : true }), 'Let members comment on posts'),
       limit.el
     ].filter(Boolean),
     action: room ? 'Save' : 'Create',
     submit: async (data) => {
       const args = { kind, name: data.get('name'), about: data.get('about'), comments: data.has('comments') }
+      if (data.has('group')) args.group = data.get('group') || null
       const keep = limit.read()
       if (!room) return api.createRoom({ ...args, keep })
       if (JSON.stringify(keep) !== JSON.stringify(room.keep || null)) {
@@ -1593,13 +1781,15 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
   )
 }
 
+async function saveFile(m, index, file) {
+  const { error, result } = await window.bridge.saveFile({ community, chat: m.chat, id: m.id, index, name: file.name })
+  if (error !== undefined) toast(error)
+  else if (result) toast(`Saved ${file.name}`)
+}
+
 function attachment(m, file, index, stick) {
   if (m.chat && file.share < 1) return onItsWay(m, file, index)
-  const save = async () => {
-    const { error, result } = await window.bridge.saveFile({ community, chat: m.chat, id: m.id, index, name: file.name })
-    if (error !== undefined) toast(error)
-    else if (result) toast(`Saved ${file.name}`)
-  }
+  const save = () => saveFile(m, index, file)
   const chip = () => h('button', { type: 'button', class: 'file', onclick: save }, icon('file'), h('span', {}, h('strong', {}, file.name), h('small', {}, `${bytes(file.size)} · Save`)))
   if (!PICTURES.includes(file.type) || file.size > 20 * 1024 * 1024) return chip()
 

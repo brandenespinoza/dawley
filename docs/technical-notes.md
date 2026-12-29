@@ -54,7 +54,7 @@ When something does not fit, the app says so once, and again after the limit was
 
 Turning the switch off erases the copies, but not what the person opened or sent. The limit still applies to those. A dropped file downloads again when somebody opens it, if someone who has it is online.
 
-Space is counted in steps of 64 KB for each file. Uploads have no limit of their own. Pictures of people and communities are not counted. They take up to 256 KB each.
+Space is counted in steps of 64 KB for each file. Uploads have no limit of their own. Pictures of people and communities, banners included, are not counted. They take up to 256 KB each.
 
 ## Keep an always-on peer running
 
@@ -99,7 +99,7 @@ Up to three of those computers get a copy, because any of them can go offline. T
 | --- | --- | --- | --- | --- |
 | Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
 | Make invite codes, and manage their own | yes | unless turned off | if turned on | if turned on |
-| Rename the community, set or remove its icon, turn User Invite Codes on or off | yes | yes | | |
+| Rename the community, set or remove its icon and banner, turn User Invite Codes on or off | yes | yes | | |
 | Turn Admin Invite Codes on or off | yes | | | |
 | Delete messages and comments by members and mods | yes | yes | yes | |
 | Report messages that they cannot delete | | yes | yes | yes |
@@ -110,7 +110,7 @@ Up to three of those computers get a copy, because any of them can go offline. T
 | See that a message was removed, and by whom | yes | yes | | |
 | Pin in rooms | yes | yes | yes | |
 | Post and pin in channels | yes | yes | | |
-| Create, edit and delete rooms and channels | yes | yes | | |
+| Create, edit and delete rooms, channels and groups of them | yes | yes | | |
 | Assign and unassign admins and mods, remove mods and admins | yes | yes | | |
 | Transfer ownership | yes | | | |
 
@@ -144,12 +144,28 @@ Admins and the owner find these switches under **Community settings**, in the me
 - The switches are independent, and the owner's codes are never affected.
 - What counts is the role that someone has at that moment. If a member becomes an admin, their codes are an admin's codes from then on. If Admin Invite Codes is off by then, they stop working.
 
+## Groups of rooms
+
+Admins and the owner can put rooms and channels into groups with names of their own, such as "The building". The groups and their order are the same for everybody.
+
+- **Community menu > New group of rooms** makes one. The menu beside its name renames, moves or deletes it, and the **+** adds a room or channel to it.
+- An existing room or channel moves to a group when an admin edits it.
+- What is in no group stays under **Channels** and **Rooms**, below the groups. Deleting a group moves its rooms and channels there, with everything in them.
+- A group has no rights or settings of its own.
+
+## Pictures, files and links of a room
+
+The **i** button above a room or channel shows what it is for, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture leads to its message. Files can be saved from the list, and links open in the browser.
+
+Opening the list downloads nothing. A picture that is not on this computer yet shows as its name. Files in polls are not listed, because one of them can give away the answer to a quiz. Private messages have no such list yet.
+
 ## Pictures
 
 - **Community icon.** Admins and the owner upload, change or remove it under **Community settings**. Every member sees it in their list of communities.
+- **Community banner.** Admins and the owner upload, change or remove it in the same place. Every member sees it above the list of rooms, unless their window is very low. The app cuts out the middle and makes it at most 960 by 456 pixels.
 - **Your picture.** Click your name, then **Add your picture**. You set it once, and it shows beside your name in all your communities and on all your devices. Only you can set it.
 - **Removing somebody's picture.** Mods, admins and the owner can do that from the member list, without banning the person. It covers only that community, and does not work on someone with a higher role. The person can choose another picture.
-- The app cuts out the middle square and makes it at most 256 pixels wide. That also drops hidden details of a photo, such as where it was taken.
+- For icons and pictures of people, the app cuts out the middle square and makes it at most 256 pixels wide. Cutting also drops hidden details of a photo, such as where it was taken.
 - Every member's app fetches the pictures as soon as it can, so they reach people while whoever set them is offline. Without a picture, the initials show.
 - A picture that was changed or removed disappears at once, and is erased from members' devices about a minute later, or when they are next online. The same goes for the picture of someone who leaves or is banned.
 
@@ -229,6 +245,7 @@ The limits of deleting by hand apply here too, see below.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
+- Version 0.2.0 and earlier do not show banners, groups or lists of files. If an admin renames a community or changes its icon with such a version, its banner and groups are gone, and editing a room takes it out of its group. An always-on peer with such a version does not pass banners on.
 - Every member needs a version that knows the community's rules. A change to `lib/rules.js` raises `LEVEL` there and has no effect until the owner's app has the new version. From then on, older versions stop and show that they need an update, and go on where they stopped once they have it. Versions up to 0.1.2 don't stop, and their stored history can get out of step for good.
 
 ## How it is put together
@@ -259,5 +276,6 @@ npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:available
 npm run test:ui:private
+npm run test:ui:rooms
 npm run test:ui:lost
 ```

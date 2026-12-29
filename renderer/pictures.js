@@ -19,9 +19,14 @@ const urlOf = ({ type, data }) => {
 export function avatar(name, key, id, load) {
   const initials = name.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()
   const el = h('span', { class: 'avatar tone-' + (parseInt(key.slice(0, 4), 16) % 6), 'aria-hidden': 'true' }, initials)
-  if (!id) return el
+  if (id) fillPicture(el, id, load, initials)
+  return el
+}
+
+// Puts a picture into `el` once it is there, and `other` if it cannot be shown.
+export function fillPicture(el, id, load, other = '') {
   const show = (url) => {
-    const img = h('img', { alt: '', draggable: false, onerror: () => (el.classList.remove('pictured'), el.replaceChildren(initials)) })
+    const img = h('img', { alt: '', draggable: false, onerror: () => (el.classList.remove('pictured'), el.replaceChildren(other)) })
     img.src = url
     el.classList.add('pictured')
     el.replaceChildren(img)
@@ -47,20 +52,20 @@ export function avatar(name, key, id, load) {
     known.then(show, () => tries && setTimeout(() => el.isConnected && fill(tries - 1), 1000))
   }
   fill(RETRIES)
-  return el
 }
 
-// Asks for a picture and shows how it will look. `save` gets { type, data }.
-export async function choosePicture({ title, note, round, save }) {
+// Asks for a picture and shows how it will look. `save` gets { type, data }. Without a `size` it is
+// a small square.
+export async function choosePicture({ title, note, round, size, save }) {
   const file = await pickFile()
   if (!file) return
-  const picture = await shrink(file)
+  const picture = await shrink(file, size)
   const url = urlOf(picture)
   const img = h('img', { alt: 'Preview' })
   img.src = url
   await dialog({
     title,
-    body: [h('div', { class: round ? 'picture-preview round' : 'picture-preview' }, img), h('p', {}, note)],
+    body: [h('div', { class: 'picture-preview' + (round ? ' round' : size ? ' wide' : '') }, img), h('p', {}, note)],
     action: 'Save',
     submit: () => save(picture)
   })
@@ -73,23 +78,28 @@ const pickFile = () =>
     input.click()
   })
 
-// Cuts the middle square out of a picture and makes it small. Drawing it again also leaves out
+// Cuts the middle out of a picture and makes it small. Drawing it again also leaves out
 // what cameras hide in a photo, such as where it was taken.
-async function shrink(file) {
+async function shrink(file, { width, height } = { width: SIDE, height: SIDE }) {
   let source
   try {
     source = await createImageBitmap(file)
   } catch {
     throw new Error('That file can’t be used. Choose a PNG, JPEG, WebP or GIF picture')
   }
-  const from = Math.min(source.width, source.height)
-  const side = Math.min(from, SIDE)
-  const canvas = h('canvas', { width: side, height: side })
+  const scale = Math.max(1, Math.min(source.width / width, source.height / height)) // never larger
+  const part = Math.min(source.width / width, source.height / height)
+  const [w, tall] = [width * part, height * part]
+  const canvas = h('canvas', { width: Math.round(w / scale), height: Math.round(tall / scale) })
   const pen = canvas.getContext('2d')
   pen.imageSmoothingQuality = 'high'
-  pen.drawImage(source, (source.width - from) / 2, (source.height - from) / 2, from, from, 0, 0, side, side)
+  pen.drawImage(source, (source.width - w) / 2, (source.height - tall) / 2, w, tall, 0, 0, canvas.width, canvas.height)
   source.close()
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
+  let blob = null
+  for (const quality of [0.9, 0.75, 0.5, 0.3]) {
+    blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
+    if (!blob || blob.size <= MAX_BYTES) break
+  }
   if (!blob || blob.size > MAX_BYTES) throw new Error('That picture can’t be used. Choose another one')
   const bytes = new Uint8Array(await blob.arrayBuffer())
   let raw = ''

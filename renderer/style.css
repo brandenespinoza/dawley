@@ -61,6 +61,7 @@ textarea[name] { width: 100%; padding: 9px 11px; border: 1px solid var(--line); 
 .form-error { color: var(--danger); font-size: 13.5px; }
 .form-error:empty { display: none; }
 form { display: grid; gap: 14px; }
+a.button { display: inline-block; text-decoration: none; }
 form > .button { justify-self: start; }
 dialog { width: min(440px, 92vw); padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); color: var(--ink); }
 dialog::backdrop { background: rgb(10 20 16 / 45%); }

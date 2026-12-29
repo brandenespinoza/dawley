@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom } = require('./helpers')
+const { inviteFrom, until } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -112,6 +112,24 @@ async function main() {
     await ann.locator('dialog').getByRole('button', { name: 'Block' }).click()
     await ann.getByText('You blocked Bob Ray').waitFor()
     await shot(ann, '6-blocked')
+    await ann.getByRole('button', { name: 'Unblock' }).click()
+    await ann.getByRole('textbox', { name: 'Message' }).waitFor()
+
+    // Reporting blocks too, and leads to the CyberTipline in the browser.
+    await apps.get('ann').evaluate(({ shell }) => {
+      shell.openExternal = async (url) => void (globalThis.opened = url)
+    })
+    await ann.getByRole('button', { name: 'Manage conversation' }).click()
+    await ann.getByRole('menuitem', { name: 'Report' }).click()
+    await shot(ann, '8-report')
+    await ann.locator('dialog').getByRole('button', { name: 'Block and continue' }).click()
+    await ann.getByRole('heading', { name: 'Bob Ray is blocked' }).waitFor()
+    await shot(ann, '9-reported')
+    await ann.getByRole('link', { name: 'Open report.cybertip.org' }).click()
+    await until(() => apps.get('ann').evaluate(() => globalThis.opened), 'the browser opens')
+    assert.equal(new URL(await apps.get('ann').evaluate(() => globalThis.opened)).host, 'report.cybertip.org')
+    await ann.locator('dialog').getByRole('button', { name: 'Close' }).click()
+    await ann.getByText('You blocked Bob Ray').waitFor()
     await ann.getByRole('button', { name: 'Unblock' }).click()
     await ann.getByRole('textbox', { name: 'Message' }).waitFor()
 

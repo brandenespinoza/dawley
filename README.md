@@ -65,7 +65,7 @@ Ask a question with up to 12 answers, set a deadline, or turn it into a quiz. Ev
 
 Write to anyone you share a community with. Your first message is a request, and they choose whether to accept, decline or block. The conversation belongs to the two of you, not to the community, so it goes on even if one of you leaves.
 
-If the other person is offline, your message can wait on computers of the owners and admins in your communities, sealed so that only its recipient can read it. Private messages are text only for now.
+If the other person is offline, your message can wait on the computers of owners and admins, in a community you share or another one they belong to. It's sealed so that only its recipient can read it. Private messages are text only for now.
 
 ### And the rest
 

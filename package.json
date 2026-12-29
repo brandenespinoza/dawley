@@ -63,6 +63,7 @@
     "test:ui:polls": "node test/polls-ui.js",
     "test:ui:expiry": "node test/expiry-ui.js",
     "test:ui:moderation": "node test/moderation-ui.js",
+    "test:ui:reports": "node test/reports-ui.js",
     "test:ui:invites": "node test/invites-ui.js",
     "test:ui:pictures": "node test/pictures-ui.js",
     "test:ui:available": "node test/available-ui.js"

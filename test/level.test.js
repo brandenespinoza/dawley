@@ -1,10 +1,11 @@
 const test = require('brittle')
 const { setup, until, texts, synced } = require('./helpers')
+const { LEVEL } = require('../lib/rules')
 
 const status = async (p) => (await p.state()).status
 
 // What the next version of the app would do, see LEVEL in rules.js.
-const NEXT = { level: 2 }
+const NEXT = { level: LEVEL + 1 }
 
 test('older versions stop when the rules change, and catch up after an update', { timeout: 120000 }, async (t) => {
   const { community, peer, device } = await setup(t)
@@ -19,14 +20,14 @@ test('older versions stop when the rules change, and catch up after an update', 
   const newAna = await peer('ana', NEXT)
   await until(async () => (await status(newAna)) === 'ready')
   await newAna.send({ room, text: 'two' })
-  await newAna.base.append(JSON.stringify({ t: 'level', level: 2 }))
+  await newAna.base.append(JSON.stringify({ t: 'level', level: LEVEL + 1 }))
   await synced(owner, newAna, ben)
   t.is(await status(ben), 'ready')
 
   await owner.stop()
   const newOwner = await peer('owner', NEXT)
   await until(async () => (await status(ben)) === 'update-needed', 'the old version stops')
-  await until(async () => (await newOwner._meta()).level === 2)
+  await until(async () => (await newOwner._meta()).level === LEVEL + 1)
   await newOwner.send({ room, text: 'three' })
   await newAna.send({ room, text: 'four' })
   await synced(newOwner, newAna)

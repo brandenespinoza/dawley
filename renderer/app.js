@@ -28,7 +28,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'reports' } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
 const pictures = new Map()
@@ -116,7 +116,7 @@ const updateButton = (attrs) =>
 
 function notify(previous) {
   const ready = client.communities.filter((c) => c.status === 'ready')
-  window.bridge.setBadge(ready.reduce((n, c) => n + unreadIn(c), 0))
+  window.bridge.setBadge(ready.reduce((n, c) => n + unreadIn(c) + reportsIn(c), 0))
   if (!previous || document.hasFocus()) return
   for (const c of ready) {
     const old = previous.communities.find((p) => p.id === c.id)
@@ -125,6 +125,8 @@ function notify(previous) {
 }
 
 const unreadIn = (c) => (c.rooms || []).reduce((n, r) => n + r.unread, 0)
+const reportsIn = (c) => (c.reports || []).length
+const reportCount = (n) => `${n} reported ${n === 1 ? 'message' : 'messages'}`
 
 function notifyFrom(c, previous) {
   const tell = (title, body, run) => {
@@ -133,6 +135,13 @@ function notifyFrom(c, previous) {
       window.focus()
       attempt(show(c.id).then(run))
     }
+  }
+  // The message itself stays out of it: nobody should have to see it unprepared.
+  const reported = new Set((previous.reports || []).flatMap((r) => r.by.map((p) => r.post.id + '/' + p.key)))
+  for (const { post, by } of c.reports || []) {
+    const fresh = by.filter((p) => p.key !== c.me.key && !reported.has(post.id + '/' + p.key))
+    const room = c.rooms.find((r) => r.id === post.room)
+    if (fresh.length) tell(`Report in ${room ? room.name : c.community}`, `${fresh.map((p) => p.name).join(', ')} reported a message by ${post.name}`, openReports)
   }
   const known = new Set(previous.votes.map((v) => v.key))
   for (const vote of c.votes) {
@@ -179,13 +188,15 @@ function renderRail() {
   }
   const { communities } = client
   shell.rail.hidden = communities.length === 0
-  const drawn = JSON.stringify([community, communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, unreadIn(c)])])
+  const drawn = JSON.stringify([community, communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, unreadIn(c), reportsIn(c)])])
   if (shell.drawn === drawn) return
   shell.drawn = drawn
   const focused = document.activeElement && document.activeElement.dataset.community
   shell.rail.replaceChildren(
     ...communities.map((c) => {
       const unread = unreadIn(c)
+      const reports = reportsIn(c)
+      const count = unread + reports
       const name = c.community || (c.status === 'joining' ? 'Waiting to join' : 'Community')
       const tile = h(
         'button',
@@ -193,12 +204,12 @@ function renderRail() {
           type: 'button',
           class: c.id === community ? 'tile current' : 'tile',
           title: name,
-          'aria-label': unread ? `${name}, ${unread} unread` : name,
+          'aria-label': [name, unread > 0 && `${unread} unread`, reports > 0 && reportCount(reports)].filter(Boolean).join(', '),
           'aria-current': c.id === community ? 'true' : null,
           onclick: () => show(c.id)
         },
         c.status === 'ready' || c.community ? emblem(c, name) : h('span', { class: 'avatar waiting' }, '…'),
-        unread > 0 && h('span', { class: 'unread' }, unread > 98 ? '99+' : unread)
+        count > 0 && h('span', { class: 'unread' }, count > 98 ? '99+' : count)
       )
       tile.dataset.community = c.id
       if (c.status !== 'ready') tile.classList.add('inactive')
@@ -365,6 +376,7 @@ function buildLayout() {
     sidebar: h('div', { class: 'sidebar-body' }),
     title: h('button', { type: 'button', class: 'community-name', onclick: communityMenu }),
     foot: h('button', { type: 'button', class: 'me', onclick: accountMenu }),
+    reports: h('button', { type: 'button', class: 'report-notice', hidden: true, onclick: () => openReports() }),
     update: updateButton({ class: 'update-notice', hidden: newVersion === null }),
     phrase: h('button', { type: 'button', class: 'phrase-notice', hidden: true, onclick: savePhrase }, h('strong', {}, 'Save your recovery phrase'), h('span', {}, 'Without it, losing this device means losing your account.')),
     search: h('input', { type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', oninput: () => runSearch() }),
@@ -377,7 +389,7 @@ function buildLayout() {
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.update, layout.phrase, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.title, layout.search), layout.sidebar, layout.reports, layout.update, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )
@@ -387,6 +399,9 @@ function buildLayout() {
 function renderSidebar() {
   layout.title.replaceChildren(h('span', {}, state.community), icon('more'))
   layout.phrase.hidden = !client.unsavedPhrase
+  const reports = reportsIn(state)
+  layout.reports.hidden = reports === 0
+  layout.reports.replaceChildren(icon('flag'), h('strong', {}, reportCount(reports)))
   const link = state.peers === 0 ? 'Nobody else online' : `Connected to ${state.peers}`
   layout.foot.replaceChildren(
     face(state.me.name, state.me.key),
@@ -494,6 +509,7 @@ async function renderSide() {
   // must not wait for another one.
   if (side && side.kind === 'invites' && !state.invites) side = null
   if (side && side.kind === 'settings' && !state.canRunRooms) side = null
+  if (side && side.kind === 'reports' && !state.reports) side = null
   layout.side.hidden = !side
   if (!side) return layout.side.replaceChildren()
   if (side.kind === 'members') return renderMembers()
@@ -501,6 +517,7 @@ async function renderSide() {
   if (side.kind === 'devices') return renderDevices()
   if (side.kind === 'invites') return renderInvites()
   if (side.kind === 'settings') return renderSettings()
+  if (side.kind === 'reports') return renderReports()
   const post = await api.message(side.post)
   if (!post || post.removed) {
     side = null
@@ -595,6 +612,71 @@ const banList = () =>
       )
     )
   )
+
+// ---- Reports ----
+
+const openReports = () => ((side = { kind: 'reports' }), refresh())
+
+// For mods, admins and the owner. Pictures stay closed here, so that nobody sees one unprepared.
+function renderReports() {
+  layout.side.replaceChildren(
+    h('header', { class: 'side-header' }, h('h2', {}, 'Reports'), iconButton('close', 'Close reports', closeSide)),
+    state.reports.length === 0 ? h('p', { class: 'note' }, 'No open reports. When someone reports a message that you can remove, it appears here.') : '',
+    h('ul', { class: 'reports' }, state.reports.map(reportRow))
+  )
+}
+
+function reportRow({ post, by, hidden }) {
+  const room = state.rooms.find((r) => r.id === post.room)
+  const text = preview({ ...post, files: post.files.length })
+  const files = post.files.length && oneLine(post.text) ? (post.files.length === 1 ? ' · 1 file' : ` · ${post.files.length} files`) : ''
+  return h(
+    'li',
+    { 'aria-label': 'Report about ' + post.name },
+    h('div', { class: 'byline' }, h('strong', {}, post.name), h('small', {}, `${post.parent ? 'Comment in' : 'In'} ${room ? room.name : ''}`), h('time', { title: new Date(post.ts).toLocaleString() }, when(post.ts))),
+    h('p', {}, text + files),
+    h('small', {}, `Reported by ${by.map((p) => p.name).join(', ')}`),
+    h(
+      'div',
+      { class: 'report-actions' },
+      !hidden && h('button', { type: 'button', class: 'button quiet small', onclick: () => attempt(showReported(post)) }, 'Show'),
+      h('button', { type: 'button', class: 'button quiet small', onclick: () => dismissReports(post, by) }, 'Dismiss'),
+      h('button', { type: 'button', class: 'button danger small', onclick: () => deleteMessage(post) }, post.parent ? 'Remove This Comment' : 'Remove This Post')
+    )
+  )
+}
+
+// A post shows beside the open reports. A comment needs their place.
+async function showReported(post) {
+  if (post.parent) return openMessage(post)
+  await select(post.room, side)
+  await layout.main.reveal(post.id)
+}
+
+const dismissReports = (post, by) =>
+  dialog({
+    title: by.length === 1 ? 'Dismiss this report?' : `Dismiss these ${by.length} reports?`,
+    body: [h('p', {}, `The message stays. The report disappears for everyone who can review it, and ${by.length === 1 ? by[0].name + ' still does' : 'the people who reported it still do'} not see the message.`)],
+    action: 'Dismiss',
+    submit: () => api.dismissReports({ id: post.id, reporters: by.map((p) => p.key) })
+  })
+
+async function report(m) {
+  const reviewers = await attempt(api.countReviewers({ id: m.id }))
+  if (reviewers === undefined) return
+  const what = m.parent ? 'comment' : 'post'
+  const done = await dialog({
+    title: `Report this ${what}?`,
+    body: [
+      h('p', {}, reviewers === 0 ? `Nobody else here can remove a ${what} by ${m.name}, so nobody is alerted. Reporting it only hides it from you.` : `It alerts the people who can remove it. They see that you reported it. The app does not tell ${m.name}.`),
+      h('p', {}, `The ${what} disappears for you${m.comments > 0 ? ', with its comments' : ''}, on all your devices. You cannot bring it back.`)
+    ],
+    action: 'Report',
+    danger: true,
+    submit: () => api.report({ id: m.id })
+  })
+  if (done) toast(reviewers === 0 ? `The ${what} is hidden from you` : 'Reported. You no longer see it')
+}
 
 // A long name is cut short to fit the menu. The confirmation shows all of it.
 const removeAllLabel = (name) => {
@@ -1004,6 +1086,7 @@ const accountMenu = (event) =>
 function communityMenu(event) {
   menu(event, [
     state.invites && { label: 'Invite people', run: openInvites },
+    state.reports && { label: 'Reports', run: openReports },
     state.canRunRooms && { label: 'Community settings', run: openSettings },
     {
       label: 'Leave community',
@@ -1262,6 +1345,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
     m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
     m.own && !m.locked && !m.poll && canReply && { label: 'Edit', run: () => compose.edit(m) },
     !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
+    m.canReport && { label: 'Report', danger: true, run: () => report(m) },
     m.canDelete && {
       label: m.parent ? 'Remove This Comment' : 'Remove This Post',
       danger: true,
@@ -1284,7 +1368,7 @@ function messageRow(m, { grouped, room, compose, reveal, stick, redraw }) {
       { class: 'message-body' },
       !grouped && byline(m),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
-      m.replyGone && h('div', { class: 'quote' }, 'Reply to a deleted message'),
+      m.replyGone && h('div', { class: 'quote' }, m.replyReported ? 'Reply to a message you reported' : 'Reply to a deleted message'),
       m.locked
         ? h('p', { class: 'locked' }, 'Waiting for the key to this message. It opens once a moderator is online.')
         : m.poll

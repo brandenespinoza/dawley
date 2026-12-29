@@ -38,7 +38,7 @@ Ask a question with up to 12 answers, set a deadline, or turn it into a quiz. Ev
 
 ### Keep it a good place to be
 
-Mods can remove a member's post, or ban a member and, if needed, delete everything they posted. Only admins and the owner can lift a ban. You also decide who can invite: just you, your admins too, or everyone.
+Members can report a post, which alerts the mods and hides it for whoever reported it. Mods can remove a member's post, or ban a member and, if needed, delete everything they posted. Only admins and the owner can lift a ban. You also decide who can invite: just you, your admins too, or everyone.
 
 ![The member list, with roles and the options to promote or remove someone](docs/images/members.png)
 

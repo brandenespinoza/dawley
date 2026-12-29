@@ -114,6 +114,14 @@ async function main() {
     const ts = (await max._self()).profile.ts + 1
     await max.setProfile({ name: 'Max Quick', ts, picture: { type: 'image/webp', data }, pictureTime: Date.now() })
     const room = (await max.state()).rooms[0].id
+    // The first try to show the picture fails, and nothing else changes afterwards.
+    await page.evaluate(() => {
+      const make = URL.createObjectURL
+      URL.createObjectURL = () => {
+        URL.createObjectURL = make
+        throw new Error('Not now')
+      }
+    })
     await max.send({ room, text: 'Hi Dana' })
     const poll = await max.createPoll({ room, question: 'Lunch?', options: [{ text: 'Soup' }, { text: 'Rice' }], revote: true })
     await max.vote({ id: poll, choices: ['0'] })

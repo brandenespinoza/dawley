@@ -36,8 +36,11 @@ You are one person on all your devices, with the same name, communities, roles a
 - **Add a device.** On a device you already use, click your name, then **Your devices > Link a device**. Paste the code into **Link this device** on the new one. The code works once and stops working when you close the window. The new device gets all your communities. What you join or create later on one device appears on the others.
 - **Save your recovery phrase.** The app asks for this on your first device. The 12 words are the only way back in if you lose every device, and whoever has them can act as you. Once you confirm that you wrote them down, they are erased from the device and cannot be shown again. A lost phrase cannot be replaced.
 - **Lose a device.** Sign it out from **Your devices** on another one, which covers all your communities. If you have no other, choose **Use your recovery phrase** on a new device and leave **Sign out all my other devices** on. An owner gets ownership back the same way.
+- **Block a lost or stolen device.** Signing out covers the communities you are in. New ones, and people you have not written to yet, can't know about it. So **Your devices** then offers to block the device with your 12 words. A recovery that signs out your other devices blocks them by itself.
 
 One phrase covers all your communities, also those you join later. It leads to one of them, through a small record on the public network that Hyperswarm uses, which only your phrase can open. A list that only your phrase can open is kept in that community and leads to the others. The list is kept in each of your communities. The network drops the record after two days, so the members' devices keep putting it back. If nobody in the first one is online, or it no longer exists, add an invite code from any other of your communities to your phrase.
+
+Blocking adds a short mark for each of the signed-out devices to that record on the network, for everyone to read. Only the phrase can sign the record, so the device itself can't undo it, or block your others. Whoever lets somebody into a community looks at it first, and so does the app before the first private message from or to somebody. A device that a blocked one vouched for is refused too. Your other devices get new proof that they are yours. The record has room for the last 25 devices.
 
 Linking needs the device that shows the code to be online. Recovery needs any other device online in each community, such as its always-on peer. A signed-out device keeps what it already received.
 
@@ -199,7 +202,9 @@ The limits of deleting by hand apply here too, see below.
 - Link a second device instead of copying the data folder to it. A copied folder corrupts that member's log.
 - A device belongs to one person. To use a device that already has communities as somebody else, sign it out or leave those communities first.
 - To sign out a device, another of your devices has to be in all the same communities.
-- Whoever has one of your devices can join new communities as you, even after you sign it out. They cannot get back into yours.
+- Whoever has one of your devices can join new communities as you, even after you sign it out, until you block it with your recovery phrase. They cannot get back into yours.
+- Blocking can't keep somebody with a stolen device from starting a community of their own and appearing there as you. If they linked another device to it before, people in that community who write to you for the first time also reach that device.
+- A blocked device is let in if the network does not answer, or if whoever lets it in has version 0.1.3 or older. Those versions also can't use a phrase that has blocked a device, so recover with the newest one.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - Files can be up to 20 MB each, ten to a message.
@@ -235,4 +240,5 @@ npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:available
 npm run test:ui:private
+npm run test:ui:lost
 ```

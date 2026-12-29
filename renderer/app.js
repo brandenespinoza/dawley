@@ -695,14 +695,37 @@ function renderDevices() {
         )
       )
     ),
+    client.exposed > 0
+      ? h(
+          'div',
+          { class: 'exposed' },
+          h('strong', {}, client.exposed === 1 ? 'Was the device you signed out lost or stolen?' : `Were any of the ${client.exposed} devices you signed out lost or stolen?`),
+          h('p', {}, 'Whoever has it can still join new communities as you. Your recovery phrase stops that.'),
+          h('button', { type: 'button', class: 'button quiet small', onclick: blockDevices }, 'Block with recovery phrase')
+        )
+      : '',
     client.home ? h('p', { class: 'note' }, `Your recovery phrase looks in ${client.home} first, even if you leave it. If nobody there is online, add an invite code from another of your communities.`) : ''
   )
+}
+
+const blockDevices = async () => {
+  const done = await dialog({
+    title: 'Block signed-out devices',
+    body: [
+      h('p', {}, 'They can no longer join communities or write to new people as you. This covers every device you signed out so far. Your other devices are not affected.'),
+      field('Recovery phrase', { name: 'phrase', required: true, multiline: true, rows: 3, autocomplete: 'off', spellcheck: false }),
+      h('p', {}, 'The words are used once and not kept on this device.')
+    ],
+    action: 'Block',
+    submit: (data) => app.block({ phrase: data.get('phrase') }).then(() => true)
+  })
+  if (done) toast('Your signed-out devices are blocked')
 }
 
 const signOut = (d) =>
   dialog({
     title: d.current ? 'Sign out this device?' : `Sign out ${d.name}?`,
-    body: [h('p', {}, d.current ? 'This erases all your communities from this device. Your other devices stay signed in.' : 'It stops receiving messages in all your communities. It keeps any messages and files already on it.')],
+    body: [h('p', {}, d.current ? 'This erases all your communities from this device. Your other devices stay signed in.' : 'It stops receiving messages in all your communities. It keeps any messages and files already on it.'), !d.current && h('p', {}, 'If it was lost or stolen, have your recovery phrase ready to block it afterwards.')].filter(Boolean),
     action: 'Sign out',
     danger: true,
     submit: () => app.signOut({ install: d.install })

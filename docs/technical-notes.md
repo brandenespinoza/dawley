@@ -70,7 +70,7 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 
 Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline or a block. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. **Report** blocks the sender and leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends no report.
 
-Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. There are no files yet.
+Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. A message can bring up to 10 pictures and files of up to 20 MB each, once the other person has accepted the request.
 
 **How a message gets there.** The sender's app tries these in order:
 
@@ -80,11 +80,15 @@ Messages can be answered, edited, reacted to and deleted, for both people. Delet
 
 Up to three of those computers get a copy, because any of them can go offline. They need nothing turned on, only the app running. Each holds at most 200 MB in total, 10 MB for one recipient, and nothing for longer than 30 days, and erases a message once its recipient has it. If none of them is online, the message stays with the sender until one is. An always-on peer does this too once it is made an admin.
 
+**Files wait with their sender.** Only the text goes through other computers. A file goes straight from one person's device to the other's, encrypted, so both have to be online at some point. Until then the message says that the file is still to come. A transfer that is cut off goes on where it stopped, and someone's own devices also get files from each other. Files arrive by themselves up to 1 GB for each conversation, newest first. Older ones have a download button. Nothing arrives by itself that would leave less than 2 GB free on the disk. Files are stored encrypted, and erased together with their message (`lib/parcels.js`).
+
 **Who can see what.** Messages are encrypted for each of the recipient's devices, and signed by the device that wrote them. A computer that holds one can't read it, but it can see from which device it came, for which one it is, when, about how long it is, and the internet address of both. A direct connection shows both people each other's address. Contacts learn which computers belong to owners and admins of each other's communities, but not which communities.
 
 **How it works.** Each device has a key pair, whose public key is its address (`lib/account.js`). A conversation is a set of small signed events, such as a message or an edit (`lib/letters.js`), which each device puts together by itself (`lib/chats.js`), so it does not matter in what order they arrive. `lib/post.js` carries them in sealed letters over connections of its own, and `lib/keeper.js` holds letters for others. The community's rules and history are not involved, so nothing about private messages is stored in them.
 
 **Limits.**
+- If two people's networks never let them connect directly, they get each other's messages, but not files.
+- Whoever deletes a conversation before a file of theirs has arrived takes the file with it.
 - Someone who recovers with their 12 words gets old conversations back only from their own other devices, if those are not signed out. Contacts who share no community with them any more don't find the new device, until it writes to them.
 - A stolen device can read the conversations on it and those that still arrive, until it is signed out.
 - Messages are not protected against someone who takes a device's key and has recorded its traffic before.

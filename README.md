@@ -24,7 +24,7 @@ You spend years building a community. Then a platform changes its policy, misrea
 
 **No phone number, no email.** People join with an invite code and a name they choose. There is no central list of who your members are.
 
-**Lose your computer, keep your community.** The messages also live with your other members. Twelve words that you wrote down bring back your identity and your role, as long as someone in your community is online.
+**Lose your computer, keep your community.** The messages also live with your other members. Twelve words that you wrote down bring back your identity and your role, as long as someone in your community is online. If a device is stolen, sign it out from another one, and those words can block it from joining new communities as you.
 
 | | On a hosted platform | On Dawley |
 | --- | --- | --- |
@@ -38,13 +38,14 @@ You spend years building a community. Then a platform changes its policy, misrea
 Censorship-resistant doesn't mean anything goes. It means that the people who run a community are the ones who moderate it, not a distant company or an algorithm. Dawley gives them real tools to do it.
 
 - **A clear chain of command.** One owner, with admins and mods they trust. Nobody can demote or remove the owner, and the owner can hand the community to someone else.
+- **Every member can raise a flag.** Reporting a post or comment alerts the people who can remove it, and hides it right away for whoever reported it.
 - **Posts that break your rules come down for everyone.** Mods can remove a member's post, and its files are erased from members' devices too.
 - **Bans that stick to the person.** Mods can ban a member and delete everything they posted. No invite code lets that identity back in until an admin or the owner says so.
 - **You hold the door.** Decide who can invite: just you, your admins too, or everyone.
 
 ![The member list, with roles and the options to promote or remove someone](docs/images/members.png)
 
-With that control comes responsibility. The law still applies to you and your members, and no platform is cleaning up behind you.
+With that control comes responsibility. The law still applies to you and your members, and no platform is cleaning up behind you. Reports go to your own team, not to the makers of Dawley or to any authority.
 
 ## Everything a community needs
 
@@ -60,24 +61,23 @@ Ask a question with up to 12 answers, set a deadline, or turn it into a quiz. Ev
 
 ![A poll about the next workshop, with the results](docs/images/poll.png)
 
+### Private messages, just between two people
+
+Write to anyone you share a community with. Your first message is a request, and they choose whether to accept, decline or block. The conversation belongs to the two of you, not to the community, so it goes on even if one of you leaves.
+
+If the other person is offline, your message can wait on computers of the owners and admins in your communities, sealed so that only its recipient can read it. Private messages are text only for now.
+
 ### And the rest
 
 - **Several communities in one app.** Own one, join others, and be the same person in all of them.
 - **Up to ten devices each.** Link another computer with a one-time code.
 - **Messages that clean up after themselves.** Give any room or channel a time limit.
+- **Members who pitch in.** Anyone can choose **Support this community** to keep copies of its files, so that they stay within reach when whoever posted them is offline. It's off until you turn it on, because you'd be storing files you haven't seen.
 - **A clean exit.** Anyone who leaves can take down everything they posted.
 - **Your own look.** Community icons and profile pictures.
 - **No ads.**
 
 *The community, people and posts in these pictures are made up.*
-
-### In the works
-
-These are not in the download yet:
-
-- **Private messages** between two people.
-- **A Report option** that alerts the mods and hides the post for whoever reported it.
-- **Support this community,** a switch for members who want to keep copies of files for everyone else.
 
 ## Install
 
@@ -125,6 +125,7 @@ You should know what you're relying on, so here is what Dawley can't do.
 - **It resists censorship. It isn't immune to it.** No single company can switch your community off, but a network or a government could still try to block the connections. Members' computers also find each other through a shared public network that this project doesn't run.
 - **It doesn't make you anonymous.** Computers that connect directly can see each other's internet address. If being identified would put you in danger, don't rely on Dawley.
 - **Somebody has to be online.** Messages arrive when a member who has them is connected. To stay reachable around the clock, run an [always-on member](docs/technical-notes.md#keep-an-always-on-peer-running) on a spare computer or small server. It can read everything, so choose a machine you trust.
+- **Private messages leave traces.** The computers that hold one for you can't read it, but they can see who it is for, when it was sent, and internet addresses. Nobody can moderate private messages. **Report** blocks the sender and points to the [CyberTipline](https://report.cybertip.org), where you can report the sexual abuse of a child.
 - **Deleting has limits.** A removed post disappears from everyone's app, but nobody can take back a copy that someone saved. The encrypted original also stays in the stored history, where a member with a modified app could still read it.
 - **Someone who starts over is a new person.** A banned member could come back with a new identity, if somebody gives them an invite code.
 - **Protect your computer.** Your keys are stored on it without extra encryption, so anyone who gets into it could read your communities and act as you.

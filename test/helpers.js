@@ -182,4 +182,33 @@ async function copyInvite(app, page, label) {
   return until(() => app.evaluate(({ clipboard }) => clipboard.readText()), 'the code is copied')
 }
 
-module.exports = { inviteFrom, copyInvite, setup, person, until, texts, forge, synced }
+// Records two seconds of a moving drawing, wider than it is high.
+const record = (page, type = 'video/webm;codecs=vp8') =>
+  page.evaluate(async (type) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 })
+    const pen = canvas.getContext('2d')
+    let at = 0
+    const timer = setInterval(() => {
+      pen.fillStyle = '#345995'
+      pen.fillRect(0, 0, 640, 360)
+      pen.fillStyle = '#f4d6c0'
+      pen.beginPath()
+      pen.arc(80 + (at += 8), 180, 60, 0, 7)
+      pen.fill()
+    }, 33)
+    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type })
+    const parts = []
+    recorder.ondataavailable = (e) => parts.push(e.data)
+    const stopped = new Promise((resolve) => (recorder.onstop = resolve))
+    recorder.start()
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    recorder.stop()
+    await stopped
+    clearInterval(timer)
+    const bytes = new Uint8Array(await new Blob(parts).arrayBuffer())
+    let text = ''
+    for (const b of bytes) text += String.fromCharCode(b)
+    return btoa(text)
+  }, type)
+
+module.exports = { inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced }

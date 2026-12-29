@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, until } = require('./helpers')
+const { inviteFrom, record, until } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -105,6 +105,15 @@ async function main() {
     await ann.locator('.message .picture img').waitFor()
     await bob.locator('.message .picture img').waitFor()
     await bob.getByText('Delivered', { exact: true }).waitFor()
+    // It opens over the whole window, and stays open when something else changes.
+    await ann.getByRole('button', { name: 'Open icon.png' }).click()
+    await ann.locator('dialog.viewer img').waitFor()
+    await write(bob, 'Do you like it?')
+    await reads(ann, 'Do you like it?')
+    await ann.waitForTimeout(300)
+    assert.equal(await ann.locator('dialog.viewer img').count(), 1)
+    await ann.keyboard.press('Escape')
+    await ann.locator('dialog.viewer').waitFor({ state: 'detached' })
     const saved = path.join(dir, 'saved.txt')
     await apps.get('ann').evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ filePath })
@@ -113,6 +122,17 @@ async function main() {
     await ann.getByText('Saved Recipe.txt').waitFor()
     assert.equal(fs.readFileSync(saved, 'utf8'), 'Two eggs')
     await shot(ann, '10-files')
+
+    // A video shows its opening picture once it is here.
+    const clip = path.join(dir, 'clip.webm')
+    fs.writeFileSync(clip, Buffer.from(await record(bob), 'base64'))
+    await apps.get('bob').evaluate(({ dialog }, filePaths) => {
+      dialog.showOpenDialog = async () => ({ filePaths })
+    }, [clip])
+    await bob.getByRole('button', { name: 'Attach files' }).click()
+    await bob.locator('.chip').waitFor()
+    await bob.getByRole('button', { name: 'Send', exact: true }).click()
+    for (const page of [bob, ann]) await page.getByRole('button', { name: 'Play clip.webm' }).locator('img').waitFor()
 
     // What is written while the other one is away arrives later.
     await quit('ann')

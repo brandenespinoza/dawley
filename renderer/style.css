@@ -276,6 +276,14 @@ button.home-card:hover { border-color: var(--edge); }
 .picture img { display: block; max-width: min(420px, 100%); max-height: 320px; border-radius: 14px; }
 .picture-wait { display: grid; place-items: center; width: 240px; height: 150px; padding: 12px; border-radius: 14px; background: var(--fill); color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
 
+.video { max-width: 100%; }
+.still { position: relative; display: block; max-width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 14px; background: var(--fill); }
+.still img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.still span { position: absolute; inset: 0; display: grid; place-items: center; }
+.still span svg { box-sizing: content-box; padding: 14px; border-radius: 50%; background: rgb(20 14 10 / 65%); color: #fff; fill: currentColor; }
+.still:hover span svg { background: var(--accent); }
+.still small { position: absolute; right: 8px; bottom: 8px; padding: 1px 7px; border-radius: 8px; background: rgb(20 14 10 / 65%); color: #fff; }
+
 .reactions { display: flex; flex-wrap: wrap; gap: 5px; }
 .reaction { padding: 2px 10px; border: 1px solid transparent; border-radius: 14px; background: var(--fill); font-size: 13.5px; font-weight: 600; }
 .reaction.mine { border-color: var(--tint-line); background: var(--tint); }
@@ -455,3 +463,19 @@ button.home-card:hover { border-color: var(--edge); }
 @media (forced-colors: active) {
   .tabs button[aria-pressed='true'] { outline: 2px solid Highlight; }
 }
+
+/* A picture or a video on its own. It is dark in both themes, so that nothing competes with it. */
+.viewer { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: rgb(14 11 9); color: #fff; box-shadow: none; }
+.viewer[open] { display: flex; flex-direction: column; }
+.viewer :focus-visible { outline-color: #fff; }
+.viewer header { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px 8px 20px; }
+.viewer header div { flex: 1; display: grid; min-width: 0; line-height: 1.35; }
+.viewer header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer small, .viewer p, .viewer-status { color: #cfc6bd; }
+.viewer-status { max-width: 50%; margin-right: 8px; font-size: 13.5px; overflow-wrap: anywhere; }
+.viewer .icon-button { width: 40px; height: 40px; color: #fff; }
+.viewer .icon-button:hover { background: rgb(255 255 255 / 16%); color: #fff; }
+.viewer-stage { flex: 1; display: grid; place-items: center; min-height: 0; overflow: hidden; container-type: size; }
+.viewer-stage p { padding: 24px; text-align: center; }
+.viewer-stage img, .viewer-stage video { --ratio: 1.7778; display: block; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
+.viewer-stage video:focus-visible { outline: none; }

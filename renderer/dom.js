@@ -35,6 +35,8 @@ const ICONS = {
   smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01',
   pin: 'M9 4h6l-1 6 3 3H7l3-3-1-6ZM12 13v7',
   flag: 'M6 21V4M6 5h11l-2.5 4L17 13H6',
+  play: 'M8 5l11 7-11 7z',
+  download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
   edit: 'M4 20h4L19 9l-4-4L4 16z',

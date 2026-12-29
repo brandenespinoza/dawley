@@ -12,7 +12,7 @@ const { productName: APP_NAME, version, updates: source } = require('../package.
 const TYPES = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
-  mp4: 'video/mp4', mov: 'video/quicktime', mp3: 'audio/mpeg', zip: 'application/zip'
+  mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/x-m4v', webm: 'video/webm', mp3: 'audio/mpeg', zip: 'application/zip'
 }
 
 const { values: flags } = parseArgs({
@@ -217,6 +217,13 @@ handle('pick-files', async () => {
 })
 
 handle('dropped-file', (file, type) => describeFile(file, type))
+
+// What the person is about to send, for making a still picture of a video.
+handle('read-file', async (file) => {
+  if (!allowedFiles.has(file)) throw new Error('Choose that file again')
+  if ((await fs.promises.stat(file)).size > 20 * 1024 * 1024) throw new Error('That file is larger than 20 MB')
+  return fs.promises.readFile(file)
+})
 
 function describeFile(file, type) {
   const stat = fs.statSync(file)

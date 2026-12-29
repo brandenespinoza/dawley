@@ -9,7 +9,7 @@ const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
 
 const urls = new Map() // community and picture -> its address in this window, or a promise of it
 
-const urlOf = ({ type, data }) => {
+export const urlOf = ({ type, data }) => {
   const raw = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
   return URL.createObjectURL(new Blob([raw], { type }))
 }
@@ -101,8 +101,11 @@ async function shrink(file, { width, height } = { width: SIDE, height: SIDE }) {
     if (!blob || blob.size <= MAX_BYTES) break
   }
   if (!blob || blob.size > MAX_BYTES) throw new Error('That picture can’t be used. Choose another one')
-  const bytes = new Uint8Array(await blob.arrayBuffer())
+  return { type: blob.type, data: await base64(blob) }
+}
+
+export async function base64(blob) {
   let raw = ''
-  for (const byte of bytes) raw += String.fromCharCode(byte)
-  return { type: blob.type, data: btoa(raw) }
+  for (const byte of new Uint8Array(await blob.arrayBuffer())) raw += String.fromCharCode(byte)
+  return btoa(raw)
 }

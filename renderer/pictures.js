@@ -4,6 +4,7 @@ import { h, dialog } from './dom.js'
 
 const SIDE = 256 // pixels
 const MAX_BYTES = 256 * 1024
+const RETRIES = 10 // after a second each
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
 
 const urls = new Map() // community and picture -> its address in this window, or a promise of it
@@ -25,19 +26,27 @@ export function avatar(name, key, id, load) {
     el.classList.add('pictured')
     el.replaceChildren(img)
   }
-  if (!urls.has(id)) {
-    const loading = load().then((picture) => {
-      const url = urlOf(picture)
-      urls.set(id, url)
-      return url
-    })
-    loading.catch(() => urls.delete(id))
-    urls.set(id, loading)
+  const get = () => {
+    if (!urls.has(id)) {
+      const loading = load().then((picture) => {
+        const url = urlOf(picture)
+        urls.set(id, url)
+        return url
+      })
+      loading.catch(() => urls.delete(id))
+      urls.set(id, loading)
+    }
+    return urls.get(id)
   }
-  // One that is here already shows at once, so that nothing flickers when the page is drawn again.
-  const known = urls.get(id)
-  if (typeof known === 'string') show(known)
-  else known.then(show, () => {})
+  // Nothing draws this again as long as the person or community stays the same, so a picture that
+  // could not be read for a moment has to be asked for again from here.
+  const fill = (tries) => {
+    const known = get()
+    // One that is here already shows at once, so that nothing flickers when the page is drawn again.
+    if (typeof known === 'string') return show(known)
+    known.then(show, () => tries && setTimeout(() => el.isConnected && fill(tries - 1), 1000))
+  }
+  fill(RETRIES)
   return el
 }
 

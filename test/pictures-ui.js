@@ -66,6 +66,7 @@ async function main() {
     await button('New room').click()
     await dialog.getByLabel('Name', { exact: true }).fill('General')
     await dialog.getByRole('button', { name: 'Create' }).click()
+    await dialog.waitFor({ state: 'detached' }) // typing goes nowhere before that
     await page.locator('.room-title h1', { hasText: 'General' }).waitFor()
     await page.locator('.conversation textarea').fill('Hello')
     await page.keyboard.press('Enter')

@@ -422,3 +422,11 @@ dialog form > button { justify-self: start; }
 @media (forced-colors: active) {
   .tabs button[aria-pressed='true'] { outline: 2px solid Highlight; }
 }
+
+/* Groups that members create */
+.offered { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--soft); font-size: 13.5px; text-align: left; }
+.offered:hover { background: var(--hover); color: var(--ink); }
+.offered svg { width: 15px; height: 15px; transform: rotate(-90deg); }
+.offered[aria-expanded='true'] svg { transform: none; }
+.offered ~ .room-row strong { color: var(--soft); }
+.pick { max-height: 320px; margin: 0 -8px; padding: 0; }

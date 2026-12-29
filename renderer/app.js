@@ -32,7 +32,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab }, { kind: 'person', key, name, back } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab }, { kind: 'group' }, { kind: 'person', key, name, back } or { kind: 'comments', post }
 let side = null
 const drafts = new Map()
 const pictures = new Map()
@@ -185,7 +185,9 @@ async function render() {
   if (state.status === 'ready') {
     if (!layout) buildLayout()
     if (!state.rooms.some((r) => r.id === selected)) {
-      selected = state.rooms.length ? state.rooms[0].id : null
+      // Never a group that the person did not join: opening one is how people join.
+      const first = state.rooms.find(isMine)
+      selected = first ? first.id : null
       if (side && side.kind === 'comments') side = null
     }
     renderSidebar()
@@ -494,11 +496,11 @@ function renderSidebar() {
     h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', {}, `${ROLES[state.me.role]} · ${link}`))
   )
   if (layout.search.value.trim()) return
-  // Without groups of their own there is always a place for channels and one for rooms, so that
+  // Without sections of their own there is always a place for channels and one for rooms, so that
   // admins find out how to add them.
-  const section = (kind, title, empty) => {
-    const rooms = state.rooms.filter((r) => r.kind === kind && !r.group)
-    if (!rooms.length && state.groups.length) return ''
+  const others = (kind, title, empty) => {
+    const rooms = state.rooms.filter((r) => r.kind === kind && !r.section)
+    if (!rooms.length && state.sections.length) return ''
     return h(
       'section',
       {},
@@ -506,8 +508,8 @@ function renderSidebar() {
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, empty)
     )
   }
-  const group = ({ id, name }) => {
-    const rooms = state.rooms.filter((r) => r.group === id).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'channel' ? -1 : 1))
+  const section = ({ id, name }) => {
+    const rooms = state.rooms.filter((r) => r.section === id).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'channel' ? -1 : 1))
     if (!rooms.length && !state.canRunRooms) return ''
     return h(
       'section',
@@ -516,18 +518,46 @@ function renderSidebar() {
         'div',
         { class: 'section-title' },
         h('h2', {}, name),
-        state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => groupMenu(e, id)),
+        state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => sectionMenu(e, id)),
         state.canRunRooms && iconButton('plus', 'Add to ' + name, (e) => menu(e, [{ label: 'New channel', run: () => editRoom('channel', null, id) }, { label: 'New room', run: () => editRoom('room', null, id) }]))
       ),
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, 'Nothing here yet. Add a new room, or edit one to move it here.')
     )
   }
   layout.sidebar.replaceChildren(
-    ...state.groups.map(group),
-    section('channel', 'Channels', state.canRunRooms ? 'Channels are for announcements. Only admins post in them.' : 'No channels yet'),
-    section('room', 'Rooms', state.canRunRooms ? 'Rooms are for conversation. Everyone can post.' : 'No rooms yet')
+    ...state.sections.map(section),
+    others('channel', 'Channels', state.canRunRooms ? 'Channels are for announcements. Only admins post in them.' : 'No channels yet'),
+    others('room', 'Rooms', state.canRunRooms ? 'Rooms are for conversation. Everyone can post.' : 'No rooms yet'),
+    groupSection()
   )
 }
+
+// Whether the person is in a room. Everyone is in every room and channel, but people join groups.
+const isMine = (room) => !room.access || room.access.joined
+let showOffered = null // whether the groups that the person did not join are listed, once they chose
+
+// Groups that members created. The ones that somebody did not join are folded away, unless they are
+// in none yet.
+function groupSection() {
+  const groups = state.rooms.filter((r) => r.kind === 'group').sort((a, b) => b.ts - a.ts)
+  if (!groups.length && !state.memberGroups) return ''
+  const mine = groups.filter(isMine)
+  const offered = groups.filter((r) => !isMine(r)).sort((a, b) => a.name.localeCompare(b.name))
+  const open = showOffered === null ? mine.length === 0 : showOffered
+  return h(
+    'section',
+    { 'aria-label': 'Groups' },
+    h('div', { class: 'section-title' }, h('h2', {}, 'Groups'), state.memberGroups && iconButton('plus', 'New group', newGroup)),
+    groups.length === 0 && h('p', { class: 'empty' }, 'No groups yet. Every member can create one.'),
+    mine.map(roomRow),
+    offered.length > 0 &&
+      h('button', { type: 'button', class: 'offered', 'aria-expanded': String(open), onclick: () => ((showOffered = !open), renderSidebar()) }, icon('down'), `More groups (${offered.length})`),
+    open && offered.map(roomRow)
+  )
+}
+
+const newGroup = () =>
+  state.canCreateGroup ? editRoom('group') : toast(`You can look after up to ${state.maxGroups} groups. Delete one, or let someone else look after it`)
 
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
 // Text that is nothing but formatting marks is shown as typed.
@@ -541,10 +571,10 @@ function roomRow(room) {
     {
       type: 'button',
       class: 'row room-row' + (room.id === selected ? ' current' : '') + (room.unread > 0 ? ' new' : ''),
-      title: last ? `${last.own ? 'You' : last.name}: ${preview(last)} (${when(last.ts)})` : room.about || 'No messages yet',
+      title: !isMine(room) ? `Join ${room.name}, ${peopleIn(room)}${room.about ? ': ' + room.about : ''}` : last ? `${last.own ? 'You' : last.name}: ${preview(last)} (${when(last.ts)})` : room.about || 'No messages yet',
       'aria-current': room.id === selected ? 'true' : null,
       onclick: () => select(room.id),
-      oncontextmenu: (e) => state.canRunRooms && roomMenu(e, room)
+      oncontextmenu: (e) => roomActions(room).length && roomMenu(e, room)
     },
     icon(room.kind),
     h('strong', {}, room.name),
@@ -580,7 +610,13 @@ async function openMessage(m) {
   await (m.parent ? side.view : layout.main).reveal(m.id)
 }
 
-async function select(id, panel) {
+const people = (n) => `${n} member${n === 1 ? '' : 's'}`
+const peopleIn = (room) => people(room.access ? room.access.people.length : state.members.length)
+
+// Opening a group joins it. `look` opens it without that, for a report.
+async function select(id, panel, look) {
+  const room = state.rooms.find((r) => r.id === id)
+  if (room && !isMine(room) && !look) await joinGroup(room)
   if (id !== selected || panel) side = panel || (side && side.kind !== 'comments' ? side : null)
   if (side && side.back && side.back.kind === 'comments' && id !== selected) side.back = null
   selected = id
@@ -595,12 +631,12 @@ function renderHeader() {
     return
   }
   layout.header.replaceChildren(
-    h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
+    h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'group' ? `Anyone in ${state.community} can join` : room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
     room.keep ? h('span', { class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted` }, icon('timer'), duration(room.keep)) : '',
     iconButton('poll', 'Polls in ' + room.name, () => ((side = side && side.kind === 'polls' ? null : { kind: 'polls' }), refresh())),
     iconButton('info', 'About ' + room.name, () => ((side = side && side.kind === 'about' ? null : { kind: 'about', tab: 'pictures' }), refresh())),
-    membersButton(),
-    state.canRunRooms ? iconButton('more', 'Manage ' + room.name, (e) => roomMenu(e, room)) : ''
+    membersButton(room),
+    roomActions(room).length ? iconButton('more', 'Manage ' + room.name, (e) => roomMenu(e, room)) : ''
   )
   layout.pinned.hidden = !room.pin
   if (room.pin) {
@@ -612,8 +648,11 @@ function renderHeader() {
   }
 }
 
-const membersButton = () =>
-  h('button', { type: 'button', class: 'members-button', 'aria-expanded': String(!!side && side.kind === 'members'), onclick: () => ((side = side && side.kind === 'members' ? null : { kind: 'members' }), refresh()) }, icon('people'), `${state.members.length} member${state.members.length === 1 ? '' : 's'}`)
+// The people in the community, or in the group that is open.
+function membersButton(room) {
+  const kind = room && room.access ? 'group' : 'members'
+  return h('button', { type: 'button', class: 'members-button', 'aria-expanded': String(!!side && side.kind === kind), onclick: () => ((side = side && side.kind === kind ? null : { kind }), refresh()) }, icon('people'), room ? peopleIn(room) : people(state.members.length))
+}
 
 const closeSide = () => ((side = null), refresh())
 
@@ -626,6 +665,7 @@ async function renderSide() {
   layout.side.hidden = !side
   if (!side) return layout.side.replaceChildren()
   if (side.kind === 'members') return renderMembers()
+  if (side.kind === 'group') return renderGroup()
   if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'about') return renderAbout()
   if (side.kind === 'person') return drawPerson(layout.side, side, closeSide)
@@ -703,23 +743,24 @@ async function renderAbout() {
   const { tab } = side
   const items = await api.shared({ room: room.id, kind: tab })
   if (!side || side.kind !== 'about' || side.tab !== tab || selected !== room.id) return
-  const drawn = JSON.stringify([community, room.id, room.kind, room.about, tab, items, state.members.map((m) => [m.name, m.picture])])
+  const drawn = JSON.stringify([community, room.id, room.kind, room.about, room.access, tab, items, state.members.map((m) => [m.name, m.picture])])
   const old = layout.side.querySelector('.about')
   if (old && old.dataset.drawn === drawn) return
   // The keyboard focus and the place in the list stay where they are.
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
   const scrolled = old && old.dataset.tab === tab && old.dataset.room === room.id ? old.scrollTop : 0
 
-  const count = state.members.length
+  const there = room.access ? state.members.filter((m) => room.access.people.some((p) => p.key === m.key)) : state.members
+  const count = there.length
   const panel = h(
     'div',
     { class: 'about' },
     room.about && h('p', {}, room.about),
     h(
       'button',
-      { type: 'button', class: 'about-members', id: 'about-members', onclick: () => ((side = { kind: 'members' }), refresh()) },
-      h('small', {}, `${count} member${count === 1 ? '' : 's'}`),
-      h('span', { class: 'faces' }, state.members.slice(0, 5).map((m) => face(m.name, m.key)), count > 5 && h('span', { class: 'avatar more-faces' }, `+${count - 5}`))
+      { type: 'button', class: 'about-members', id: 'about-members', onclick: () => ((side = { kind: room.access ? 'group' : 'members' }), refresh()) },
+      h('small', {}, people(count)),
+      h('span', { class: 'faces' }, there.slice(0, 5).map((m) => face(m.name, m.key)), count > 5 && h('span', { class: 'avatar more-faces' }, `+${count - 5}`))
     ),
     h(
       'div',
@@ -972,6 +1013,126 @@ function renderMembers() {
   )
 }
 
+// ---- Groups that members create ----
+
+const joinGroup = (room) => attempt(api.joinGroup({ id: room.id }).then(() => toast(`You joined ${room.name}`)))
+
+function leaveGroup(room) {
+  if (selected === room.id) {
+    selected = null
+    side = null
+  }
+  return attempt(api.leaveGroup({ id: room.id }).then(refresh))
+}
+
+// Who is in a group. Whoever looks after it, and the community's mods, admins and owner, also add,
+// remove and unblock people here.
+function renderGroup() {
+  const room = state.rooms.find((r) => r.id === selected)
+  if (!room || !room.access) {
+    // Another room was opened meanwhile.
+    side = null
+    layout.side.hidden = true
+    return
+  }
+  const { by, byName, people: inside, blocked, canManage } = room.access
+  const list = inside
+    .map((p) => ({ ...p, member: state.members.find((m) => m.key === p.key) }))
+    .filter((p) => p.member)
+    .sort((a, b) => (b.key === by) - (a.key === by) || a.member.name.localeCompare(b.member.name))
+  const row = ({ key, member: { name }, canBlock }) => {
+    const items = [
+      room.canEdit && key !== by && { label: 'Let them look after this group', run: () => passGroup(room, key, name) },
+      canBlock && { label: 'Remove and block', danger: true, run: () => blockFromGroup(room, key, name) }
+    ].filter(Boolean)
+    return h(
+      'li',
+      {},
+      nameButton(name, key, face(name, key), h('span', { class: 'member-text' }, h('strong', {}, name + (key === state.me.key ? ' (you)' : '')), key === by && h('small', {}, 'Looks after this group'))),
+      key !== state.me.key && iconButton('chat', 'Message ' + name, () => attempt(openChat(key))),
+      items.length > 0 && iconButton('more', 'Manage ' + name, (e) => menu(e, items))
+    )
+  }
+  layout.side.replaceChildren(
+    h('header', { class: 'side-header' }, h('h2', {}, 'In this group'), iconButton('close', 'Close members', closeSide)),
+    canManage ? h('button', { type: 'button', class: 'button wide', onclick: () => addPeople(room.id) }, 'Add people') : '',
+    h('p', { class: 'note' }, `Anyone in ${state.community} can join and read this group.${by ? '' : ' Admins look after it, because whoever did is gone.'}${by && !list.some((p) => p.key === by) ? ` ${byName} looks after it.` : ''}`),
+    h('div', { class: 'member-list' }, h('ul', { class: 'members', 'aria-label': 'Members' }, list.map(row))),
+    blocked && blocked.length
+      ? h(
+          'section',
+          { class: 'bans', 'aria-label': 'Blocked' },
+          h('div', { class: 'section-title' }, h('h2', {}, 'Blocked')),
+          h(
+            'ul',
+            { class: 'members' },
+            blocked.map(({ key, name }) =>
+              h(
+                'li',
+                {},
+                face(name, key),
+                h('span', { class: 'member-text' }, h('strong', {}, name)),
+                h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unblock ' + name, onclick: () => attempt(api.unblockFromGroup({ id: room.id, key }).then(refresh)) }, 'Unblock')
+              )
+            )
+          )
+        )
+      : ''
+  )
+}
+
+const blockFromGroup = (room, key, name) =>
+  dialog({
+    title: `Remove ${name} from ${room.name}?`,
+    body: [
+      h('p', {}, `They can no longer write here, and cannot join again until they are unblocked. What they already posted stays, and they stay a member of ${state.community}.`),
+      h('p', {}, `${APP} hides the group from them. Someone with a modified app could still read it.`)
+    ],
+    action: 'Remove and block',
+    danger: true,
+    submit: () => api.blockFromGroup({ id: room.id, key })
+  })
+
+const passGroup = (room, key, name) =>
+  dialog({
+    title: `Let ${name} look after ${room.name}?`,
+    body: [h('p', {}, `${name} can then edit and delete the group, and decide who is in it.${room.access.own ? ` You stay in it, and only ${name} or an admin can give it back.` : ''}`)],
+    action: 'Pass it on',
+    submit: () => api.passGroup({ id: room.id, key })
+  })
+
+// Everyone in the community who is not in the group. People can also be kept out before they join.
+function addPeople(id) {
+  const list = h('ul', { class: 'members pick' })
+  const search = h('input', { type: 'search', placeholder: 'Find a member', 'aria-label': 'Find a member', oninput: draw })
+  function draw() {
+    const room = state.rooms.find((r) => r.id === id)
+    if (!room) return
+    const { people: inside, blocked } = room.access
+    const wanted = search.value.trim().toLowerCase()
+    const others = state.members
+      .filter((m) => !inside.some((p) => p.key === m.key) && m.name.toLowerCase().includes(wanted))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    const button = (label, name, run, style) => h('button', { type: 'button', class: 'button small ' + style, 'aria-label': `${label} ${name}`, onclick: () => attempt(run().then(refresh).then(draw)) }, label)
+    list.replaceChildren(
+      ...others.map(({ key, name, role }) => {
+        const isOut = (blocked || []).some((p) => p.key === key)
+        return h(
+          'li',
+          {},
+          face(name, key),
+          h('span', { class: 'member-text' }, h('strong', {}, name), isOut && h('small', {}, 'Blocked')),
+          !isOut && role === 'user' && button('Block', name, () => api.blockFromGroup({ id, key }), 'danger'),
+          button('Add', name, () => api.addToGroup({ id, key }), 'quiet')
+        )
+      }),
+      ...(others.length ? [] : [h('li', { class: 'empty' }, wanted ? 'Nobody found.' : 'Everyone is already in this group.')])
+    )
+  }
+  draw()
+  return dialog({ title: 'Add people', body: [search, list] })
+}
+
 // Only admins and the owner get the list.
 const banList = () =>
   h(
@@ -1035,7 +1196,7 @@ function reportRow({ post, by, hidden }) {
 // A post shows beside the open reports. A comment needs their place.
 async function showReported(post) {
   if (post.parent) return openMessage(post)
-  await select(post.room, side)
+  await select(post.room, side, true)
   await layout.main.reveal(post.id)
 }
 
@@ -1492,7 +1653,7 @@ function renderCopies() {
 // For admins and the owner. Drawn again only when something changed, so that the keyboard focus
 // stays where it is.
 function renderSettings() {
-  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.banner, state.hasBanner, state.isOwner, state.inviteSettings])
+  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.banner, state.hasBanner, state.isOwner, state.inviteSettings, state.memberGroups])
   const old = layout.side.querySelector('.settings')
   if (old && old.dataset.drawn === drawn) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
@@ -1549,7 +1710,9 @@ function renderSettings() {
       h('button', { type: 'button', class: 'button quiet small', id: 'rename-community', onclick: renameCommunity }, 'Rename')
     ),
     state.isOwner && inviteSetting('admin'),
-    inviteSetting('user')
+    inviteSetting('user'),
+    state.memberGroups !== null &&
+      setting('member-groups', 'Member Groups', 'Every member can create groups that others here can join. Turning this off keeps the groups that exist.', state.memberGroups, (on) => attempt(api.setMemberGroups({ on }).then(refresh)))
   )
   list.dataset.drawn = drawn
   layout.side.replaceChildren(
@@ -1646,7 +1809,7 @@ function communityMenu(event) {
     state.invites && { label: 'Invite people', run: openInvites },
     state.reports && { label: 'Reports', run: openReports },
     state.canRunRooms && { label: 'Community settings', run: openSettings },
-    state.canRunRooms && { label: 'New group of rooms', run: newGroup },
+    state.canRunRooms && { label: 'New section', run: newSection },
     { label: 'Support this community', run: openCopies },
     {
       label: 'Leave community',
@@ -1696,49 +1859,53 @@ const editProfile = () =>
     submit: (data) => app.setProfile({ name: data.get('name') })
   })
 
-const newGroup = () =>
+const newSection = () =>
   dialog({
-    title: 'New group',
-    body: [h('p', {}, 'Groups put the list of rooms and channels in order, for everyone.'), field('Name', { name: 'name', required: true, maxLength: 64 })],
+    title: 'New section',
+    body: [h('p', {}, 'Sections put the list of rooms and channels in order, for everyone.'), field('Name', { name: 'name', required: true, maxLength: 64 })],
     action: 'Create',
-    submit: (data) => api.addGroup({ name: data.get('name') })
+    submit: (data) => api.addSection({ name: data.get('name') })
   })
 
-function groupMenu(event, id) {
-  const at = state.groups.findIndex((g) => g.id === id)
-  const { name } = state.groups[at]
+function sectionMenu(event, id) {
+  const at = state.sections.findIndex((s) => s.id === id)
+  const { name } = state.sections[at]
   menu(event, [
     {
-      label: 'Rename group',
+      label: 'Rename section',
       run: () =>
         dialog({
-          title: 'Rename group',
+          title: 'Rename section',
           body: [field('Name', { name: 'name', value: name, required: true, maxLength: 64 })],
           action: 'Save',
-          submit: (data) => api.renameGroup({ id, name: data.get('name') })
+          submit: (data) => api.renameSection({ id, name: data.get('name') })
         })
     },
-    at > 0 && { label: 'Move up', run: () => attempt(api.moveGroup({ id, by: -1 })) },
-    at < state.groups.length - 1 && { label: 'Move down', run: () => attempt(api.moveGroup({ id, by: 1 })) },
+    at > 0 && { label: 'Move up', run: () => attempt(api.moveSection({ id, by: -1 })) },
+    at < state.sections.length - 1 && { label: 'Move down', run: () => attempt(api.moveSection({ id, by: 1 })) },
     {
-      label: 'Delete group',
+      label: 'Delete section',
       danger: true,
       run: () =>
         dialog({
-          title: `Delete the group ${name}?`,
+          title: `Delete the section ${name}?`,
           body: [h('p', {}, 'Its rooms and channels stay, with everything in them. They move to the end of the list.')],
           action: 'Delete',
           danger: true,
-          submit: () => api.deleteGroup({ id })
+          submit: () => api.deleteSection({ id })
         })
     }
   ])
 }
 
-const roomMenu = (event, room) =>
-  menu(event, [
-    { label: `Edit ${room.kind}`, run: () => editRoom(room.kind, room) },
-    {
+const roomMenu = (event, room) => menu(event, roomActions(room))
+
+const roomActions = (room) =>
+  [
+    !isMine(room) && { label: 'Join group', run: () => select(room.id) },
+    room.canEdit && { label: `Edit ${room.kind}`, run: () => editRoom(room.kind, room) },
+    room.access && room.access.joined && !room.access.own && { label: 'Leave group', run: () => leaveGroup(room) },
+    room.canEdit && {
       label: `Delete ${room.kind}`,
       danger: true,
       run: () =>
@@ -1750,7 +1917,7 @@ const roomMenu = (event, room) =>
           submit: () => api.deleteRoom({ id: room.id })
         })
     }
-  ])
+  ].filter(Boolean)
 
 const duration = ({ n, unit }) => `${n} ${unit}${n === 1 ? '' : 's'}`
 
@@ -1783,25 +1950,31 @@ const confirmKeep = (keep, count) =>
     submit: () => true
   })
 
-async function editRoom(kind, room, group = room ? room.group : null) {
+const ROOM_NOTES = {
+  channel: () => 'Only admins post in a channel.',
+  room: () => 'Everyone can post in a room.',
+  group: () => `Anyone in ${state.community} can join and read a group, so it is not private. You can remove people, and they cannot come back until you unblock them.`
+}
+
+async function editRoom(kind, room, section = room ? room.section : null) {
   const limit = keepFields(room && room.keep)
   const id = await dialog({
     title: room ? `Edit ${kind}` : `New ${kind}`,
     body: [
-      !room && h('p', {}, kind === 'channel' ? 'Only admins post in a channel.' : 'Everyone can post in a room.'),
+      !room && h('p', {}, ROOM_NOTES[kind]()),
       field('Name', { name: 'name', value: room ? room.name : '', required: true, maxLength: 64 }),
       field('Description (optional)', { name: 'about', value: room ? room.about : '', maxLength: 300 }),
-      state.groups.length > 0 &&
-        h('label', { class: 'field' }, h('span', {}, 'Group'), h('select', { name: 'group' }, h('option', { value: '' }, 'None'), state.groups.map((g) => h('option', { value: g.id, selected: g.id === group }, g.name)))),
+      kind !== 'group' && state.sections.length > 0 &&
+        h('label', { class: 'field' }, h('span', {}, 'Section'), h('select', { name: 'section' }, h('option', { value: '' }, 'None'), state.sections.map((s) => h('option', { value: s.id, selected: s.id === section }, s.name)))),
       kind === 'channel' && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'comments', checked: room ? room.comments : true }), 'Let members comment on posts'),
       limit.el
     ].filter(Boolean),
     action: room ? 'Save' : 'Create',
     submit: async (data) => {
       const args = { kind, name: data.get('name'), about: data.get('about'), comments: data.has('comments') }
-      if (data.has('group')) args.group = data.get('group') || null
+      if (data.has('section')) args.section = data.get('section') || null
       const keep = limit.read()
-      if (!room) return api.createRoom({ ...args, keep })
+      if (!room) return kind === 'group' ? api.createGroup({ ...args, keep }) : api.createRoom({ ...args, keep })
       if (JSON.stringify(keep) !== JSON.stringify(room.keep || null)) {
         const count = keep ? await api.countOlder({ room: room.id, keep }) : 0
         if (count && !(await confirmKeep(keep, count))) throw new Error('Nothing was changed')
@@ -1942,7 +2115,7 @@ function commentsLabel(m) {
 function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) {
   if (m.removed) return removedRow(m, grouped)
   const isPrivate = room.kind === 'chat'
-  const canReact = !isPrivate || room.canReact
+  const canReact = room.canReact !== false
   const canReply = m.parent ? room.comments : room.canPost
   const pinned = room.pin && room.pin.id === m.id
   const react = (emoji, on) => attempt(talk.react({ id: m.id, emoji, on }))
@@ -2223,7 +2396,9 @@ function composer(where, sent) {
         ? 'Waiting for a moderator to come online and share the new key.'
         : at && at.parent
           ? 'Comments are turned off in this channel.'
-          : 'Only admins post in this channel.'
+          : room && room.access
+            ? 'Join this group to write in it.'
+            : 'Only admins post in this channel.'
       input.placeholder = at && at.parent ? 'Write a comment' : room && room.kind === 'channel' ? 'Write a post' : 'Write a message'
     }
   }

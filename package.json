@@ -69,6 +69,7 @@
     "test:ui:available": "node test/available-ui.js",
     "test:ui:private": "node test/private-ui.js",
     "test:ui:rooms": "node test/rooms-ui.js",
+    "test:ui:groups": "node test/groups-ui.js",
     "test:ui:lost": "node test/lost-ui.js"
   },
   "engines": {

@@ -110,7 +110,7 @@ Up to three of those computers get a copy, because any of them can go offline. T
 | See that a message was removed, and by whom | yes | yes | | |
 | Pin in rooms | yes | yes | yes | |
 | Post and pin in channels | yes | yes | | |
-| Create, edit and delete rooms, channels and groups of them | yes | yes | | |
+| Create, edit and delete rooms, channels and sections of them | yes | yes | | |
 | Assign and unassign admins and mods, remove mods and admins | yes | yes | | |
 | Transfer ownership | yes | | | |
 
@@ -144,14 +144,14 @@ Admins and the owner find these switches under **Community settings**, in the me
 - The switches are independent, and the owner's codes are never affected.
 - What counts is the role that someone has at that moment. If a member becomes an admin, their codes are an admin's codes from then on. If Admin Invite Codes is off by then, they stop working.
 
-## Groups of rooms
+## Sections of rooms
 
-Admins and the owner can put rooms and channels into groups with names of their own, such as "The building". The groups and their order are the same for everybody.
+Admins and the owner can put rooms and channels into sections with names of their own, such as "The building". The sections and their order are the same for everybody.
 
-- **Community menu > New group of rooms** makes one. The menu beside its name renames, moves or deletes it, and the **+** adds a room or channel to it.
-- An existing room or channel moves to a group when an admin edits it.
-- What is in no group stays under **Channels** and **Rooms**, below the groups. Deleting a group moves its rooms and channels there, with everything in them.
-- A group has no rights or settings of its own.
+- **Community menu > New section** makes one. The menu beside its name renames, moves or deletes it, and the **+** adds a room or channel to it.
+- An existing room or channel moves to a section when an admin edits it.
+- What is in no section stays under **Channels** and **Rooms**, below the sections. Deleting a section moves its rooms and channels there, with everything in them.
+- A section has no rights or settings of its own.
 
 ## Pictures, files and links of a room
 
@@ -256,7 +256,7 @@ The limits of deleting by hand apply here too, see below.
 - Only the Mac has an installer. It is not verified by Apple, see [Mac installer](mac-installer.md). It updates itself, see [Updates](updates.md). Elsewhere the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
-- Version 0.2.0 and earlier do not show banners, groups, lists of files or profile cards. Changing the name or picture with such a version drops the text about the person. If an admin renames a community or changes its icon with such a version, its banner and groups are gone, and editing a room takes it out of its group. An always-on peer with such a version does not pass banners on.
+- Version 0.2.0 and earlier do not show banners, sections, lists of files or profile cards. Changing the name or picture with such a version drops the text about the person. If an admin renames a community or changes its icon with such a version, its banner and sections are gone, and editing a room takes it out of its section. An always-on peer with such a version does not pass banners on.
 - Every member needs a version that knows the community's rules. A change to `lib/rules.js` raises `LEVEL` there and has no effect until the owner's app has the new version. From then on, older versions stop and show that they need an update, and go on where they stopped once they have it. Versions up to 0.1.2 don't stop, and their stored history can get out of step for good.
 
 ## How it is put together

@@ -4,14 +4,14 @@ const path = require('path')
 const { setup, until, synced } = require('./helpers')
 
 const opts = { timeout: 120000 }
-const names = async (p) => (await p.state()).groups.map((g) => g.name)
-const groupOf = async (p, id) => {
-  const { rooms, groups } = await p.state()
-  const { group } = rooms.find((r) => r.id === id)
-  return group && groups.find((g) => g.id === group).name
+const names = async (p) => (await p.state()).sections.map((s) => s.name)
+const sectionOf = async (p, id) => {
+  const { rooms, sections } = await p.state()
+  const { section } = rooms.find((r) => r.id === id)
+  return section && sections.find((s) => s.id === section).name
 }
 
-test('admins and the owner put rooms into groups', opts, async (t) => {
+test('admins and the owner put rooms into sections', opts, async (t) => {
   const { community } = await setup(t)
   const [owner, admin, mod] = await community('admin', 'mod')
   const all = [owner, admin, mod]
@@ -19,53 +19,53 @@ test('admins and the owner put rooms into groups', opts, async (t) => {
   await owner.setRole({ key: mod.me, role: 'mod' })
   await synced(...all)
 
-  const building = await owner.addGroup({ name: '  The   building ' })
+  const building = await owner.addSection({ name: '  The   building ' })
   await synced(...all)
-  const neighbors = await admin.addGroup({ name: 'Neighbors' })
-  const repairs = await admin.createRoom({ kind: 'room', name: 'Repairs', group: building })
+  const neighbors = await admin.addSection({ name: 'Neighbors' })
+  const repairs = await admin.createRoom({ kind: 'room', name: 'Repairs', section: building })
   const general = await admin.createRoom({ kind: 'room', name: 'General' })
   await synced(...all)
   for (const p of all) {
     t.alike(await names(p), ['The building', 'Neighbors'])
-    t.is(await groupOf(p, repairs), 'The building')
-    t.is(await groupOf(p, general), null)
+    t.is(await sectionOf(p, repairs), 'The building')
+    t.is(await sectionOf(p, general), null)
   }
   for (const change of [
-    () => mod.addGroup({ name: 'Mine' }),
-    () => mod.deleteGroup({ id: building }),
-    () => owner.addGroup({ name: ' ' })
+    () => mod.addSection({ name: 'Mine' }),
+    () => mod.deleteSection({ id: building }),
+    () => owner.addSection({ name: ' ' })
   ]) await t.exception(change())
 
-  // Changing something else keeps the group, and the groups.
+  // Changing something else keeps the section, and the sections.
   await owner.editRoom({ id: repairs, name: 'Repairs log' })
   await owner.setCommunity({ name: 'Harbor Street' })
-  await owner.editRoom({ id: general, name: 'General', group: neighbors })
+  await owner.editRoom({ id: general, name: 'General', section: neighbors })
   await synced(...all)
-  t.is(await groupOf(mod, repairs), 'The building')
-  t.is(await groupOf(mod, general), 'Neighbors')
+  t.is(await sectionOf(mod, repairs), 'The building')
+  t.is(await sectionOf(mod, general), 'Neighbors')
 
-  await owner.moveGroup({ id: neighbors, by: -1 })
-  await owner.moveGroup({ id: neighbors, by: -1 }) // it is the first already
-  await owner.renameGroup({ id: building, name: 'House' })
+  await owner.moveSection({ id: neighbors, by: -1 })
+  await owner.moveSection({ id: neighbors, by: -1 }) // it is the first already
+  await owner.renameSection({ id: building, name: 'House' })
   await synced(...all)
   t.alike(await names(mod), ['Neighbors', 'House'])
 
-  // The rooms of a group that is gone stay.
-  await owner.deleteGroup({ id: building })
-  await owner.editRoom({ id: general, name: 'General', group: null })
+  // The rooms of a section that is gone stay.
+  await owner.deleteSection({ id: building })
+  await owner.editRoom({ id: general, name: 'General', section: null })
   await synced(...all)
   t.alike(await names(mod), ['Neighbors'])
-  t.is(await groupOf(mod, repairs), null)
-  t.is(await groupOf(mod, general), null)
+  t.is(await sectionOf(mod, repairs), null)
+  t.is(await sectionOf(mod, general), null)
   for (const p of all) t.alike(p.errors, [])
 })
 
-test('what another app wrote as groups cannot break the list', opts, async (t) => {
+test('what another app wrote as sections cannot break the list', opts, async (t) => {
   const { community } = await setup(t)
   const [owner, ana] = await community('ana')
   const id = 'a'.repeat(32)
-  for (const groups of ['x', [null, 5, { id: 'short', name: 'A' }, { id, name: 7 }, { id, name: 'Fine' }, { id, name: 'Twice' }]]) {
-    await owner._appendSealed({ t: 'community' }, { name: 'Test', groups })
+  for (const sections of ['x', [null, 5, { id: 'short', name: 'A' }, { id, name: 7 }, { id, name: 'Fine' }, { id, name: 'Twice' }]]) {
+    await owner._appendSealed({ t: 'community' }, { name: 'Test', sections })
   }
   await synced(owner, ana)
   t.alike(await names(ana), ['Twice'])

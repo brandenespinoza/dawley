@@ -178,7 +178,7 @@ async function main() {
     await ann.locator('dialog').getByRole('checkbox').check()
     await ann.locator('dialog').getByRole('button', { name: 'Delete' }).click()
     await ann.getByText('To write to somebody').waitFor()
-    await bob.getByText('Reply to a deleted message').waitFor()
+    await bob.getByText('Deleted Message').waitFor()
 
     await write(bob, 'One more thing')
     await reads(ann, 'One more thing')

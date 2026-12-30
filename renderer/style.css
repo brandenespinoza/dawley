@@ -377,7 +377,10 @@ button.home-card:hover { border-color: var(--edge); }
   .message .avatar { width: 32px; height: 32px; }
   .message-body { max-width: 88%; }
   .post .message-body { max-width: 100%; }
-  .message-tools, .right .message-tools { top: auto; bottom: calc(100% - 10px); left: auto; right: 0; }
+  /* Small, and out of the way while hidden, so that the message above can still be pointed at. */
+  .message-tools, .right .message-tools { top: auto; bottom: calc(100% - 14px); left: auto; right: 0; pointer-events: none; }
+  .message:hover .message-tools, .message:has(:focus-visible) .message-tools { pointer-events: auto; }
+  .message-tools .icon-button { width: 30px; height: 28px; }
 }
 @media (hover: none) {
   .message-tools { pointer-events: none; }

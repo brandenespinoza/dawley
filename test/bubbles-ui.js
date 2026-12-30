@@ -136,6 +136,13 @@ async function main() {
     assert.equal(await isRight(row('Thanks', '.side')), false)
     assert.deepEqual(await overflow(), [])
     await shot('2-comments')
+    // In a narrow list the tools are over the edge of a bubble. They must not cover the message above.
+    await write('Fill a few bottles', '.side')
+    await row('Fill a few bottles', '.side').waitFor()
+    await write('Or ask me for some', '.side')
+    await row('Or ask me for some', '.side').waitFor()
+    await row('Fill a few bottles', '.side').locator('.stamp').hover()
+    await until(async () => (await row('Fill a few bottles', '.side').locator('.message-tools').evaluate((el) => getComputedStyle(el).opacity)) === '1', 'its own tools are shown')
     await button('Close comments').click()
 
     // As narrow as on a phone, and without a pointer that hovers: a tap shows what can be done.

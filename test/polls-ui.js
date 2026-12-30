@@ -100,6 +100,7 @@ async function main() {
 
     // Ending it, and the list of polls.
     await mine.hover()
+    await ana.locator('.message', { has: mine }).hover()
     await ana.locator('.message', { has: mine }).getByRole('button', { name: 'More actions' }).click()
     assert.equal(await ana.getByRole('menuitem', { name: 'Edit' }).count(), 0)
     await ana.getByRole('menuitem', { name: 'End poll' }).click()

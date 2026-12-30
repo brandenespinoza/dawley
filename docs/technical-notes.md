@@ -335,6 +335,7 @@ The name is only in `productName` in `package.json`. Folders, network protocols 
 
 ```sh
 npm test          # rules, encryption, offline delivery, ownership, devices and recovery, with several peers
+npm run test:stress  # many members with bad connections, at random; see test/stress.js for more and longer rounds
 npm run test:ui   # drives real app windows; on Linux without a screen, prefix with xvfb-run -a
 npm run test:ui:communities
 npm run test:ui:polls

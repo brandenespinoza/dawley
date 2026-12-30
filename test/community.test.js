@@ -296,3 +296,30 @@ test('what fails because a community was closed is not reported', opts, async (t
   t.is(ana.errors.length, 1)
   t.alike(owner.errors, [])
 })
+
+test('someone new fetches the whole history, and can use it without a connection', opts, async (t) => {
+  const { community, member } = await setup(t)
+  const [owner] = await community()
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  for (let i = 0; i < 150; i++) await owner.send({ room, text: 'm' + i })
+  const late = await member(owner, 'late')
+  await until(() => {
+    const views = late.base._viewStore.getViews()
+    return views.every(({ core }) => core.contiguousLength === core.length)
+  }, 'the whole history is here')
+  await owner.stop()
+  await late.send({ room, text: 'alone' })
+  const { messages } = await late.messages({ room, limit: 1000 })
+  t.is(messages.length, 151)
+  t.alike(late.errors, [])
+})
+
+test('a connection that arrives while a community closes is turned away', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner] = await community()
+  const { swarm } = owner
+  await owner.stop()
+  let destroyed = false
+  swarm.emit('connection', { on() {}, destroy: () => (destroyed = true) })
+  t.ok(destroyed)
+})

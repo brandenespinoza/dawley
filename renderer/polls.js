@@ -1,5 +1,6 @@
 // Polls: the form that makes one, and how one looks in a conversation.
 import { h, icon, iconButton, rich, dialog, field, when, time } from './dom.js'
+import { shrinkPhoto } from './photos.js'
 
 const MAX_OPTIONS = 12
 const MINUTE = 60 * 1000
@@ -29,13 +30,19 @@ export function newPoll({ isPicture, create }) {
   const problem = h('p', { class: 'form-error', role: 'alert' })
   const rows = h('div', { class: 'poll-options-edit' })
   let options = []
+  let preparing = 0 // photos that are being made smaller
 
-  async function choose(check) {
+  async function choose(check, wait) {
     problem.textContent = ''
     const { result, error } = await window.bridge.pickFiles()
     if (error !== undefined) problem.textContent = error
-    else if (result.length && check && !isPicture(result[0])) problem.textContent = 'Choose a picture'
-    else return result[0] || null
+    if (error !== undefined || !result.length) return null
+    preparing++
+    wait()
+    const file = await shrinkPhoto(result[0])
+    preparing--
+    if (!check || isPicture(file)) return file
+    problem.textContent = 'Choose a picture'
     return null
   }
 
@@ -49,8 +56,13 @@ export function newPoll({ isPicture, create }) {
       el.title = name
       el.setAttribute('aria-label', name)
     }
+    const wait = () => {
+      el.disabled = true
+      el.querySelector('span').textContent = 'Preparing…'
+    }
     el.addEventListener('click', async () => {
-      picker.file = picker.file ? null : await choose(pictures)
+      picker.file = picker.file ? null : await choose(pictures, wait)
+      el.disabled = false
       draw()
     })
     draw()
@@ -166,6 +178,7 @@ export function newPoll({ isPicture, create }) {
     ],
     action: 'Create poll',
     submit(data) {
+      if (preparing) throw new Error('A picture is still being prepared. Try again in a moment')
       problem.textContent = ''
       let closes
       if (limit.value === 'custom') closes = new Date(until.value).getTime()
@@ -318,8 +331,9 @@ async function showVotes(m, api, attempt, face) {
         'section',
         { class: 'poll-votes' },
         h('strong', {}, o.text),
-        h('small', {}, plural(o.voters.length + o.erased, 'vote')),
+        h('small', {}, plural(o.voters.length + o.hidden + o.erased, 'vote')),
         h('ul', {}, o.voters.map((v) => h('li', {}, face(v.name, v.key), h('span', {}, v.name), h('small', {}, stamp(v.ts))))),
+        o.hidden > 0 && h('small', {}, `${plural(o.hidden, 'vote')} by people hidden from you`),
         o.erased > 0 && h('small', {}, `${plural(o.erased, 'vote')} by people who left and erased their content`)
       )
     )

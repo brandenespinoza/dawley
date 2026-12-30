@@ -15,6 +15,7 @@ const { productName: APP_NAME, version, updates: source } = require('../package.
 
 const TYPES = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+  heic: 'image/heic', heif: 'image/heif', hif: 'image/heif',
   pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
   mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/x-m4v', webm: 'video/webm', mp3: 'audio/mpeg',
   m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', weba: 'audio/webm', zip: 'application/zip'
@@ -47,6 +48,7 @@ let restart = false // whether to start again after quitting
 let shuttingDown = false // the computer is, so there is no time to install anything
 const pending = new Map()
 const allowedFiles = new Set() // files the person picked, dropped or pasted themselves
+const temporary = new Map() // copies that this app made of some of them -> their folders
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else app.whenReady().then(start)
@@ -236,10 +238,11 @@ handle('pick-files', async () => {
 
 handle('dropped-file', (file, type) => describeFile(file, type))
 
-// What the person is about to send, for making a still picture of a video or reading the title of a sound.
+// What the person is about to send, for making a photo smaller, a still picture
+// of a video, or reading the title of a sound. A photo can be larger than what is sent in the end.
 handle('read-file', async (file) => {
   if (!allowedFiles.has(file)) throw new Error('Choose that file again')
-  if ((await fs.promises.stat(file)).size > 20 * 1024 * 1024) throw new Error('That file is larger than 20 MB')
+  if ((await fs.promises.stat(file)).size > 100 * 1024 * 1024) throw new Error('That file is larger than 100 MB')
   return fs.promises.readFile(file)
 })
 
@@ -266,9 +269,18 @@ handle('save-file', async ({ community, chat, id, index, name }) => {
 handle('temp-file', async (name, type, data) => {
   const dir = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'attachment-'))
   const file = path.join(dir, path.basename(name) || 'pasted')
+  temporary.set(file, dir)
   await fs.promises.writeFile(file, Buffer.from(data))
   allowedFiles.add(file)
   return { path: file, name: path.basename(file), type, size: data.byteLength }
+})
+
+handle('forget-file', async (file) => {
+  const dir = temporary.get(file)
+  if (!dir) return
+  temporary.delete(file)
+  allowedFiles.delete(file)
+  await fs.promises.rm(dir, { recursive: true, force: true })
 })
 
 handle('copy', (text) => clipboard.writeText(String(text)))
@@ -309,6 +321,13 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   quitting = true
   if (worker) worker.end()
+})
+app.on('quit', () => {
+  for (const dir of temporary.values()) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true })
+    } catch {} // something still has it open
+  }
 })
 app.on('will-quit', async (event) => {
   if (!updates || !updates.ready || shuttingDown) return

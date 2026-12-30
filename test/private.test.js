@@ -425,8 +425,6 @@ test('only the two people get a file, and only what belongs to it', async (t) =>
   t.ok(await a.chats.chunkFor(b.account.install, name, 0))
   t.is(await a.chats.chunkFor(b.account.install, name, 2), null)
   t.is(await a.chats.chunkFor(b.account.install, '../../account.json', 0), null)
-  await a.chatBlock({ key: bob, on: true })
-  t.is(await a.chats.chunkFor(b.account.install, name, 0), null)
 
   const { file } = [...b.chats.chats.get(ann).files.values()][0]
   const { parcels } = b.chats
@@ -443,4 +441,8 @@ test('only the two people get a file, and only what belongs to it', async (t) =>
   t.absent(await parcels.put(file, 1, good, yes))
   t.ok(await parcels.put(file, 1, end, yes))
   t.ok(parcels.has(name))
+
+  // Last, because it also erases the file from bob's device.
+  await a.chatBlock({ key: bob, on: true })
+  t.is(await a.chats.chunkFor(b.account.install, name, 0), null)
 })

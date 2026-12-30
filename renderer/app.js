@@ -1,7 +1,8 @@
-import { h, icon, iconButton, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
+import { h, icon, iconButton, badge, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js'
 import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { createHome } from './home.js'
+import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
 import { linkCard, linkDraft } from './links.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
@@ -156,11 +157,11 @@ const updateButton = (attrs) =>
 
 function notify(previous) {
   const ready = client.communities.filter((c) => c.status === 'ready')
-  window.bridge.setBadge(ready.reduce((n, c) => n + unreadIn(c) + reportsIn(c), unreadPrivate()))
+  window.bridge.setBadge(ready.reduce((n, c) => n + countsOf(c).loud, countsOf(null).loud))
   if (!previous || document.hasFocus()) return
   for (const c of client.chats) {
     const old = previous.chats.find((p) => p.key === c.key)
-    if (!c.unread || (old && c.unread <= old.unread)) continue
+    if (!c.unread || c.mute || (old && c.unread <= old.unread)) continue
     const note = new Notification(c.name, { body: c.status === 'request' ? 'Wants to message you' : preview(c.last) })
     note.onclick = () => {
       window.focus()
@@ -173,11 +174,17 @@ function notify(previous) {
   }
 }
 
-const unreadIn = (c) => (c.rooms || []).reduce((n, r) => n + r.unread, 0)
 const reportsIn = (c) => (c.reports || []).length
 const reportCount = (n) => `${n} reported ${n === 1 ? 'message' : 'messages'}`
 
-const unreadPrivate = () => client.chats.reduce((n, c) => n + c.unread, 0)
+// How much is new in a community, or in private: { loud, quiet }. Muting does not silence reports.
+function countsOf(c) {
+  if (!c) return newInChats(client.chats)
+  const { loud, quiet } = newInRooms(c)
+  return { loud: loud + reportsIn(c), quiet }
+}
+
+const setMute = (place, to) => attempt(app.setMute({ ...place, ...to }))
 
 function notifyFrom(c, previous) {
   const tell = (title, body, run) => {
@@ -196,12 +203,12 @@ function notifyFrom(c, previous) {
   }
   const known = new Set(previous.votes.map((v) => v.key))
   for (const vote of c.votes) {
-    if (known.has(vote.key)) continue
+    if (known.has(vote.key) || isQuiet(c, c.rooms.find((r) => r.id === vote.room) || {})) continue
     tell(vote.question, `${vote.name} voted for ${vote.choices.join(', ')}`, () => openMessage({ id: vote.poll, room: vote.room, parent: vote.parent }))
   }
   for (const room of c.rooms) {
     const old = previous.rooms.find((r) => r.id === room.id)
-    if (!room.last || room.last.own || (old && room.unread <= old.unread)) continue
+    if (!room.last || room.last.own || isQuiet(c, room) || (old && room.unread <= old.unread)) continue
     tell(room.name, `${room.last.name}: ${preview(room.last)}`, () => select(room.id))
   }
 }
@@ -255,7 +262,7 @@ const getHome = () =>
         poll: (id, { id: poll, room, parent }) => show(id).then(() => openMessage({ id: poll, room, parent })),
         reports: (id) => show(id).then(openReports)
       },
-      counts: (c) => (c ? unreadIn(c) + reportsIn(c) : unreadPrivate()),
+      counts: countsOf,
       person: face,
       emblem,
       drawPerson,
@@ -301,8 +308,9 @@ function renderRail() {
   }
   const { communities } = client
   shell.rail.hidden = communities.length === 0 && !hasMailbox()
-  const waiting = unreadPrivate()
-  const drawn = JSON.stringify([community, waiting, hasMailbox(), communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, unreadIn(c), reportsIn(c)])])
+  const waiting = countsOf(null)
+  const unreadPrivate = waiting.loud + waiting.quiet
+  const drawn = JSON.stringify([community, waiting, hasMailbox(), communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, c.mute, newInRooms(c), reportsIn(c)])])
   if (shell.drawn === drawn) return
   shell.drawn = drawn
   const focused = document.activeElement && document.activeElement.dataset.community
@@ -318,34 +326,35 @@ function renderRail() {
       type: 'button',
       class: community === MAILBOX ? 'tile current' : 'tile',
       title: 'Messages',
-      'aria-label': waiting ? `Messages, ${waiting} unread` : 'Messages',
+      'aria-label': unreadPrivate ? `Messages, ${unreadPrivate} unread` : 'Messages',
       'aria-current': community === MAILBOX ? 'true' : null,
       onclick: () => show(MAILBOX)
     },
     h('span', { class: 'avatar mailbox' }, icon('chat')),
-    waiting > 0 && h('span', { class: 'unread' }, waiting > 98 ? '99+' : waiting)
+    badge(waiting.loud || waiting.quiet, !waiting.loud)
   )
   messages.dataset.community = MAILBOX
   shell.rail.replaceChildren(
     h('div', { class: rat ? 'logo button-logo' : 'logo' }, rat || logo()),
     ...(hasMailbox() ? [messages] : []),
     ...communities.map((c) => {
-      const unread = unreadIn(c)
+      const { loud, quiet } = countsOf(c)
       const reports = reportsIn(c)
-      const count = unread + reports
+      const unread = loud + quiet - reports
       const name = c.community || (c.status === 'joining' ? 'Waiting to join' : 'Community')
       const tile = h(
         'button',
         {
           type: 'button',
           class: c.id === community ? 'tile current' : 'tile',
-          title: name,
-          'aria-label': [name, unread > 0 && `${unread} unread`, reports > 0 && reportCount(reports)].filter(Boolean).join(', '),
+          title: c.mute ? name + ' (muted)' : name,
+          'aria-label': [name, c.mute && 'muted', unread > 0 && `${unread} unread`, reports > 0 && reportCount(reports)].filter(Boolean).join(', '),
           'aria-current': c.id === community ? 'true' : null,
-          onclick: () => show(c.id)
+          onclick: () => show(c.id),
+          oncontextmenu: (e) => c.status === 'ready' && menu(e, muteItems(c.mute, (to) => setMute({ community: c.id }, to), ' community'))
         },
         c.status === 'ready' || c.community ? emblem(c, name) : h('span', { class: 'avatar waiting' }, '…'),
-        count > 0 && h('span', { class: 'unread' }, count > 98 ? '99+' : count)
+        badge(loud || quiet, !loud)
       )
       tile.dataset.community = c.id
       if (c.status !== 'ready') tile.classList.add('inactive')
@@ -548,7 +557,7 @@ function renderSidebar() {
     layout.banner.replaceChildren()
     if (state.banner) fillPicture(layout.banner, bannerId(), loadBanner)
   }
-  layout.title.replaceChildren(h('span', {}, state.community), icon('down'))
+  layout.title.replaceChildren(h('span', {}, state.community), muteMark(state.community, state.mute), icon('down'))
   layout.phrase.hidden = !client.unsavedPhrase
   const reports = reportsIn(state)
   layout.reports.hidden = reports === 0
@@ -606,15 +615,16 @@ function roomRow(room) {
     'button',
     {
       type: 'button',
-      class: 'row room-row' + (room.id === selected ? ' current' : '') + (room.unread > 0 ? ' new' : ''),
+      class: 'row room-row' + (room.id === selected ? ' current' : '') + (room.unread > 0 && !isQuiet(state, room) ? ' new' : ''),
       title: last ? `${last.own ? 'You' : last.name}: ${preview(last)} (${when(last.ts)})` : room.about || 'No messages yet',
       'aria-current': room.id === selected ? 'true' : null,
       onclick: () => select(room.id),
-      oncontextmenu: (e) => state.canRunRooms && roomMenu(e, room)
+      oncontextmenu: (e) => roomMenu(e, room, roomMuteItems(room))
     },
     icon(room.kind),
     h('strong', {}, room.name),
-    room.unread > 0 && h('span', { class: 'unread', 'aria-label': `${room.unread} unread` }, room.unread > 98 ? '99+' : room.unread)
+    muteMark(room.name, room.mute),
+    badge(room.unread, isQuiet(state, room))
   )
 }
 
@@ -663,6 +673,7 @@ function renderHeader() {
   layout.header.replaceChildren(
     h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
     room.keep ? h('span', { class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted` }, icon('timer'), duration(room.keep)) : '',
+    muteButton(room.name, room.mute || state.mute, () => roomMuteItems(room)),
     iconButton('poll', 'Polls in ' + room.name, () => ((side = side && side.kind === 'polls' ? null : { kind: 'polls' }), refresh())),
     iconButton('info', 'About ' + room.name, () => ((side = side && side.kind === 'about' ? null : { kind: 'about', tab: 'pictures' }), refresh())),
     membersButton(),
@@ -1718,6 +1729,13 @@ const accountMenu = (event) =>
     client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
   ])
 
+const communityMuteItems = () => muteItems(state.mute, (to) => setMute({ community }, to), ' community')
+// Muting one room more makes no difference while its community is muted.
+const roomMuteItems = (room) => [
+  ...(state.mute ? communityMuteItems() : []),
+  ...(state.mute && !room.mute ? [] : muteItems(room.mute, (to) => setMute({ community, room: room.id }, to), ' ' + room.kind))
+]
+
 function communityMenu(event) {
   menu(event, [
     state.invites && { label: 'Invite people', run: openInvites },
@@ -1725,6 +1743,7 @@ function communityMenu(event) {
     state.canRunRooms && { label: 'Community settings', run: openSettings },
     state.canRunRooms && { label: 'New section', run: newSection },
     { label: 'Support this community', run: openCopies },
+    ...communityMuteItems(),
     {
       label: 'Leave community',
       danger: true,
@@ -1823,10 +1842,11 @@ function sectionMenu(event, id) {
   ])
 }
 
-const roomMenu = (event, room) =>
+const roomMenu = (event, room, first = []) =>
   menu(event, [
-    { label: `Edit ${room.kind}`, run: () => editRoom(room.kind, room) },
-    {
+    ...first,
+    state.canRunRooms && { label: `Edit ${room.kind}`, run: () => editRoom(room.kind, room) },
+    state.canRunRooms && {
       label: `Delete ${room.kind}`,
       danger: true,
       run: () =>

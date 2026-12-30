@@ -72,6 +72,10 @@ The rat at the top left opens Home: what is new and what waits for you, in all c
 
 **What counts as read.** A message counts as read once it has been on screen in the window that you are using, not when its room is opened. New messages that come in while you read further up stay new. A room opens at its newest message, though, so everything above that counts as read too. "Mark all as read" covers what Home showed when you clicked it, and nothing that came later.
 
+**Muting.** The bell above a room, a channel or a private conversation mutes it for an hour, for a day, or until you unmute it. For a whole community, use its menu. A muted place sends no notifications and doesn't count in the number on the app's icon, and its own count turns gray. Home leaves it out, unless you pick the muted community in the list. Votes in your own polls there are silent too. Reports still alert the people who can act on them.
+
+It goes to all your devices, sealed like a private message to yourself, and nobody else is told (`mute` in `lib/letters.js`). A device with a version before 0.4.0 ignores it, and gets it once it is updated.
+
 **On your other devices.** How far you have read in each room goes to your other devices. That works like private messages between them (see below), with one difference: if the other device is offline, the computer of any member of one of your communities can hold it, not only those of owners and admins. The two devices never have to be on at the same time, as long as another member is online with each of them. If nobody is, it waits until your devices are online together. The furthest position counts, so nothing becomes new again.
 
 A member's computer holds only one small sealed letter from each of your devices to each other one, for 30 days at most, and the next one takes its place. It takes such a letter only between two devices of the same person, and never private messages. It can't read it, but it can see that your devices exchange something and when. The community's rules and history are not involved. Versions before 0.2.1 refuse to hold these letters, and the app then asks the next member.
@@ -347,6 +351,7 @@ npm run test:ui:sound
 npm run test:ui:previews
 npm run test:ui:available
 npm run test:ui:home
+npm run test:ui:mute
 npm run test:ui:private
 npm run test:ui:rooms
 npm run test:ui:lost

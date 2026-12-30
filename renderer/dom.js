@@ -50,6 +50,8 @@ const ICONS = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M18.4 5.6l-1.1 1.1M6.7 17.3l-1.1 1.1',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z',
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0',
+  'bell-off': 'M6 9.5V16.5L4.5 18H17M8.5 6.1A6 6 0 0 1 18 11v3.5M10 20.5a2.2 2.2 0 0 0 4 0M4 4l16 16',
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l2.5 2M9.5 2h5'
 }
 
@@ -66,6 +68,9 @@ export function icon(name) {
 
 export const iconButton = (name, label, onclick, props = {}) =>
   h('button', { type: 'button', class: 'icon-button', title: label, 'aria-label': label, onclick, ...props }, icon(name))
+
+// How many messages are new. It is gray for what is muted.
+export const badge = (n, quiet = false) => n > 0 && h('span', { class: quiet ? 'unread quiet' : 'unread', 'aria-label': `${n} unread` }, n > 98 ? '99+' : n)
 
 const TOKENS =
   /```([\s\S]+?)```|`([^`\n]+)`|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|(https?:\/\/[^\s<>"]+)/g

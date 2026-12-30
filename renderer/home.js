@@ -1,7 +1,8 @@
 // Home, behind the rat at the top left: what is new and what waits for this person, in all their
 // communities and in private. It only shows what the other screens show too, and leads there.
 
-import { h, icon, bytes, when } from './dom.js'
+import { h, icon, badge, bytes, when } from './dom.js'
+import { isQuiet } from './mute.js'
 import { logo } from './logo.js'
 
 const ALL = 'all'
@@ -9,10 +10,9 @@ const PRIVATE = 'private'
 const NEWS = 6 // how many channels to show the last post of, besides those with new ones
 const RECENT = 4
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
-const badge = (n) => n > 0 && h('span', { class: 'unread', 'aria-label': `${n} unread` }, n > 98 ? '99+' : n)
 
 // `go` opens things: chat(key), room(community, id), poll(community, poll), reports(community) and
-// community(id). `counts` says how much is new in a community and in private. `person` and `emblem`
+// community(id). `counts` says how much is new in a community and in private, as { loud, quiet }. `person` and `emblem`
 // draw faces, `drawPerson` fills a panel with the card about somebody.
 export function createHome({ app, attempt, go, counts, person, emblem, drawPerson, preview, storageBar, updateButton, refresh }) {
   let client = null
@@ -68,9 +68,9 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
   function drawList(communities) {
     draw(list, [filter, client.chats.length, counts(null), communities.map((c) => [c.id, c.key, c.community, c.icon, counts(c)])], () => {
       const row = (id, name, picture, count) =>
-        place(h('button', { type: 'button', class: 'row room-row' + (filter === id ? ' current' : '') + (count ? ' new' : ''), 'aria-current': filter === id ? 'true' : null, onclick: () => pick(id) }, picture, h('strong', {}, name), badge(count)), id)
+        place(h('button', { type: 'button', class: 'row room-row' + (filter === id ? ' current' : '') + (count.loud ? ' new' : ''), 'aria-current': filter === id ? 'true' : null, onclick: () => pick(id) }, picture, h('strong', {}, name), badge(count.loud || count.quiet, !count.loud)), id)
       return [
-        row(ALL, 'Everything', icon('list'), 0),
+        row(ALL, 'Everything', icon('list'), { loud: 0, quiet: 0 }),
         row(PRIVATE, 'Private messages', icon('chat'), counts(null)),
         communities.length > 0 && h('div', { class: 'section-title' }, h('h2', {}, 'Communities')),
         ...communities.map((c) => row(c.id, c.community, emblem(c, c.community), counts(c)))
@@ -101,23 +101,30 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
   // Everything that Home shows, without drawing it.
   function collect(communities) {
     const shown = communities.filter((c) => fits(c.id))
-    const chats = fits(PRIVATE) ? client.chats : []
+    // What is muted stays out, except for a muted community that was picked in the list.
+    const isOut = (c, id) => {
+      const room = c.rooms.find((r) => r.id === id)
+      return !!room && isQuiet(filter === c.id ? {} : c, room)
+    }
+    const chats = fits(PRIVATE) ? client.chats.filter((c) => !c.mute) : []
     const waiting = [
       ...chats.filter((c) => c.status === 'request').map((c) => ({ kind: 'request', id: c.key, name: c.name, shared: c.shared })),
       ...shown.flatMap((c) => (c.reports && c.reports.length ? [{ kind: 'reports', id: c.id, community: c.community, names: [...new Set(c.reports.flatMap((r) => r.by.map((p) => p.name)))], count: c.reports.length }] : [])),
-      ...shown.flatMap((c) => c.openPolls.map((p) => ({ kind: 'poll', in: c.id, community: c.community, where: (c.rooms.find((r) => r.id === p.room) || {}).name, ...p }))).sort((a, b) => (a.closes || Infinity) - (b.closes || Infinity) || b.ts - a.ts)
+      ...shown.flatMap((c) => c.openPolls.filter((p) => !isOut(c, p.room)).map((p) => ({ kind: 'poll', in: c.id, community: c.community, where: (c.rooms.find((r) => r.id === p.room) || {}).name, ...p }))).sort((a, b) => (a.closes || Infinity) - (b.closes || Infinity) || b.ts - a.ts)
     ]
-    const rooms = shown.flatMap((c) => c.rooms.filter((r) => r.last).map((r) => ({ in: c.id, community: c.community, id: r.id, kind: r.kind, name: r.name, last: r.last, unread: r.unread })))
+    const rooms = shown.flatMap((c) => c.rooms.filter((r) => r.last && !isOut(c, r.id)).map((r) => ({ in: c.id, community: c.community, id: r.id, kind: r.kind, name: r.name, last: r.last, unread: r.unread })))
     const open = chats.filter((c) => c.status === 'open' && c.last).map((c) => ({ in: PRIVATE, id: c.key, kind: 'chat', name: c.name, last: c.last, unread: c.unread }))
     const all = [...rooms, ...open].sort((a, b) => b.last.ts - a.last.ts)
     const talk = all.filter((r) => r.kind !== 'channel')
     const channels = all.filter((r) => r.kind === 'channel')
     const fresh = all.filter((r) => r.unread)
     const calm = !waiting.length && !fresh.length
+    const muted = shown.some((c) => c.rooms.some((r) => r.unread && isOut(c, r.id))) || (fits(PRIVATE) && client.chats.some((c) => c.mute && c.unread))
     return {
       waiting,
       fresh,
       calm,
+      muted, // whether something new was left out
       rows: calm ? talk.slice(0, RECENT) : talk.filter((r) => r.unread),
       news: channels.filter((r, i) => r.unread || i < NEWS)
     }
@@ -134,7 +141,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
     )
 
   function drawMain(all) {
-    const { waiting, fresh, calm, rows, news } = all
+    const { waiting, fresh, calm, muted, rows, news } = all
     const community = ready().find((c) => c.id === filter)
     const title = community ? community.community : filter === PRIVATE ? 'Private messages' : 'Everything'
     const icons = ready().map((c) => [c.id, c.icon])
@@ -149,7 +156,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
     })
     // The date, because what was said today is shown with its time.
     draw(body, [filter, all, icons, faces, new Date().toDateString()], () => [
-      calm && h('div', { class: 'done' }, logo(), h('strong', {}, 'You’re all caught up'), h('p', {}, filter === ALL ? 'Nothing is waiting for you, in your communities or in private.' : 'Nothing is waiting for you here.')),
+      calm && h('div', { class: 'done' }, logo(), h('strong', {}, 'You’re all caught up'), h('p', {}, filter === ALL ? 'Nothing is waiting for you, in your communities or in private.' : 'Nothing is waiting for you here.'), muted && h('p', {}, 'New messages in muted places are not shown here.')),
       waiting.length > 0 && h('h2', {}, 'Waiting for you'),
       waiting.length > 0 && h('div', { class: 'home-cards' }, waiting.map(card)),
       rows.length > 0 && h('h2', {}, calm ? 'Recent conversations' : 'New messages'),

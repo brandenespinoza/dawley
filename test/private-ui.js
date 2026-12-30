@@ -172,29 +172,28 @@ async function main() {
     await bob.locator('dialog').getByRole('button', { name: 'Delete' }).click()
     await ann.locator('.message', { hasText: 'cake' }).waitFor({ state: 'detached' })
 
-    await ann.getByRole('button', { name: 'Manage conversation' }).click()
-    await ann.getByRole('menuitem', { name: 'Block' }).click()
-    await ann.locator('dialog').getByRole('button', { name: 'Block' }).click()
-    await ann.getByText('You blocked Bob Ray').waitFor()
-    await shot(ann, '6-blocked')
-    await ann.getByRole('button', { name: 'Unblock' }).click()
-    await ann.getByRole('textbox', { name: 'Message' }).waitFor()
-
-    // Reporting blocks too, and leads to the CyberTipline in the browser.
+    // Blocking tells nobody, so nothing here is called a report. It also leads to the CyberTipline in the browser.
     await apps.get('ann').evaluate(({ shell }) => {
       shell.openExternal = async (url) => void (globalThis.opened = url)
     })
+    const opensTipline = async () => {
+      await apps.get('ann').evaluate(() => void (globalThis.opened = null))
+      await ann.locator('dialog').getByRole('link', { name: 'CyberTipline' }).click()
+      await until(() => apps.get('ann').evaluate(() => globalThis.opened), 'the browser opens')
+      assert.equal(new URL(await apps.get('ann').evaluate(() => globalThis.opened)).host, 'report.cybertip.org')
+    }
     await ann.getByRole('button', { name: 'Manage conversation' }).click()
-    await ann.getByRole('menuitem', { name: 'Report' }).click()
-    await shot(ann, '8-report')
-    await ann.locator('dialog').getByRole('button', { name: 'Block and continue' }).click()
-    await ann.getByRole('heading', { name: 'Bob Ray is blocked' }).waitFor()
-    await shot(ann, '9-reported')
-    await ann.getByRole('link', { name: 'Open report.cybertip.org' }).click()
-    await until(() => apps.get('ann').evaluate(() => globalThis.opened), 'the browser opens')
-    assert.equal(new URL(await apps.get('ann').evaluate(() => globalThis.opened)).host, 'report.cybertip.org')
-    await ann.locator('dialog').getByRole('button', { name: 'Close' }).click()
+    await ann.getByRole('menuitem', { name: 'Block' }).waitFor()
+    assert.equal(await ann.getByRole('menuitem', { name: 'Report' }).count(), 0)
+    await ann.getByRole('menuitem', { name: 'Block' }).click()
+    await shot(ann, '6-block')
+    await opensTipline()
+    await ann.locator('dialog').getByRole('button', { name: 'Block' }).click()
     await ann.getByText('You blocked Bob Ray').waitFor()
+    await shot(ann, '8-blocked')
+    await ann.getByRole('button', { name: 'Get outside help' }).click()
+    await opensTipline()
+    await ann.locator('dialog').getByRole('button', { name: 'Close' }).click()
     await ann.getByRole('button', { name: 'Unblock' }).click()
     await ann.getByRole('textbox', { name: 'Message' }).waitFor()
 

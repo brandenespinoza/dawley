@@ -69,6 +69,7 @@
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never",
     "test": "brittle-node test/*.test.js",
+    "test:stress": "node test/stress.js",
     "test:ui": "node test/ui.js",
     "test:ui:communities": "node test/communities-ui.js",
     "test:ui:polls": "node test/polls-ui.js",

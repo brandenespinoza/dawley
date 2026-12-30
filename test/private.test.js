@@ -163,6 +163,22 @@ test('people who block each other are gone for each other in communities', async
   t.is((await posts(ann, own)).length, 2)
 })
 
+test('blocking somebody is no way around their setting for requests', async (t) => {
+  const f = await friends(t)
+  const { a, b, ann, bob } = f
+  await b.setRequests({ on: false })
+  await a.chatBlock({ key: bob, on: true })
+  await until(() => b.chat({ key: ann }).apart, 'bob’s app knows')
+  await a.chatBlock({ key: bob, on: false })
+  await until(() => !b.chat({ key: ann }).apart, 'and that it is over')
+  await a.chatSend({ key: bob, text: 'got you' })
+  await new Promise((r) => setTimeout(r, 1000))
+  t.absent(await chatOf(b, ann))
+  t.is(texts(b, ann).length, 0)
+  await a.chatBlock({ key: bob, on: true })
+  await until(() => b.chat({ key: ann }).apart, 'it still arrives beside a message that does not')
+})
+
 test('deleting a conversation, only here or also what I wrote there', async (t) => {
   const f = await friends(t)
   await open(f)

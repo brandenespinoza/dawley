@@ -6,9 +6,7 @@ December 29, 2026
 
 - **🎬 Pictures and videos, full size.** Click one and it fills the whole app, popcorn not included. MP4, MOV, M4V and WebM videos play right there. In rooms and channels, a new video shows its opening picture before anyone downloads it, so you know what you're in for. Press Escape to leave the theater.
 - **🎧 Audio that plays in the message.** Press play on an MP3, M4A, WAV, FLAC and most of their friends. You see the title, artist and cover if the file has them. The sound keeps going while you read other rooms, with a bar at the top that leads back to it. One at a time, because we've all lived near that neighbor.
-- **🔗 Link previews.** A message with a web link now shows a small card: the website, the title, a few words and usually a picture. No more clicking "you have to see this" on faith. It works for the first link in a message.
-
-> **The website sees your internet address when you write a link.** Your app opens the page to make the preview, already while you're typing. People who read your message don't contact the website unless they click the link. Previews are on to begin with. To stop them, click your name and choose **Turn off link previews**. That's for one device, so do it on each.
+- **🔗 Link previews.** A message with a web link now shows a small card: the website, the title, a few words and usually a picture. No more clicking "you have to see this" on faith. It works for the first link in a message. Not a fan? Click your name and choose **Turn off link previews**.
 
 ## 🐛 Bug fixes
 

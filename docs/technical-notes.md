@@ -191,6 +191,28 @@ The **i** button above a room or channel shows what it is for, who is there, and
 
 Opening the list downloads nothing. A picture that is not on this computer yet shows as its name. Files in polls are not listed, because one of them can give away the answer to a quiz. Private messages have no such list yet.
 
+## Forwarding messages
+
+**Forward** in the menu of a message passes it on to another room or channel of the same community where the person can post, or to somebody they have a private conversation with. Its pictures and files go along. Polls can't be forwarded.
+
+- **It always shows who wrote the original.** A forward of a forward names the same writer. Nobody can change the words of a forward. If the writer edits the original, its forwards follow.
+- **Never to another community, and nothing out of a private conversation**, not even what was forwarded into it.
+- **"Forwarded from" leads to the original**, for people who are in that community. Others see only the name of the writer.
+- **A forward goes with its original:** when the writer or a mod removes it, when its channel post is removed, and when everything by the writer is erased, because they left or were banned.
+- **A time limit is different.** A forward has the limit of the room or channel that it was sent to, and stays when the original is past its own. Nor does it go when the room of the original is deleted. The writer can still remove it.
+- **Removing a forward** leaves the original alone. Whoever may remove the original too finds a checkbox for that, off by default, which also removes all its other forwards.
+- Who blocked the writer, or reported the original, sees no forwards of it.
+
+**In a community**, `forward` in `lib/rules.js` names only the message. Every member's app copies it from the history as it is, still sealed. So a modified app can't put words in somebody's mouth, and the files are not stored a second time. They are erased with the last message that has them. This works once the owner's app has version 0.4.1 or newer.
+
+**In a private message** it is a copy, with its files, because the other person may not be in the community. The app of whoever forwarded it has to remove it again, when it hears that the original is gone (`_pullForwards` in `lib/client.js`). So:
+
+- The copy goes once that person's app runs, and then reaches the other person's devices like any deletion.
+- When the person who forwarded it leaves the community or is banned, or the community is deleted, their app could no longer find out, so it removes their forwards from there at once.
+- The other person gets the writer's name, and a sealed reference that only members of the community can open. Nothing says which community it is.
+- The name comes from the app of whoever forwarded it. A modified app could make one up.
+- A version before 0.4.1 doesn't show a private forward until it is updated, because it would look like the sender's own words.
+
 ## Previews of links
 
 A message with a web link shows a small card under it: the website, the title of the page, a few words and a picture. The link itself stays in the text. This works in rooms, channels, comments and private messages, for the first link in a message.

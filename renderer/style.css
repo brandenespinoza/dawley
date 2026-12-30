@@ -83,6 +83,13 @@ textarea[name] { width: 100%; padding: 10px 13px; border: 1px solid var(--edge);
 .choice:has(:checked) { border-color: var(--accent); }
 .choice input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
 .choice span { display: grid; gap: 2px; }
+.targets { display: grid; gap: 2px; min-width: 0; max-height: 34vh; margin: 0; padding: 0; overflow-y: auto; border: 0; }
+.targets legend { padding: 0 0 4px; color: var(--soft); font-size: 13px; font-weight: 600; }
+.choice.target { min-height: 48px; padding: 6px 12px; border-color: transparent; }
+.choice.target:hover { background: var(--hover); }
+.choice.target:has(:checked) { border-color: var(--accent); }
+.choice.target > svg { flex: none; color: var(--soft); }
+.choice.target > span:last-child { overflow-wrap: anywhere; }
 .form-error { color: var(--danger); font-size: 13.5px; }
 .form-error:empty { display: none; }
 form { display: grid; gap: 14px; }
@@ -312,6 +319,12 @@ button.home-card:hover { border-color: var(--edge); }
 .quote { max-width: 100%; padding: 8px 14px; border: 0; border-radius: 12px; background: var(--fill); font-size: 13.5px; text-align: left; }
 .quote { display: grid; }
 .quote span { overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
+/* Who wrote a message that somebody else passed on. */
+.forwarded { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 0; border: 0; background: none; color: var(--soft); font-size: 13px; text-align: left; }
+.forwarded svg { flex: none; width: 15px; height: 15px; }
+.forwarded span { overflow-wrap: anywhere; }
+.forwarded strong { color: var(--ink); }
+button.forwarded:hover span { text-decoration: underline; text-underline-offset: 2px; }
 
 .file { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 10px 16px 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); text-align: left; }
 .file:hover { border-color: var(--edge); }

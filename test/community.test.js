@@ -173,7 +173,7 @@ test('ownership transfer, then the former owner disappears', opts, async (t) => 
   const { community, member } = await setup(t)
   const [owner, ana, ben] = await community('ana', 'ben')
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
-  await t.exception(owner.leave(), /Transfer ownership/)
+  await t.exception(owner.leave(), /Hand the community over/)
   await synced(owner, ana, ben)
   await owner.transferOwnership({ key: ana.me })
   await synced(owner, ana, ben)

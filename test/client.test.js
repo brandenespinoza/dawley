@@ -372,7 +372,7 @@ test('a device has one person', opts, async (t) => {
   const { phrase } = await ana.recoveryPhrase()
   await t.exception(ben.recover({ phrase }), /somebody else/)
   await t.exception(ana.link({ code }), /already on this device/)
-  await t.exception(ana.leave({ id: books }), /Transfer ownership/)
+  await t.exception(ana.leave({ id: books }), /Hand the community over/)
   t.is(await statusOf(ben, chess), 'ready')
 
   // Giving up on a link leaves the device free for someone new.

@@ -51,6 +51,8 @@ async function main() {
     const go = async (name) => {
       await row(name).click()
       await page.locator('.room-title h1', { hasText: name }).waitFor()
+      // The list follows a moment after the title. Only News has this post.
+      await until(async () => (await message('Water is off on Monday').count()) === (name === 'News' ? 1 : 0), name + ' is shown')
     }
     const count = async (name, n) => {
       if (n) await row(name).locator('.unread', { hasText: String(n) }).waitFor()

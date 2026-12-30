@@ -100,25 +100,24 @@ test('blocking works while private messages are off', async (t) => {
   t.alike((await b.state()).blocked.map((p) => p.key), [ann])
 })
 
-test('the answer to one person can differ from what others hear', async (t) => {
+test('somebody who is ignored hears nothing more when the setting changes', async (t) => {
   const f = await friends(t)
   await open(f)
   const { a, b, ann, bob } = f
-  // As if bob had something against ann in particular. What she hears must not depend on the setting then.
-  let since = b.chats.now()
-  const stance = b.chats._stance
-  b.chats._stance = function (person) {
-    const { on, at } = stance.call(this, person)
-    return person === ann ? { on: false, at: Math.max(at, since) } : { on, at }
-  }
-  await b.setTakes({ on: false })
+  await b.chatIgnore({ key: ann, on: true })
   await until(() => !a.chat({ key: bob }).takes, 'ann hears no')
   const told = () => [...a.chats.chats.get(bob).events.values()].filter((e) => e.t === 'takes').map((e) => e.id)
   const before = told()
+  await b.setTakes({ on: false })
   await b.setTakes({ on: true })
   await wait(1000)
   t.alike(told(), before, 'and nothing else later')
   t.absent(a.chat({ key: bob }).canWrite)
+  t.ok((await a.state()).communities.every((c) => c.status === 'ready'))
+  await b.chatIgnore({ key: ann, on: false })
+  await until(() => a.chat({ key: bob }).canWrite, 'ann can write again')
+  await a.chatSend({ key: bob, text: 'after' })
+  await has(b, ann, 'after')
 })
 
 test('it holds on all devices of a person, and after a restart', async (t) => {

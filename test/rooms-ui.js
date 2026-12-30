@@ -158,12 +158,15 @@ async function main() {
     await item('Remove their text').click()
     await dialog.getByRole('button', { name: 'Remove' }).click()
     await card.getByText('I fix bikes.').waitFor({ state: 'detached' })
-    await card.getByRole('button', { name: 'Block' }).click()
-    await dialog.getByRole('button', { name: 'Block' }).click()
-    await card.getByText('You blocked this person.').waitFor()
-    await shot('5-blocked')
-    await card.getByRole('button', { name: 'Unblock' }).click()
-    await card.getByRole('button', { name: 'Block', exact: true }).waitFor()
+    // Dana runs the community, so blocking would hide nothing here.
+    assert.equal(await card.getByRole('button', { name: 'Block' }).count(), 0)
+    await card.getByRole('button', { name: 'Ignore' }).click()
+    await dialog.getByRole('button', { name: 'Ignore' }).click()
+    await card.getByText('You ignore this person.').waitFor()
+    assert.equal(await card.getByRole('button', { name: 'Message' }).count(), 0)
+    await shot('5-ignored')
+    await card.getByRole('button', { name: 'Stop ignoring' }).click()
+    await card.getByRole('button', { name: 'Ignore', exact: true }).waitFor()
 
     // From the members and back, and the person's own.
     await page.locator('.members-button').click()

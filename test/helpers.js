@@ -251,8 +251,11 @@ async function copyFiles(app, files) {
       return board.pasteboardItems.count
     }`
     const run = (...files) => Number(execFileSync('osascript', ['-l', 'JavaScript', '-e', script, ...files]))
-    run(...files)
-    return until(() => run() === files.length, 'the files are copied')
+    // Now and then only some of it is still there afterwards, and waiting does not bring back the rest.
+    return until(() => {
+      run(...files)
+      return run() === files.length
+    }, 'the files are copied')
   }
   if (process.platform === 'win32') {
     const list = files.map((file) => `'${file.replaceAll("'", "''")}'`).join(',')

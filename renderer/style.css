@@ -93,6 +93,9 @@ dialog::backdrop { background: rgb(20 14 10 / 45%); }
 dialog h2 { font-size: 18px; letter-spacing: -0.02em; }
 dialog p { color: var(--soft); }
 dialog p a { color: var(--accent-text); }
+.apart section + section { margin-top: 18px; }
+.apart h3 { margin: 0 0 4px; font-size: 15px; }
+.apart .members { padding: 4px 0; }
 dialog form > button { justify-self: start; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
@@ -523,6 +526,7 @@ button.home-card:hover { border-color: var(--edge); }
 .person-actions .icon-button:hover { background: var(--hover); }
 #person-message { background: var(--strong); color: var(--strong-ink); }
 #person-message:hover { opacity: 0.85; }
+#person-ignore.on { background: var(--strong); color: var(--strong-ink); }
 #person-block { color: var(--danger); }
 #person-block.on { background: var(--danger); color: var(--surface); }
 .person section { width: 100%; padding-top: 14px; border-top: 1px solid var(--line); text-align: left; }

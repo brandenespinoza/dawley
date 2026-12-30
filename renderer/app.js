@@ -1,6 +1,6 @@
 import { h, icon, iconButton, badge, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js'
-import { createMailbox, deletePrivate, blockPerson, ignorePerson, chooseWriters, showBlocked } from './chats.js'
+import { createMailbox, deletePrivate, blockPerson, chooseWriters, showBlocked } from './chats.js'
 import { createHome } from './home.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
@@ -160,10 +160,10 @@ function notify(previous) {
   const ready = client.communities.filter((c) => c.status === 'ready')
   window.bridge.setBadge(ready.reduce((n, c) => n + countsOf(c).loud, countsOf(null).loud))
   if (!previous || document.hasFocus()) return
-  // What was hidden while private messages were off, or their writer was ignored, is not new.
+  // What was hidden while private messages were off is not new.
   for (const c of previous.takes ? client.chats : []) {
     const old = previous.chats.find((p) => p.key === c.key)
-    if (!c.unread || c.mute || previous.ignored.some((p) => p.key === c.key) || (old && c.unread <= old.unread)) continue
+    if (!c.unread || c.mute || (old && c.unread <= old.unread)) continue
     const note = new Notification(c.name, { body: c.status === 'request' ? 'Wants to message you' : preview(c.last) })
     note.onclick = () => {
       window.focus()
@@ -927,7 +927,7 @@ async function drawShared(el, key) {
 // Who somebody is: picture, name, role here, what they wrote about themselves, and the communities
 // that they share with this person. `isOpen` says that their conversation is on screen.
 async function drawPerson(box, { key, name: known, back, isOpen }, close) {
-  const about = await app.person({ key, community: community === MAILBOX ? undefined : community })
+  const about = await app.person({ key })
   if (box === layout?.side && !(side && side.kind === 'person' && side.key === key)) return
   const inCommunity = state.status === 'ready'
   const member = inCommunity && state.members.find((m) => m.key === key)
@@ -937,7 +937,7 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
   const shared = isMe ? [] : about.shared
   const found = shared.map((c) => client.communities.find((o) => o.id === c.id)).filter(Boolean)
   const actions = member ? memberActions(member) : []
-  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.ignored, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label)])
+  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label)])
   const old = box.querySelector('.person')
   const place = community + '/' + key
   const isSame = old && old.dataset.place === place
@@ -964,12 +964,10 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
         save: (value) => app.setBio({ bio: value })
       }),
     !isMe && about.blocked && h('p', { class: 'bio empty' }, 'You blocked this person.' + (member ? ' Here you still see each other, because one of you is a mod, an admin or the owner.' : '')),
-    !isMe && about.ignored && h('p', { class: 'bio empty' }, 'You ignore this person. You can’t send each other private messages.'),
     !isMe && h(
       'div',
       { class: 'person-actions' },
-      !isOpen && !about.ignored && (!inCommunity || member) && iconButton('letter', 'Message', () => attempt(openChat(key)), { id: 'person-message' }),
-      !about.blocked && iconButton('ignore', about.ignored ? 'Stop ignoring' : 'Ignore', () => attempt(ignorePerson(app, { key, name }, !about.ignored).then(refresh)), { id: 'person-ignore', class: 'icon-button' + (about.ignored ? ' on' : '') }),
+      !isOpen && (!inCommunity || member) && iconButton('letter', 'Message', () => attempt(openChat(key)), { id: 'person-message' }),
       (about.blocked || about.canBlock) && iconButton('block', about.blocked ? 'Unblock' : 'Block', () => attempt(blockPerson(app, { key, name }, !about.blocked).then(refresh)), { id: 'person-block', class: 'icon-button' + (about.blocked ? ' on' : '') }),
       actions.length > 0 && iconButton('more', 'Manage ' + name, (e) => menu(e, actions), { id: 'person-manage' })
     ),
@@ -1721,7 +1719,7 @@ const accountMenu = (event) =>
     client.hasPicture && { label: 'Remove your picture', run: dropPicture },
     { label: 'Who can message you privately', run: () => attempt(chooseWriters(app, client).then(refresh)) },
     { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
-    { label: 'Blocked and ignored people', run: () => showBlocked(app, client, attempt) },
+    { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) },
     { label: client.previews ? 'Turn off link previews' : 'Turn on link previews', run: () => switchPreviews(!client.previews) },
     theme !== 'system' && { label: 'Use the computer’s light or dark mode', run: () => setTheme('system') },
     client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }

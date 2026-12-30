@@ -3,16 +3,23 @@ const { setup, until } = require('./helpers')
 
 const FAST = { postTimes: { deposit: 300, retry: [200, 400, 800], refused: 1000 } }
 
-async function friends(t) {
+// With `host`, neither of the two has a role, so that they can block each other.
+async function friends(t, { host = false } = {}) {
   const { client } = await setup(t)
   const start = (name) => client(name, FAST)
   const ready = (p, id) => until(async () => (await p.state()).communities.find((c) => c.id === id)?.status === 'ready', 'joins')
   const [a, b] = [await start('ann'), await start('bob')]
-  const home = await a.create({ community: 'Home', name: 'Ann' })
-  await ready(a, home)
-  const own = await b.join({ invite: await a.get(home).createInvite({ label: 'Test' }), name: 'Bob' })
-  await ready(b, own)
-  for (const p of [a, b]) await until(() => p.chats.world.communities.some((c) => c.members.size === 2), 'sees everyone')
+  const owner = host ? await start('cat') : a
+  const first = await owner.create({ community: 'Home', name: host ? 'Cat' : 'Ann' })
+  await ready(owner, first)
+  const join = async (p, name) => {
+    const id = await p.join({ invite: await owner.get(first).createInvite({ label: 'Test' }), name })
+    await ready(p, id)
+    return id
+  }
+  const home = host ? await join(a, 'Ann') : first
+  const own = await join(b, 'Bob')
+  for (const p of [a, b]) await until(() => p.chats.world.communities.some((c) => c.members.size === (host ? 3 : 2)), 'sees everyone')
   return { a, b, start, ready, home, own, ann: a.account.member, bob: b.account.member }
 }
 
@@ -91,7 +98,7 @@ test('people who never wrote to each other hear it as the answer to a request', 
 })
 
 test('blocking works while private messages are off', async (t) => {
-  const f = await friends(t)
+  const f = await friends(t, { host: true })
   await open(f)
   const { a, b, ann, bob } = f
   await b.setTakes({ on: false })
@@ -100,24 +107,25 @@ test('blocking works while private messages are off', async (t) => {
   t.alike((await b.state()).blocked.map((p) => p.key), [ann])
 })
 
-test('somebody who is ignored hears nothing more when the setting changes', async (t) => {
+test('the answer to one person can differ from what others hear', async (t) => {
   const f = await friends(t)
   await open(f)
   const { a, b, ann, bob } = f
-  await b.chatIgnore({ key: ann, on: true })
+  // As if bob had something against ann in particular. What she hears must not depend on the setting then.
+  let since = b.chats.now()
+  const stance = b.chats._stance
+  b.chats._stance = function (person) {
+    const { on, at } = stance.call(this, person)
+    return person === ann ? { on: false, at: Math.max(at, since) } : { on, at }
+  }
+  await b.setTakes({ on: false })
   await until(() => !a.chat({ key: bob }).takes, 'ann hears no')
   const told = () => [...a.chats.chats.get(bob).events.values()].filter((e) => e.t === 'takes').map((e) => e.id)
   const before = told()
-  await b.setTakes({ on: false })
   await b.setTakes({ on: true })
   await wait(1000)
   t.alike(told(), before, 'and nothing else later')
   t.absent(a.chat({ key: bob }).canWrite)
-  t.ok((await a.state()).communities.every((c) => c.status === 'ready'))
-  await b.chatIgnore({ key: ann, on: false })
-  await until(() => a.chat({ key: bob }).canWrite, 'ann can write again')
-  await a.chatSend({ key: bob, text: 'after' })
-  await has(b, ann, 'after')
 })
 
 test('it holds on all devices of a person, and after a restart', async (t) => {

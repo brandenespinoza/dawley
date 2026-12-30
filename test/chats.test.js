@@ -81,7 +81,7 @@ test('devices agree, whatever the order in which things arrive', async (t) => {
       const key = other[name]
       const own = chats._messages(chats._chat(key)).filter((m) => m.own)
       const any = chats._messages(chats._chat(key))
-      const step = pick(['send', 'send', 'send', 'edit', 'remove', 'react', 'react', 'clear', 'both', 'read', 'mute', 'block', 'ignore', 'takes', 'accept', 'carry', 'carry', 'restart'])
+      const step = pick(['send', 'send', 'send', 'edit', 'remove', 'react', 'react', 'clear', 'both', 'read', 'mute', 'block', 'accept', 'carry', 'carry', 'restart'])
       try {
         if (step === 'send') await chats.send({ key, text: 'text ' + i, reply: any.length && random() > 0.5 ? pick(any).id : undefined })
         if (step === 'edit' && own.length) await chats.edit({ key, id: pick(own).id, text: 'edit ' + i })
@@ -92,14 +92,12 @@ test('devices agree, whatever the order in which things arrive', async (t) => {
         if (step === 'read') await chats.markRead({ key })
         if (step === 'mute') await chats.setMute({ place: key, on: random() > 0.4, until: random() > 0.5 ? clock.now + Math.floor(random() * 20000) : undefined })
         if (step === 'accept') await chats.accept({ key })
-        if (step === 'ignore' && random() > 0.6) await chats.ignore({ key, on: !chats.person({ key }).ignored })
-        if (step === 'takes' && random() > 0.6) await chats.setTakes({ on: !chats.state().takes })
         if (step === 'block' && random() > 0.8) {
           const { status } = chats.chat({ key })
           await chats.block({ key, on: status !== 'blocked' })
         }
       } catch (err) {
-        if (!/first|not accepted|no longer|cannot message|doesn’t accept/.test(err.message)) throw err
+        if (!/first|not accepted|no longer|cannot message/.test(err.message)) throw err
       }
       if (step === 'carry') await carry({ once: true, lose: () => random() > 0.6 })
       if (step === 'restart') {
@@ -111,19 +109,7 @@ test('devices agree, whatever the order in which things arrive', async (t) => {
       }
     }
     await carry()
-    for (const [from, to] of [['a', 'b'], ['b', 'a']]) {
-      const { chats } = all[from]
-      const stance = chats._stance(other[from])
-      t.alike(all[from + 2].chats._stance(other[from]), stance)
-      // Somebody who blocked the other one hears nothing from them until that ends.
-      const isOpen = [chats.chat({ key: other[from] }), all[to].chats.chat({ key: other[to] })].every((c) => c.status === 'open')
-      if (isOpen) t.is(all[to].chats._takesOf(other[to]), stance.on, 'they know what holds, seed ' + seed)
-    }
-    for (const name of ['a', 'b']) {
-      await all[name].chats.block({ key: other[name], on: false })
-      await all[name].chats.ignore({ key: other[name], on: false })
-      await all[name].chats.setTakes({ on: true })
-    }
+    for (const name of ['a', 'b']) await all[name].chats.block({ key: other[name], on: false })
     clock.now += 1000
     for (const name of ['a', 'b']) await all[name].chats.send({ key: other[name], text: 'last' }).catch(() => {})
     await carry()
@@ -133,151 +119,21 @@ test('devices agree, whatever the order in which things arrive', async (t) => {
   }
 })
 
-test('whoever is ignored cannot tell it from private messages being off', async (t) => {
-  // The same story twice, told by what b does. All that a's app ever learns has to be the same.
-  const tell = async (know, stop, go) => {
-    const { all, clock, carry } = await setup(t, ['a', 'b'])
-    const [a, b] = [all.a.chats, all.b.chats]
-    const [ann, bob] = [all.a.account.member, all.b.account.member]
-    const seen = []
-    const look = async () => {
-      await carry()
-      clock.now += 1000
-      const { status, takes, canWrite, apart, messages, hasKeeper } = a.chat({ key: bob })
-      const { bio, shared, blocked, apart: hidden } = a.person({ key: bob })
-      const events = [...a._chat(bob).events.values()].map(({ t, ts, by, body }) => [t, ts, by === bob, 'of' in body || 'permit' in body ? null : body])
-      const waits = [...a.outbox.values()].map((box) => box.events.size)
-      seen.push({ status, takes, canWrite, apart, hasKeeper, bio, shared, blocked, hidden, events, waits, messages: messages.map(({ id, reply, from, reactions, ...m }) => [m, reactions]), chats: a.state().chats.length })
-    }
-    if (know) {
-      await a.send({ key: bob, text: 'hello' })
-      await carry()
-      await b.accept({ key: ann })
-      await carry()
-      await a.send({ key: bob, text: 'how are you?' })
-      clock.now += 1000
-      await b.send({ key: ann, text: 'fine' })
-      await look()
-    }
-    await stop(b, ann)
-    if (know) await a.send({ key: bob, text: 'on its way' })
-    await look()
-    if (!know) await a.send({ key: bob, text: 'hello' })
-    await look()
-    const failed = await a.send({ key: bob, text: 'more' }).then(() => null, (err) => err.message)
-    seen.push(failed)
-    clock.now += 1000
-    await go(b, ann)
-    await look()
-    if (know) await a.send({ key: bob, text: 'again' })
-    await look()
-    return seen
-  }
-  for (const know of [true, false]) {
-    const off = await tell(know, (b) => b.setTakes({ on: false }), (b) => b.setTakes({ on: true }))
-    const ignored = await tell(know, (b, key) => b.ignore({ key, on: true }), (b, key) => b.ignore({ key, on: false }))
-    t.is(off.find((s) => typeof s === 'string'), 'This person doesn’t accept private messages')
-    t.alike(ignored, off, know ? 'after they talked' : 'if they never did')
-  }
-})
-
-test('ignoring somebody closes the conversation for both, and keeps it', async (t) => {
-  const { all, clock, carry } = await setup(t, ['a', 'a2', 'b'])
-  const [a, b] = [all.a.chats, all.b.chats]
-  const [ann, bob] = [all.a.account.member, all.b.account.member]
-  await b.send({ key: ann, text: 'hello' })
-  await carry()
-  await a.accept({ key: bob })
-  const id = await a.send({ key: bob, text: 'hi' })
-  await carry()
-  await a.ignore({ key: bob, on: true })
-  await carry()
-  for (const p of [a, all.a2.chats]) {
-    t.alike([p.state().chats, p.state().ignored], [[], [{ key: bob, name: 'b' }]])
-    t.absent(p.chat({ key: bob }).canWrite)
-    t.ok(p.person({ key: bob }).ignored)
-    t.absent(p.apart().size, 'their posts stay')
-  }
-  for (const run of [() => a.send({ key: bob, text: 'x' }), () => a.edit({ key: bob, id, text: 'x' }), () => a.react({ key: bob, id, emoji: 'a', on: true })]) {
-    await t.exception(run(), /Stop ignoring/)
-  }
-  // Turning private messages off and on changes nothing about it.
-  clock.now += 1000
-  await a.setTakes({ on: false })
-  clock.now += 1000
-  await a.setTakes({ on: true })
-  await carry()
-  t.absent(b.chat({ key: ann }).takes)
-  await a.ignore({ key: bob, on: false })
-  await carry()
-  t.is(a.state().ignored.length, 0)
-  t.is(a.state().chats[0].last.text, 'hi')
-  await b.send({ key: ann, text: 'back' })
-  await carry()
-  t.is(all.a2.chats.state().chats[0].last.text, 'back')
-
-  // Blocking goes further, and unblocking ends both.
-  await a.ignore({ key: bob, on: true })
-  await a.block({ key: bob, on: true })
-  t.alike([a.state().blocked.length, a.state().ignored.length], [1, 0])
-  await t.exception(a.ignore({ key: bob, on: false }), /Unblock/)
-  await a.block({ key: bob, on: false })
-  await carry()
-  t.alike([a.state().blocked.length, a.state().ignored.length], [0, 0])
-  await b.send({ key: ann, text: 'anew' })
-  await carry()
-  t.is(a.state().chats[0].status, 'request')
-})
-
-test('a request from somebody who is ignored waits', async (t) => {
-  const { all, carry } = await setup(t, ['a', 'b'])
-  const [a, b] = [all.a.chats, all.b.chats]
-  const [ann, bob] = [all.a.account.member, all.b.account.member]
-  await b.send({ key: ann, text: 'hello' })
-  await carry()
-  await a.ignore({ key: bob, on: true })
-  await carry()
-  t.is(a.state().chats.length, 0)
-  t.is(b.chat({ key: ann }).status, 'asked')
-  await t.exception(a.accept({ key: bob }), /Stop ignoring/)
-  await a.ignore({ key: bob, on: false })
-  t.is(a.state().chats[0].status, 'request')
-})
-
-test('what two devices decide at the same time comes out right for the other person', async (t) => {
-  const { all, clock, carry } = await setup(t, ['a', 'a2', 'b'])
-  const [a, a2, b] = [all.a.chats, all.a2.chats, all.b.chats]
-  const [ann, bob] = [all.a.account.member, all.b.account.member]
-  await b.send({ key: ann, text: 'hello' })
-  await carry()
-  await a.accept({ key: bob })
-  await a.setTakes({ on: false })
-  await carry()
-  clock.now += 1000
-  await a.ignore({ key: bob, on: true })
-  clock.now += 1000
-  await a2.setTakes({ on: true }) // it does not know yet that bob is ignored
-  await carry()
-  t.absent(b.chat({ key: ann }).takes)
-  clock.now += 1000
-  await a2.ignore({ key: bob, on: false })
-  await carry()
-  t.ok(b.chat({ key: ann }).takes)
-})
-
-test('blocking is offered where it hides something', async (t) => {
+test('two people can block each other unless one of them has a role where both are', async (t) => {
   const { all, community } = await setup(t, ['a', 'b'])
   const { chats } = all.a
   const key = all.b.account.member
   const place = (id, runs) => ({ ...community, id, members: new Map([...community.members].map(([k, m]) => [k, { ...m, runs: k === runs }])) })
-  await chats.setWorld([place('1', key)])
-  t.absent(chats.chat({ key }).canBlock, 'they run the only community')
-  await chats.setWorld([place('1', all.a.account.member), place('2')])
-  t.ok(chats.chat({ key }).canBlock)
-  t.absent(chats.person({ key, community: '1' }).canBlock)
-  t.ok(chats.person({ key, community: '2' }).canBlock)
-  await chats.setWorld([])
-  t.ok(chats.chat({ key }).canBlock, 'they share nothing any more')
+  for (const runs of [key, all.a.account.member]) {
+    await chats.setWorld([place('1', runs), place('2')])
+    t.absent(chats.chat({ key }).canBlock)
+    await t.exception(chats.block({ key, on: true }), /can’t block/)
+  }
+  for (const world of [[place('2')], []]) {
+    await chats.setWorld(world)
+    t.ok(chats.person({ key }).canBlock)
+  }
+  await chats.block({ key, on: true })
 })
 
 test('what is muted is the same on all devices of a person, and nobody else hears of it', async (t) => {

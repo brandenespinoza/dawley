@@ -1,6 +1,8 @@
+const { execFileSync } = require('child_process')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { pathToFileURL } = require('url')
 const createTestnet = require('hyperdht/testnet')
 const Account = require('../lib/account')
 const Client = require('../lib/client')
@@ -232,4 +234,23 @@ function silence({ seconds, title, artist, cover }) {
   return Buffer.concat([Buffer.from('ID3\x03\0\0', 'latin1'), Buffer.from(size), tags, ...Array(Math.round((seconds * 44100) / 1152)).fill(sound)])
 }
 
-module.exports = { silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced }
+// Copies files as the file manager of this computer does.
+async function copyFiles(app, files) {
+  if (process.platform === 'darwin') {
+    const script = `function run(files) {
+      ObjC.import('AppKit')
+      const board = $.NSPasteboard.generalPasteboard
+      board.clearContents
+      board.writeObjects($(files.map((file) => $.NSURL.fileURLWithPath(file))))
+    }`
+    return execFileSync('osascript', ['-l', 'JavaScript', '-e', script, ...files])
+  }
+  if (process.platform === 'win32') {
+    const list = files.map((file) => `'${file.replaceAll("'", "''")}'`).join(',')
+    return execFileSync('powershell', ['-NoProfile', '-Command', `Set-Clipboard -LiteralPath ${list}`])
+  }
+  const urls = files.map((file) => pathToFileURL(file).href).join('\r\n')
+  await app.evaluate(({ clipboard, ClipboardItem }, urls) => clipboard.write([new ClipboardItem({ 'text/uri-list': urls })]), urls)
+}
+
+module.exports = { copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced }

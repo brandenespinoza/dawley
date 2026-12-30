@@ -1,12 +1,13 @@
 // Attaches files in the real app, with one caption for all of them and with one for each.
-// Screenshots go to the folder given as the first argument.
+// Screenshots go to the folder given as the first argument. With APP, it tests that installed app.
+// It replaces what is in the clipboard.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { record, silence, until } = require('./helpers')
+const { copyFiles, record, silence, until } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -37,10 +38,10 @@ async function main() {
   let app = null
   try {
     const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
-    const args = [root, '--storage', path.join(dir, 'owner'), '--bootstrap', bootstrap]
+    const args = [...(process.env.APP ? [] : [root]), '--storage', path.join(dir, 'owner'), '--bootstrap', bootstrap]
     if (shots) args.push('--force-device-scale-factor=2')
     if (process.getuid && process.getuid() === 0) args.push('--no-sandbox')
-    app = await _electron.launch({ executablePath: require('electron'), args, colorScheme: 'light' })
+    app = await _electron.launch({ executablePath: process.env.APP || require('electron'), args, colorScheme: 'light' })
     const page = await app.firstWindow()
     page.setDefaultTimeout(12000)
     page.on('pageerror', (err) => problems.push(err.message))
@@ -134,18 +135,20 @@ async function main() {
     await closed()
     assert.equal(await box.inputValue(), 'Sunrise on the new beds')
 
-    // Pasting opens the same window, and adds to it while it is open.
-    const paste = (name) =>
-      page.evaluate((name) => {
-        const clipboardData = new DataTransfer()
-        clipboardData.items.add(new File(['pasted'], name, { type: 'text/plain' }))
-        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
-      }, name)
+    // Files that were copied on the computer can be pasted into the message box, and into the caption.
+    const paste = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.paste())
     await box.focus()
-    await paste('one.txt')
-    await drafts.getByText('one.txt').waitFor()
-    await paste('two.txt')
-    await drafts.nth(1).getByText('two.txt').waitFor()
+    await copyFiles(app, [evening])
+    await paste()
+    await drafts.locator('img').waitFor()
+    assert(await all.evaluate((el) => el === document.activeElement))
+    await copyFiles(app, [morning, notes])
+    await paste()
+    await drafts.nth(2).getByText('Seed list.txt').waitFor()
+    // So can a picture that is not a file, such as a screenshot.
+    await app.evaluate(({ clipboard, ClipboardItem, nativeImage }, file) => clipboard.write([new ClipboardItem({ 'image/png': new Blob([nativeImage.createFromPath(file).toPNG()], { type: 'image/png' }) })]), cover)
+    await paste()
+    await until(async () => (await drafts.locator('img').count()) === 3, 'everything pasted is shown')
     await page.keyboard.press('Escape')
     await closed()
 

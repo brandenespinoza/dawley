@@ -19,5 +19,4 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: node test/diagnose-paste.js
-      - run: node test/captions-ui.js
+      - run: for i in 1 2 3 4; do node test/captions-ui.js || exit 1; done

@@ -237,13 +237,20 @@ function silence({ seconds, title, artist, cover }) {
 // Copies files as the file manager of this computer does.
 async function copyFiles(app, files) {
   if (process.platform === 'darwin') {
+    // As a list of names, because of several addresses written at once, some can be missing when
+    // osascript ends.
     const script = `function run(files) {
       ObjC.import('AppKit')
       const board = $.NSPasteboard.generalPasteboard
-      board.clearContents
-      board.writeObjects($(files.map((file) => $.NSURL.fileURLWithPath(file))))
+      if (files.length) {
+        board.declareTypesOwner($(['NSFilenamesPboardType']), $())
+        board.setPropertyListForType($(files), 'NSFilenamesPboardType')
+      }
+      return board.pasteboardItems.count
     }`
-    return execFileSync('osascript', ['-l', 'JavaScript', '-e', script, ...files])
+    const run = (...files) => Number(execFileSync('osascript', ['-l', 'JavaScript', '-e', script, ...files]))
+    run(...files)
+    return until(() => run() === files.length, 'the files are copied')
   }
   if (process.platform === 'win32') {
     const list = files.map((file) => `'${file.replaceAll("'", "''")}'`).join(',')

@@ -128,9 +128,9 @@ Up to three of those computers get a copy, because any of them can go offline. T
 | Post and pin in channels | yes | yes | | |
 | Create, edit and delete rooms, channels and sections of them | yes | yes | | |
 | Assign and unassign admins and mods, remove mods and admins | yes | yes | | |
-| Transfer ownership | yes | | | |
+| Transfer ownership, delete the community | yes | | | |
 
-Nobody can demote or remove the owner. A former owner becomes an admin.
+Nobody can demote or remove the owner. A former owner becomes an admin. An owner who wants to leave hands the community over first, or deletes it.
 
 These rules are enforced by every member's copy of the app, in `lib/rules.js`. A modified app can write whatever it likes to its own log, but everyone else ignores what its role does not allow.
 
@@ -233,6 +233,19 @@ Dawley follows the computer until you click the moon or sun at the bottom of the
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
+
+## Deleting a community
+
+Only the owner can do this, with **Leave or delete community** in the community's menu. It works with any number of members, also with none, and with nobody else online. It cannot be undone.
+
+- Every member's app erases the community from that computer and says that its owner deleted it. Invite codes stop working. Private messages between members stay.
+- **Members who are offline** lose it later. Every device that knows keeps a small signed note that the community was deleted, and passes it on whenever the app runs, also after the community itself is erased. So does an always-on peer: leave it running for a while. The note is also on the public network that Hyperswarm uses, for up to two days after the last of those devices was online. If a member finds neither, they keep their copy, which nobody else adds to, and can erase it by leaving.
+- A member's app only believes a note by the person who is the owner according to its own copy. Somebody who missed that the community was handed over, and finds nobody who can tell, therefore keeps their copy as well.
+- Somebody who was still waiting to join is not told, and can cancel.
+- If your recovery phrase leads to the deleted community, you now also need an invite code from another of your communities to use it. The app says so.
+- Versions before 0.4.1 don't know such notes. They keep the community until they are updated.
+
+The note is in `lib/ended.js`. It is sealed, so that only people who were in the community can read it.
 
 ## Reporting posts and comments
 
@@ -343,6 +356,7 @@ npm test          # rules, encryption, offline delivery, ownership, devices and 
 npm run test:stress  # many members with bad connections, at random; see test/stress.js for more and longer rounds
 npm run test:ui   # drives real app windows; on Linux without a screen, prefix with xvfb-run -a
 npm run test:ui:communities
+npm run test:ui:ended
 npm run test:ui:polls
 npm run test:ui:expiry
 npm run test:ui:moderation

@@ -371,7 +371,7 @@ function renderRail() {
 
 const nameField = () => !client.name && field('Your name', { name: 'name', required: true, maxLength: 48 })
 
-const card = (title, ...body) => h('main', { class: 'welcome' }, h('section', { class: 'card' }, h('h1', {}, title), ...body))
+const card = (title, ...body) => h('main', { class: 'welcome' }, h('section', { class: 'card' }, h('h1', {}, title), body))
 
 const SCREENS = {
   new() {
@@ -460,11 +460,20 @@ const SCREENS = {
       h('p', {}, newVersion ? 'It is ready. Your messages and settings stay as they are.' : `${APP} looks for it every hour, and downloads it by itself. Your messages and settings stay as they are.`),
       newVersion && updateButton({ class: 'button' })
     ),
+  ended: () =>
+    card(
+      `${state.community} was deleted`,
+      h('p', {}, state.own ? 'You deleted it on another of your devices, for everyone in it.' : 'Its owner deleted it for everyone in it. Your private messages are still here.'),
+      state.home && h('p', {}, PHRASE_WARNING),
+      h('button', { class: 'button', onclick: forget }, 'OK')
+    ),
   outdated: () => over('Made with an earlier version', `This version of ${APP} cannot open the community on this device. Erase it here, then start a new one or join with a new invite.`),
   purging: () =>
     over('You left', `Nobody has received your request to erase your content yet. Keep ${APP} open until this message changes; you can use your other communities meanwhile. If you erase the community from this device now, your content stays with the others.`),
   left: () => over('You left', 'You are no longer a member of this community.')
 }
+
+const PHRASE_WARNING = 'Your recovery phrase looks for your communities there first. If you ever need the phrase, you now also need an invite code from another of your communities.'
 
 const WAITING = {
   join: 'If this takes long, the code may have been used or cancelled. Ask for a new one.',
@@ -1744,25 +1753,81 @@ function communityMenu(event) {
     state.canRunRooms && { label: 'New section', run: newSection },
     { label: 'Support this community', run: openCopies },
     ...communityMuteItems(),
-    {
-      label: 'Leave community',
-      danger: true,
-      run: () =>
-        state.isOwner
-          ? toast('Transfer ownership to another member before you leave')
-          : dialog({
-              title: `Leave ${state.community}?`,
-              body: [
-                h('p', {}, 'You leave on all your devices, and the community is erased from this one. Your other communities are not affected. To come back you need a new invite, and you start as an ordinary member.'),
-                h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'purge' }), 'Also erase everything I posted here'),
-                h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Polls by others that have ended keep their results, without your name. Admins and the owner see that you removed something, but not what it said. Copies that people saved stay with them. This cannot be undone.')
-              ],
-              action: 'Leave',
-              danger: true,
-              submit: (data) => app.leave({ id: community, purge: data.has('purge') })
-            })
-    }
+    { label: state.isOwner ? 'Leave or delete community' : 'Leave community', danger: true, run: state.isOwner ? leaveAsOwner : leave }
   ])
+}
+
+const eraseMine = () => [
+  h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'purge' }), 'Also erase everything I posted here'),
+  h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Polls by others that have ended keep their results, without your name. Admins and the owner see that you removed something, but not what it said. Copies that people saved stay with them. This cannot be undone.')
+]
+
+const leave = () =>
+  dialog({
+    title: `Leave ${state.community}?`,
+    body: [
+      h('p', {}, 'You leave on all your devices, and the community is erased from this one. Your other communities are not affected. To come back you need a new invite, and you start as an ordinary member.'),
+      ...eraseMine()
+    ],
+    action: 'Leave',
+    danger: true,
+    submit: (data) => app.leave({ id: community, purge: data.has('purge') })
+  })
+
+// A community always has an owner, so the owner either finds another one or deletes it.
+async function leaveAsOwner() {
+  if (state.members.length < 2) return deleteCommunity()
+  const choice = (value, title, text) =>
+    h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'how', value, required: true }), h('span', {}, h('strong', {}, title), h('small', {}, text)))
+  const how = await dialog({
+    title: `Leave ${state.community}?`,
+    body: [
+      choice('hand', 'Hand it over and leave', 'Somebody else becomes the owner, and the community goes on.'),
+      choice('delete', 'Delete it for everyone', 'The community is gone, with everything in it.')
+    ],
+    action: 'Continue',
+    submit: (data) => data.get('how')
+  })
+  if (how === 'hand') await handOver()
+  if (how === 'delete') await deleteCommunity()
+}
+
+function handOver() {
+  const id = community
+  const others = state.members.filter((m) => m.key !== state.me.key)
+  return dialog({
+    title: `Hand over ${state.community}`,
+    body: [
+      h('label', { class: 'field' }, h('span', {}, 'New owner'), h('select', { name: 'heir', required: true }, h('option', { value: '' }, 'Choose somebody'), others.map((m) => h('option', { value: m.key }, `${m.name} (${ROLES[m.role]})`)))),
+      h('p', {}, 'They become the owner at once, and only they can give that back. Your invite codes move to them. Then you leave on all your devices, and the community is erased from this one. Do this while they are online.'),
+      ...eraseMine()
+    ],
+    action: 'Hand over and leave',
+    danger: true,
+    submit: (data) => app.leave({ id, heir: data.get('heir'), purge: data.has('purge') })
+  })
+}
+
+function deleteCommunity() {
+  const id = community
+  const name = state.community
+  const others = state.members.length - 1
+  const who = others === 0 ? 'You are the only member, so there is nobody to hand it to. ' : others === 1 ? 'The other member loses it too. ' : `The ${others} other members lose it too. `
+  return dialog({
+    title: `Delete ${name}?`,
+    body: [
+      h('p', {}, `${who}Every room and channel goes, with all messages and files. This cannot be undone.`),
+      others > 0 && h('p', {}, 'Private messages between members stay. Somebody who is offline loses the community once their app connects to anyone who knows. Copies that people saved stay with them.'),
+      state.isHome && h('p', {}, PHRASE_WARNING),
+      field(`Type ${name} to confirm`, { name: 'name', required: true, autocomplete: 'off', spellcheck: false })
+    ].filter(Boolean),
+    action: 'Delete for everyone',
+    danger: true,
+    submit: (data) => {
+      if (data.get('name').trim() !== name) throw new Error('That is not the name of the community')
+      return app.deleteCommunity({ id })
+    }
+  })
 }
 
 const switchPreviews = (on) =>

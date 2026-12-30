@@ -93,7 +93,8 @@ async function main() {
     await shot('7-delete-all')
     await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
     await row('Win a phone').first().waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: 'Remove All Lee Park’s Posts' }).click()
+    // Held for a while, as people do, during which the list is drawn again.
+    await page.getByRole('button', { name: 'Remove All Lee Park’s Posts' }).click({ delay: 250 })
     await page.getByText('Lee Park has no posts here').waitFor()
     await page.getByRole('button', { name: 'Unban Lee Park' }).click()
     await page.locator('dialog').getByRole('button', { name: 'Unban' }).click()

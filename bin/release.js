@@ -4,11 +4,11 @@
 //   node bin/release.js key
 //     Makes the release key, once, locked with a password. Whoever has both can put any code on
 //     the computers of everyone who uses the app. Without them, no installed copy updates again.
-//   node bin/release.js sign <Dawley-1.2.3.dmg>
-//     Asks for the password and writes update.json beside the file.
+//   node bin/release.js sign <Dawley-1.2.3.dmg> [Dawley-1.2.3.exe]
+//     Asks for the password once and writes update.json beside the files.
 //   node bin/release.js publish <1.2.3>
 //     On a Mac where the GitHub command line tool is signed in: downloads the draft release,
-//     checks the app in it, signs it, and offers it to everyone after a separate yes.
+//     checks the Mac app in it, signs the installers, and offers them to everyone after a separate yes.
 //
 // The key is in ~/.p2p-community-release, or in the folder given with --dir.
 const { execFile } = require('child_process')
@@ -18,7 +18,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const { parseArgs, promisify } = require('util')
-const { payload, unpack, verify } = require('../electron/updates')
+const { fileName, infoFor, payload, unpack, verify } = require('../electron/updates')
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -57,19 +57,28 @@ async function makeKey() {
   console.log(`Public key, for package.json: ${saved.publicKey}`)
 }
 
-const sign = () => signFile(positionals[1])
+const sign = () => signFiles(positionals.slice(1))
 
-async function signFile(file) {
+// The Mac's installer comes first, because installed Macs need it in update.json. The others may follow.
+async function signFiles([file, ...others]) {
   const [, version] = path.basename(file || '').match(/^Dawley-(\d+\.\d+\.\d+)\.dmg$/) || []
   if (!version) throw new Error('Pass a file named like Dawley-1.2.3.dmg')
+  if (others.length > 1 || (others[0] && path.basename(others[0]) !== fileName(version, 'windows'))) {
+    throw new Error(`After it, pass only ${fileName(version, 'windows')}`)
+  }
   const saved = JSON.parse(fs.readFileSync(keyFile))
   if (saved.publicKey !== appKey) {
     throw new Error('Installed copies follow another key than this one, see "updates" in package.json')
   }
-  const hash = crypto.createHash('sha256')
-  for await (const chunk of fs.createReadStream(file)) hash.update(chunk)
-  const info = { version, size: fs.statSync(file).size, sha256: hash.digest('hex') }
-  console.log(`Version ${version}, SHA-256 ${info.sha256}`)
+  const describe = async (file) => {
+    const hash = crypto.createHash('sha256')
+    for await (const chunk of fs.createReadStream(file)) hash.update(chunk)
+    const sha256 = hash.digest('hex')
+    console.log(`${path.basename(file)}, SHA-256 ${sha256}`)
+    return { size: fs.statSync(file).size, sha256 }
+  }
+  const info = { version, ...(await describe(file)) }
+  if (others[0]) info.files = { windows: await describe(others[0]) }
 
   const bytes = (name) => Buffer.from(saved[name], 'base64')
   let der = null
@@ -85,8 +94,11 @@ async function signFile(file) {
     }
   }
   const key = crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' })
-  info.signature = crypto.sign(null, payload(info), key).toString('base64')
-  if (!verify(info, saved.publicKey)) throw new Error('The signature does not match the key')
+  for (const platform of ['mac', ...Object.keys(info.files || {})]) {
+    const signature = crypto.sign(null, payload(infoFor(info, platform), platform), key).toString('base64')
+    Object.assign(platform === 'mac' ? info : info.files[platform], { signature })
+    if (!verify(infoFor(info, platform), saved.publicKey, platform)) throw new Error('The signature does not match the key')
+  }
   const out = path.join(path.dirname(file), 'update.json')
   fs.writeFileSync(out, JSON.stringify(info, null, 2) + '\n')
   console.log(`Signed: ${out}`)
@@ -100,21 +112,30 @@ async function publish() {
   if (!fs.existsSync(keyFile)) throw new Error(`The release key is not on this computer: ${keyFile}`)
   const [, repo] = source.url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\//)
   const tag = 'v' + version
-  const name = `Dawley-${version}.dmg`
+  const name = fileName(version, 'mac')
+  const windows = fileName(version, 'windows')
 
   console.log(`Looking for the draft of Dawley ${version} on GitHub`)
   const draft = JSON.parse(await gh('release', 'view', tag, '--repo', repo, '--json', 'isDraft,assets'))
   if (!draft.isDraft) throw new Error(`Dawley ${version} is published already`)
-  const extra = draft.assets.map((a) => a.name).filter((n) => n !== name && n !== 'update.json')
+  const extra = draft.assets.map((a) => a.name).filter((n) => ![name, windows, 'update.json'].includes(n))
   if (extra.length) throw new Error(`The draft has files that do not belong there: ${extra.join(', ')}`)
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-'))
   try {
-    console.log('Downloading the installer. This can take a few minutes')
-    const { size } = draft.assets.find((a) => a.name === name) || {}
-    const done = showProgress(path.join(dir, name), size)
-    await gh('release', 'download', tag, '--repo', repo, '--pattern', name, '--dir', dir).finally(done)
-    console.log('Checking the app in it')
+    const files = []
+    for (const file of [name, windows]) {
+      const { size } = draft.assets.find((a) => a.name === file) || {}
+      if (file === windows && !size) {
+        console.log('There is no Windows installer in this draft, so Windows gets no update')
+        continue
+      }
+      console.log(`Downloading ${file}. This can take a few minutes`)
+      const done = showProgress(path.join(dir, file), size)
+      await gh('release', 'download', tag, '--repo', repo, '--pattern', file, '--dir', dir).finally(done)
+      files.push(path.join(dir, file))
+    }
+    console.log('Checking the Mac app')
     const app = path.join(dir, 'Dawley.app')
     await unpack(path.join(dir, name), app)
     const inside = JSON.parse(fs.readFileSync(path.join(app, 'Contents/Resources/app/package.json')))
@@ -125,7 +146,8 @@ async function publish() {
     }
     console.log('The app is complete, and can update itself later\n')
 
-    const signed = await signFile(path.join(dir, name))
+    // The Windows installer can't be opened here. GitHub installed and checked it before making the draft.
+    const signed = await signFiles(files)
     console.log('Uploading the signature')
     await gh('release', 'upload', tag, signed, '--clobber', '--repo', repo)
     const yes = await ask(`\nReady. Type yes and press Return to offer Dawley ${version} to everyone:`, { show: true })
@@ -199,7 +221,7 @@ async function ask(question, { show = false } = {}) {
 
 const command = { key: makeKey, sign, publish }[positionals[0]]
 if (!command) {
-  console.error('Use: release.js key, release.js sign <Dawley-1.2.3.dmg>, or release.js publish <1.2.3>')
+  console.error('Use: release.js key, release.js sign <Dawley-1.2.3.dmg> [Dawley-1.2.3.exe], or release.js publish <1.2.3>')
   process.exit(1)
 }
 command().catch((err) => {

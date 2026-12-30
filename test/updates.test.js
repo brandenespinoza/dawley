@@ -1,14 +1,21 @@
 const test = require('brittle')
 const { spawnSync } = require('child_process')
+const crypto = require('crypto')
 const fs = require('fs')
 const http = require('http')
 const os = require('os')
 const path = require('path')
-const { Updates } = require('../electron/updates')
+const { Updates, infoFor, payload, verify } = require('../electron/updates')
 
 const PASSWORD = 'a password for tests'
 
-test('signed versions are installed, and nothing else is', { timeout: 60000 }, async (t) => {
+for (const platform of ['mac', 'windows']) {
+  test(`signed versions are installed on ${platform}, and nothing else is`, { timeout: 60000 }, (t) => installs(t, platform))
+}
+
+async function installs(t, platform) {
+  const isMac = platform === 'mac'
+  const extension = isMac ? 'dmg' : 'exe'
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'updates-'))
   const served = path.join(root, 'served')
   fs.mkdirSync(served)
@@ -40,29 +47,37 @@ test('signed versions are installed, and nothing else is', { timeout: 60000 }, a
   t.is(release(['key'], PASSWORD).status, 1, 'never replaces a key')
   const otherKey = release(['key'], PASSWORD, 'other').output.match(/package.json: (\S+)/)[1]
 
-  // In place of a disk image: a file with what the new app's file has to say.
+  // In place of an installer: a file with what the new app's file has to say. The Mac's is always there.
   const image = (version, text = 'version ' + version) => {
-    const file = path.join(served, `Dawley-${version}.dmg`)
-    fs.writeFileSync(file, text)
-    return file
+    const mac = path.join(served, `Dawley-${version}.dmg`)
+    if (!isMac) fs.writeFileSync(mac, 'for the Mac')
+    fs.writeFileSync(path.join(served, `Dawley-${version}.${extension}`), text)
+    return mac
   }
-  const sign = (file, password = PASSWORD, ...more) => release(['sign', file, '--key', key, ...more], password)
+  const filesOf = (mac) => (isMac ? [mac] : [mac, mac.replace(/dmg$/, 'exe')])
+  const sign = (file, password = PASSWORD, ...more) => release(['sign', ...filesOf(file), '--key', key, ...more], password)
 
   const app = path.join(root, 'Dawley.app')
   fs.mkdirSync(app)
   fs.writeFileSync(path.join(app, 'text'), 'version 1.9.0')
   const installed = () => fs.readFileSync(path.join(app, 'text'), 'utf8')
+  const launched = []
   const open = () => {
     const u = new Updates({
       url: `http://127.0.0.1:${server.address().port}/releases/latest/download/`,
       key,
       version: '1.9.0',
       app,
+      platform,
       dir: path.join(root, 'app-update'),
       fetch,
       unpack: async (file, to) => {
         fs.mkdirSync(to)
         fs.copyFileSync(file, path.join(to, 'text'))
+      },
+      launch: async (file, args) => {
+        launched.push(args)
+        fs.copyFileSync(file, path.join(app, 'text'))
       }
     })
     u.errors = []
@@ -76,9 +91,9 @@ test('signed versions are installed, and nothing else is', { timeout: 60000 }, a
 
   const ten = image('1.10.0')
   t.ok(sign(ten, 'another password').output.includes('not the password'))
-  t.is(release(['sign', ten], PASSWORD).status, 1, 'only with the key that the app has')
+  t.is(release(['sign', ...filesOf(ten)], PASSWORD).status, 1, 'only with the key that the app has')
   t.absent(fs.existsSync(path.join(served, 'update.json')))
-  t.is(release(['sign', ten, '--key', otherKey], PASSWORD, 'other').status, 0)
+  t.is(release(['sign', ...filesOf(ten), '--key', otherKey], PASSWORD, 'other').status, 0)
   await u.check()
   t.alike([u.ready, u.errors.pop()], [null, 'The update is not signed with the release key'])
 
@@ -98,7 +113,7 @@ test('signed versions are installed, and nothing else is', { timeout: 60000 }, a
   image('1.10.0')
   await u.check()
   t.alike([u.ready, u.errors], ['1.10.0', []])
-  t.ok(requests.includes('/releases/download/v1.10.0/Dawley-1.10.0.dmg'))
+  t.ok(requests.includes('/releases/download/v1.10.0/Dawley-1.10.0.' + extension))
   t.is(installed(), 'version 1.9.0', 'nothing changes yet')
 
   // The computer shut down before it was installed. It is not downloaded again.
@@ -119,7 +134,29 @@ test('signed versions are installed, and nothing else is', { timeout: 60000 }, a
   await v.check()
   t.alike([v.ready, v.errors], ['1.10.1', []])
 
-  await v.install()
+  t.is(await v.install({ restart: true }), !isMac, 'the installer for Windows opens the app again')
   t.is(installed(), 'version 1.10.1')
-  t.absent(fs.existsSync(path.join(root, 'app-update')))
+  t.alike(launched, isMac ? [] : [['/S', '--updated', '--force-run']])
+  t.is(fs.existsSync(path.join(root, 'app-update')), !isMac, 'which it runs from there')
+}
+
+test('one update.json serves every platform, and older Macs', async (t) => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519')
+  const key = publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
+  const signed = (file, platform) => ({
+    ...file,
+    signature: crypto.sign(null, payload({ version: '1.2.3', ...file }, platform), privateKey).toString('base64')
+  })
+  const mac = { size: 1, sha256: 'aa' }
+  const windows = { size: 2, sha256: 'bb' }
+  const info = { version: '1.2.3', ...signed(mac, 'mac'), files: { windows: signed(windows, 'windows'), other: signed(windows, 'other') } }
+
+  // What 0.1.3 to 0.3.0 sign and check.
+  t.alike(payload(info), Buffer.from('p2p-community/update/1\n1.2.3\n1\naa'))
+  t.ok(verify(info, key))
+  t.ok(verify(infoFor(info, 'windows'), key, 'windows'))
+  t.absent(verify(infoFor(info, 'windows'), key, 'other'), 'not as the file of another platform')
+  t.absent(verify(infoFor(info, 'other'), key, 'windows'))
+  t.absent(verify({ ...infoFor(info, 'windows'), version: '1.2.4' }, key, 'windows'))
+  t.is(infoFor({ version: '1.2.3', ...signed(mac, 'mac') }, 'windows'), null, 'a version that is only for the Mac')
 })

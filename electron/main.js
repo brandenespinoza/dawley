@@ -1,8 +1,12 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, powerMonitor, shell } = require('electron')
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, shell } = require('electron')
 const { parseArgs } = require('util')
+const childProcess = require('child_process')
 const fs = require('fs')
 const path = require('path')
 const FramedStream = require('framed-stream')
+// Windows would open a black window for a program like the chat backend. PearRuntime can't pass this on.
+const { spawn } = childProcess
+childProcess.spawn = (file, args, options) => spawn(file, args, { windowsHide: true, ...options })
 const PearRuntime = require('pear-runtime')
 const { Updates } = require('./updates')
 
@@ -23,8 +27,13 @@ const { values: flags } = parseArgs({
 })
 
 app.setName(APP_NAME)
-// This stays the same if the app gets another name, so that nobody loses their data.
-app.setPath('userData', path.join(app.getPath('appData'), 'p2p-community'))
+// Ties notifications and the taskbar to the shortcut that the installer makes. It is the `appId` in
+// electron-builder.yml, and must never change.
+if (process.platform === 'win32') app.setAppUserModelId('app.p2p-community.desktop')
+// This stays the same if the app gets another name, so that nobody loses their data. Not in the folder
+// that Windows can copy to other computers at work, because two copies of a person's data break it.
+const dataHome = (process.platform === 'win32' && process.env.LOCALAPPDATA) || app.getPath('appData')
+app.setPath('userData', path.join(dataHome, 'p2p-community'))
 // A separate storage folder makes a separate person, so two copies can run side by side.
 if (typeof flags.storage === 'string') app.setPath('userData', path.resolve(flags.storage))
 
@@ -63,8 +72,14 @@ function start() {
 
 // Only an installed copy updates itself, so not one that runs from source, straight from the disk
 // image, or from the temporary place where macOS puts an app that was not moved out of Downloads.
+// On Windows an installed copy has its uninstaller beside it.
 function installedApp() {
-  if (!app.isPackaged || process.platform !== 'darwin') return null
+  if (!app.isPackaged) return null
+  if (process.platform === 'win32') {
+    const dir = path.dirname(process.execPath)
+    return fs.readdirSync(dir).some((name) => /^Uninstall .*\.exe$/i.test(name)) ? dir : null
+  }
+  if (process.platform !== 'darwin') return null
   const file = path.join(process.resourcesPath, '..', '..')
   if (file.startsWith('/Volumes/') || file.includes('/AppTranslocation/')) return null
   return file
@@ -73,7 +88,7 @@ function installedApp() {
 // Version 0.1.3 could make the app open at login, with a setting that is gone. This undoes that once,
 // so that someone who adds the app to their login items by hand can keep it there.
 function dropLoginItem() {
-  if (!installedApp() || typeof flags.storage === 'string') return
+  if (process.platform !== 'darwin' || !installedApp() || typeof flags.storage === 'string') return
   const done = path.join(app.getPath('userData'), 'login-item-dropped')
   if (fs.existsSync(done)) return
   try {
@@ -105,6 +120,7 @@ function startUpdates() {
     ...source,
     version,
     app: file,
+    platform: process.platform === 'win32' ? 'windows' : 'mac',
     dir: path.join(app.getPath('userData'), 'app-update'),
     fetch: (...args) => net.fetch(...args)
   })
@@ -166,6 +182,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 480,
     title: APP_NAME,
+    autoHideMenuBar: true, // the Alt key shows it, and Macs have it at the top of the screen
     backgroundColor: windowColor(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -266,7 +283,24 @@ handle('restart', () => {
   restart = true
   app.quit()
 })
-ipcMain.on('badge', (_, count) => app.setBadgeCount(Number(count) || 0))
+ipcMain.on('badge', (_, count) => setBadge(Number(count) || 0))
+
+function setBadge(count) {
+  if (process.platform !== 'win32') return app.setBadgeCount(count)
+  // Windows has no numbers on the taskbar, only a small picture over the icon.
+  if (win && !win.isDestroyed()) win.setOverlayIcon(count ? dot() : null, count ? `${count} unread` : '')
+}
+
+// A red dot.
+function dot(size = 32) {
+  const pixels = Buffer.alloc(size * size * 4)
+  for (let i = 0; i < size * size; i++) {
+    const away = Math.hypot((i % size) - size / 2 + 0.5, Math.floor(i / size) - size / 2 + 0.5)
+    const alpha = Math.min(1, Math.max(0, size / 2 - away))
+    pixels.set([0x4f, 0x24, 0xe0, 0xff].map((c) => Math.round(c * alpha)), i * 4) // blue, green, red
+  }
+  return nativeImage.createFromBitmap(pixels, { width: size, height: size })
+}
 
 app.on('second-instance', () => app.isReady() && !quitting && showWindow())
 app.on('window-all-closed', () => {
@@ -282,7 +316,9 @@ app.on('will-quit', async (event) => {
   // The next start needs what the chat backend holds open, and nothing may run from the old files
   // once they are gone.
   if (worker) await Promise.race([workerExit, new Promise((resolve) => setTimeout(resolve, 10000))])
-  await updates.install().catch((err) => console.error('The update was not installed:', err.message))
-  if (restart) app.relaunch()
+  const opensAgain = await updates.install({ restart }).catch((err) => {
+    console.error('The update was not installed:', err.message)
+  })
+  if (restart && !opensAgain) app.relaunch()
   app.exit()
 })

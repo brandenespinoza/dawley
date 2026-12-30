@@ -58,13 +58,31 @@ function refresh() {
   return refreshing
 }
 
+// A button that is redrawn between pressing and letting go of it never gets the click. So drawing waits
+// for that, but not for long, because letting go of a scrollbar is never reported.
+let press = null
+const release = () => {
+  if (press) setTimeout(press.done) // after the click
+  press = null
+}
+window.addEventListener('pointerdown', () => {
+  release()
+  press = {}
+  press.over = new Promise((resolve) => (press.done = resolve))
+  setTimeout(press.done, 1000)
+}, true)
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, true)
+const released = () => press && press.over
+
 async function runRefresh() {
   try {
     do {
       again = false
       const previous = client
       const wanted = community
-      client = await app.state({ selected: community })
+      const latest = await app.state({ selected: community })
+      await released()
+      client = latest
       if (community !== wanted) {
         again = true
         continue

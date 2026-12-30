@@ -34,3 +34,5 @@ It becomes a normal release, because the app does not see pre-releases. To only 
 ## Changing the community's rules
 
 Members don't all update at the same moment. See `LEVEL` in `lib/rules.js` before changing anything there.
+
+`npm test` compares the code with the last published version, which it downloads. It fails if the two read any operation in the tests differently before the community is at the new level, or if they can't be in one community. `DAWLEY_RELEASED=v0.3.0 npm test` compares with another version.

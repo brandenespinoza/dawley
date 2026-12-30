@@ -185,6 +185,17 @@ A message with a web link shows a small card under it: the website, the title of
 
 `lib/preview.js` reads at most the first 1 MB of a page and 5 MB of its picture, follows up to five redirects, and gives up after 8 seconds for each. It refuses every address that is not on the public internet, also after a redirect, and connects to the address that it checked, so a link can't reach into the writer's own network. The window then draws the picture again as a JPEG of at most 32 KB. In a community it is stored like one more file of the message, so it is erased and passed on with it, and a message that already has ten files has no room for it. In private messages it travels in an event of its own.
 
+## Captions
+
+Choosing, dropping or pasting files opens a window that shows them, with a field for a caption. This works in rooms, channels, comments and private messages.
+
+- **One caption, or one each.** One caption covers all files, in one message. With **Caption each**, every file goes in a message of its own, so each can be answered, edited or removed by itself. If one of them can't be sent, it stays in the window with its caption.
+- **What was already written** in the message box becomes the caption, and comes back if nothing is sent.
+- A caption can be added or changed later with the menu of the message. It can also be removed, except in private messages, because other versions refuse an edit without text.
+- An open picture or video shows its caption. A link in a caption gets no preview.
+
+A caption is the text of the message, so nothing is stored differently. Version 0.3.1 and earlier show it above the files instead of under them.
+
 ## Pictures
 
 - **Community icon.** Admins and the owner upload, change or remove it under **Community settings**. Every member sees it in their list of communities.

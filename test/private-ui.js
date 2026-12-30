@@ -100,8 +100,8 @@ async function main() {
       dialog.showOpenDialog = async () => ({ filePaths })
     }, [picture, notes])
     await bob.getByRole('button', { name: 'Attach files' }).click()
-    await bob.locator('.chip').nth(1).waitFor()
-    await bob.getByRole('button', { name: 'Send', exact: true }).click()
+    await bob.locator('.sending-file').nth(1).waitFor()
+    await bob.locator('.sending').getByRole('button', { name: 'Send', exact: true }).click()
     await ann.locator('.message .picture img').waitFor()
     await bob.locator('.message .picture img').waitFor()
     await bob.getByText('Delivered', { exact: true }).waitFor()
@@ -130,8 +130,8 @@ async function main() {
       dialog.showOpenDialog = async () => ({ filePaths })
     }, [clip])
     await bob.getByRole('button', { name: 'Attach files' }).click()
-    await bob.locator('.chip').waitFor()
-    await bob.getByRole('button', { name: 'Send', exact: true }).click()
+    await bob.locator('.sending-file').waitFor()
+    await bob.locator('.sending').getByRole('button', { name: 'Send', exact: true }).click()
     for (const page of [bob, ann]) await page.getByRole('button', { name: 'Play clip.webm' }).locator('img').waitFor()
 
     // A sound shows its title, cover and length once it is here, and goes on in a community.
@@ -141,8 +141,8 @@ async function main() {
       dialog.showOpenDialog = async () => ({ filePaths })
     }, [song])
     await bob.getByRole('button', { name: 'Attach files' }).click()
-    await bob.locator('.chip').waitFor()
-    await bob.getByRole('button', { name: 'Send', exact: true }).click()
+    await bob.locator('.sending-file').waitFor()
+    await bob.locator('.sending').getByRole('button', { name: 'Send', exact: true }).click()
     for (const page of [bob, ann]) {
       const card = page.getByRole('group', { name: 'Harbor Lights' })
       await card.locator('img').waitFor()

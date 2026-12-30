@@ -126,3 +126,56 @@ test('nothing changes until the owner has the new rules', opts, async (t) => {
   await synced(ana, ben)
   t.is((await texts(ana, room)).length, 1)
 })
+
+// The owner takes a moderator's role away, or removes them, while that moderator removes someone.
+for (const how of ['demoted', 'removed']) {
+  test('a key by a moderator who is being ' + how + ' stays readable', opts, async (t) => {
+    const { community } = await setup(t)
+    const [owner, ana, ben, carl] = await community('ana', 'ben', 'carl')
+    await owner.setRole({ key: ana.me, role: 'mod' })
+    const room = await owner.createRoom({ kind: 'room', name: 'General' })
+    await atLevel([owner, ana, ben, carl])
+    await synced(owner, ana, ben, carl)
+
+    await owner.swarm.suspend()
+    if (how === 'demoted') await owner.setRole({ key: ana.me, role: 'user' })
+    else await owner.removeMember({ key: ana.me })
+    await ana.removeMember({ key: carl.me })
+    await synced(ana, ben)
+    for (let i = 0; i < 3; i++) {
+      await ana.send({ room, text: 'a' + i })
+      await ben.send({ room, text: 'b' + i })
+    }
+    await synced(ana, ben)
+    await owner.swarm.resume()
+    await synced(owner, ben, carl)
+
+    const all = [...(how === 'demoted' ? ['a0', 'a1', 'a2'] : []), 'b0', 'b1', 'b2']
+    // Carl was not removed, and gets the key from the owner.
+    for (const p of [owner, ben, carl]) {
+      await until(async () => (await texts(p, room)).sort().join() === all.join(), 'all can be read')
+    }
+    t.is((await carl.state()).status, 'ready')
+    if (how === 'removed') t.is((await ana.state()).status, 'removed')
+    await ben.send({ room, text: 'later' })
+    await synced(owner, ben, carl)
+    t.is((await texts(owner, room)).length, all.length + 1)
+  })
+}
+
+test('someone who was a moderator can add only a few keys', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, ana] = await community('ana')
+  await owner.setRole({ key: ana.me, role: 'mod' })
+  await owner.setRole({ key: ana.me, role: 'user' })
+  await atLevel([owner, ana])
+  await owner.setRole({ key: ana.me, role: 'mod' })
+  await owner.setRole({ key: ana.me, role: 'user' })
+  await synced(owner, ana)
+  const before = await owner._epochIds()
+  const { epoch } = await owner._meta()
+  for (let i = 0; i < 25; i++) await forge(ana, { t: 'rotate', next: await ana._nextEpoch() })
+  await synced(owner, ana)
+  t.is((await owner._epochIds()).length, before.length + 20)
+  t.is((await owner._meta()).epoch, epoch, 'none of them is used')
+})

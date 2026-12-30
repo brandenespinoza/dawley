@@ -103,7 +103,7 @@ export function sendFiles({ files, text, pick, describe, send }) {
       drop([item])
       if (items.length) focus()
     })
-    const item = { file, caption, urls: [], gone: false }
+    const item = { file, caption, img: null, gone: false }
     item.el = h('div', { class: 'sending-file' }, face, h('div', { class: 'sending-about' }, name, about, caption), remove)
     look(item, { face, name, about })
     return item
@@ -165,7 +165,10 @@ const captionBox = (label, enter) =>
 
 function forget(item) {
   item.gone = true
-  for (const url of item.urls.splice(0)) URL.revokeObjectURL(url)
+  if (!item.img) return
+  const url = item.img.src
+  item.img.removeAttribute('src') // so that it doesn't look for what is gone
+  URL.revokeObjectURL(url)
 }
 
 // Shows what is in a file, if that is possible. One after another, because each is read as a whole.
@@ -173,14 +176,9 @@ let looking = Promise.resolve()
 function look(item, { face, name, about }) {
   const { file } = item
   if (!isPicture(file) && !isVideo(file) && !isSound(file)) return
-  const keep = (blob) => {
-    const url = URL.createObjectURL(blob)
-    if (item.gone) URL.revokeObjectURL(url)
-    else item.urls.push(url)
-    return url
-  }
   // `seen` is for pictures and videos, which need no name beside them.
   const show = (blob, seen) => {
+    if (item.gone) return
     const img = h('img', { alt: '' })
     img.onload = () => {
       if (isVideo(file)) face.prepend(img)
@@ -189,7 +187,8 @@ function look(item, { face, name, about }) {
       item.el.classList.add('seen')
       face.title = file.name
     }
-    img.src = keep(blob)
+    item.img = img
+    img.src = URL.createObjectURL(blob)
   }
   looking = looking.then(async () => {
     if (item.gone) return

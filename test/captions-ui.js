@@ -158,6 +158,14 @@ async function main() {
     await page.keyboard.press('Escape')
     await closed()
 
+    // Closing the window before the pictures are ready is no problem.
+    for (const wait of [0, 5, 15, 40]) {
+      await attach(evening, morning, clip)
+      await page.waitForTimeout(wait)
+      await page.keyboard.press('Escape')
+      await closed()
+    }
+
     // Several files, some added later.
     await attach(morning, evening, clip)
     await choose([song, notes])
@@ -239,7 +247,6 @@ async function main() {
     console.log('ok: files get one caption, or one each')
   } catch (err) {
     console.error(problems)
-    if (app) console.error('TEMPORARY', await (await app.firstWindow()).evaluate(() => [document.activeElement.outerHTML.slice(0, 200), document.querySelector('dialog')?.outerHTML.slice(0, 3000)]))
     if (app && shots) await (await app.firstWindow()).screenshot({ path: path.join(shots, 'failure.png') }).catch(() => {})
     throw err
   } finally {

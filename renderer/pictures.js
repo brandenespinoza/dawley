@@ -1,11 +1,12 @@
 // Community icons and profile pictures: choosing one, and showing them.
 
 import { h, dialog } from './dom.js'
+import { openPicture } from './photos.js'
 
 const SIDE = 256 // pixels
 const MAX_BYTES = 256 * 1024
 const RETRIES = 10 // after a second each
-const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
+const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.heic,.heif,.hif'
 
 const urls = new Map() // community and picture -> its address in this window, or a promise of it
 
@@ -83,9 +84,9 @@ const pickFile = () =>
 async function shrink(file, { width, height } = { width: SIDE, height: SIDE }) {
   let source
   try {
-    source = await createImageBitmap(file)
+    source = await openPicture(file)
   } catch {
-    throw new Error('That file can’t be used. Choose a PNG, JPEG, WebP or GIF picture')
+    throw new Error('That file can’t be used. Choose a PNG, JPEG, WebP, GIF or HEIC picture')
   }
   const scale = Math.max(1, Math.min(source.width / width, source.height / height)) // never larger
   const part = Math.min(source.width / width, source.height / height)

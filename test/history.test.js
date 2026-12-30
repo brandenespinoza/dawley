@@ -12,6 +12,7 @@ const opts = {
   apply: async (nodes, view, host) => {
     for (const { value } of nodes) {
       if (value.add) await host.addWriter(Buffer.from(value.add, 'hex'), { indexer: false })
+      if (value.settle) await host.addWriter(Buffer.from(value.settle, 'hex'), { indexer: true })
       await view.append(value)
     }
   }
@@ -123,4 +124,48 @@ test('a history that was saved without its end in the list is repaired', async (
   await sync(low, high, again)
   t.alike(await read(high), await read(low))
   t.alike(await read(again), await read(low))
+})
+
+test('closing while another device starts to settle the order', async (t) => {
+  const s = setup(t)
+  const first = await s.open('first')
+  const [second, ...others] = await Promise.all(['a', 'b', 'c'].map((name) => s.open(name, first.key)))
+  const [watcher, writer] = others
+  for (const base of [second, ...others]) await first.append({ add: base.local.key.toString('hex') })
+  await sync(first, second, ...others)
+  await watcher.append({ text: 'mine' })
+
+  // It gets all of this at once: the change, and what others wrote around it.
+  await first.append({ settle: second.local.key.toString('hex') })
+  await sync(first, second, writer)
+  for (let i = 0; i < 3; i++) {
+    await writer.append({ text: 'w' + i })
+    await first.append({ text: 'f' + i })
+    await sync(first, second, writer)
+    await second.append({ text: 's' + i })
+    await sync(first, second, writer)
+  }
+
+  // Closes after the first save, before the history has moved.
+  let stopped
+  const reached = new Promise((resolve) => (stopped = resolve))
+  watcher._reboot = async () => {
+    stopped()
+    while (!watcher.closing) await new Promise((resolve) => setTimeout(resolve, 5))
+    throw new Error('Closed')
+  }
+  const syncing = sync(watcher, first).catch(() => {})
+  await reached
+  await s.close(watcher).catch(() => {})
+  const again = await s.open('b', first.key)
+  await syncing
+  for (let i = 0; i < 4; i++) {
+    await sync(first, second, writer, again)
+    await first.append({ text: 'later f' + i })
+    await sync(first, second, writer, again)
+    await second.append({ text: 'later s' + i })
+  }
+  await sync(first, second, writer, again)
+  t.alike(await read(again), await read(first))
+  t.is(again.indexedLength, first.indexedLength)
 })

@@ -14,6 +14,7 @@ const root = document.getElementById('app')
 const REACTIONS = ['👍', '❤️', '😂', '🎉', '🔥', '👏', '🤔', '😢']
 const ROLES = { owner: 'Owner', admin: 'Admin', mod: 'Mod', user: 'Member', removed: 'Removed', left: 'Left' }
 const PAGE = 60
+const COMMENTS = 20 // of a post, when they open
 const BANNER = { width: 960, height: 456 } // pixels
 const MAILBOX = 'messages' // on screen instead of a community
 const HOME = 'home' // the same
@@ -38,7 +39,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab }, { kind: 'person', key, name, back } or { kind: 'comments', post }
+// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab } or { kind: 'person', key, name, back }
 let side = null
 const drafts = new Map()
 const pictures = new Map() // message id/index -> where the content of its picture, video or sound is
@@ -219,10 +220,7 @@ async function render() {
   renderRail()
   if (state.status === 'ready') {
     if (!layout) buildLayout()
-    if (!state.rooms.some((r) => r.id === selected)) {
-      selected = state.rooms.length ? state.rooms[0].id : null
-      if (side && side.kind === 'comments') side = null
-    }
+    if (!state.rooms.some((r) => r.id === selected)) selected = state.rooms.length ? state.rooms[0].id : null
     renderSidebar()
     renderHeader()
     await layout.main.update()
@@ -661,14 +659,13 @@ function runSearch() {
   }, 200)
 }
 
+// Leads to a message. The comments of a post open for one of them.
 async function openMessage(m) {
-  await select(m.room, m.parent ? { kind: 'comments', post: m.parent } : null)
-  await (m.parent ? side.view : layout.main).reveal(m.id)
+  await select(m.room)
+  await layout.main.reveal(m.id, m.parent)
 }
 
-async function select(id, panel) {
-  if (id !== selected || panel) side = panel || (side && side.kind !== 'comments' ? side : null)
-  if (side && side.back && side.back.kind === 'comments' && id !== selected) side.back = null
+async function select(id) {
   selected = id
   await refresh()
 }
@@ -721,18 +718,6 @@ async function renderSide() {
   if (side.kind === 'settings') return renderSettings()
   if (side.kind === 'reports') return renderReports()
   if (side.kind === 'copies') return renderCopies()
-  const post = await api.message(side.post)
-  if (!post || post.removed) {
-    side = null
-    layout.side.hidden = true
-    return
-  }
-  if (!side.view || !layout.side.contains(side.view.el)) {
-    side.view = messageView(() => side && side.kind === 'comments' && { room: selected, parent: side.post })
-    layout.side.replaceChildren(h('header', { class: 'side-header' }, h('h2', {}, 'Comments'), iconButton('close', 'Close comments', closeSide)), h('div', { class: 'post-quote' }), side.view.el)
-  }
-  layout.side.querySelector('.post-quote').replaceChildren(h('strong', {}, post.name), h('p', {}, preview({ ...post, files: post.files.length })))
-  await side.view.update()
 }
 
 const SHARED = { pictures: ['Pictures', 'No pictures here yet.'], files: ['Files', 'No files here yet.'], links: ['Links', 'No links here yet.'] }
@@ -1131,11 +1116,10 @@ function reportRow({ post, by, hidden }) {
   )
 }
 
-// A post shows beside the open reports. A comment needs their place.
-async function showReported(post) {
-  if (post.parent) return openMessage(post)
-  await select(post.room, side)
-  await layout.main.reveal(post.id)
+// In a narrow window the reports lie over the messages.
+function showReported(post) {
+  if (window.innerWidth <= 860) side = null
+  return openMessage(post)
 }
 
 const dismissReports = (post, by) =>
@@ -1993,17 +1977,132 @@ async function editRoom(kind, room, section = room ? room.section : null) {
 
 // ---- Messages ----
 
-// A message list with its composer. The main column and the comments panel each have one.
-// `where` returns { room, parent? }, or { chat } for private messages, or null when there is nothing
-// to show.
 const placeOf = (at) => at && (at.chat ? 'chat/' + at.chat : at.room + '/' + (at.parent || ''))
 const apiOf = (at) => (at.chat ? mailbox.talk(at.chat) : api)
 
+// Puts exactly these elements into a list. What is there already stays untouched, so that text
+// selections, the focus, and a comment that is being written survive.
+function fill(list, elements) {
+  const wanted = new Set(elements)
+  for (const el of [...list.children]) if (!wanted.has(el)) el.remove()
+  let next = list.firstElementChild
+  for (const el of elements) {
+    if (el === next) next = next.nextElementSibling
+    else list.insertBefore(el, next)
+  }
+}
+
+// The rows of a list of messages. A row is only drawn again when something about it changed.
+function messageRows(list) {
+  let rows = new Map() // message id -> { json, el }
+  let others = new Map() // the same for what is between them
+  return {
+    get: (id) => rows.get(id) && rows.get(id).el,
+    count: () => rows.size,
+    // Draws one message again although it has not changed, for what only this window knows.
+    forget(id) {
+      if (rows.has(id)) rows.get(id).json = ''
+    },
+    // `older` fetches more, if there are more. `since` is a time whose day needs no heading. `after`
+    // gives what goes below a message, and `props` what its row needs.
+    draw({ messages, room, older, olderLabel, since, blank, props, after = () => null }) {
+      const [nextRows, nextOthers, out] = [new Map(), new Map(), []]
+      const keep = (from, to, key, json, make) => {
+        const old = from.get(key)
+        const row = old && old.json === json ? old : { json, el: make() }
+        to.set(key, row)
+        out.push(row.el)
+      }
+      const other = (key, json, make) => keep(others, nextOthers, key, json, make)
+      if (older) other('older', olderLabel, () => h('button', { type: 'button', class: 'button quiet older', onclick: older }, olderLabel))
+      let day = since ? new Date(since).toDateString() : null
+      let before = null
+      for (const m of messages) {
+        const d = new Date(m.ts).toDateString()
+        if (d !== day) other('day/' + d, d, () => h('div', { class: 'day' }, h('span', {}, new Date(m.ts).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }))))
+        const grouped = !!before && d === day && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
+        day = d
+        const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canReact, room.canPin, room.comments, room.pin && room.pin.id])
+        keep(rows, nextRows, m.id, json, () => {
+          const el = messageRow(m, { grouped, room, ...props(m) })
+          el.dataset.id = m.id
+          return el
+        })
+        const below = after(m)
+        if (below) out.push(below)
+        before = below ? null : m
+      }
+      if (!messages.length) other('blank', blank, () => h('p', { class: 'blank' }, blank))
+      rows = nextRows
+      others = nextOthers
+      fill(list, out)
+    }
+  }
+}
+
+function flash(target) {
+  target.scrollIntoView({ block: 'center' })
+  target.classList.remove('flash')
+  void target.offsetWidth
+  target.classList.add('flash')
+}
+
+// The comments on a channel post, which open below it. `outer` is the list that they are in: it
+// scrolls, and draws them when it draws itself.
+function commentsView(post, room, outer) {
+  const at = { room, parent: post }
+  const list = h('div', {})
+  const rows = messageRows(list)
+  const compose = composer(() => (outer.has(post) ? at : null), () => compose.el.scrollIntoView({ block: 'nearest' }))
+  const end = h('button', { type: 'button', class: 'button quiet small comments-end', onclick: () => attempt(outer.close(post)) }, 'Hide comments')
+  const el = h('section', { class: 'comments', 'aria-label': 'Comments' }, list, compose.el, end)
+  let limit = COMMENTS
+  let found = null // the comments to show, once they are here
+
+  const older = () => {
+    const first = found.messages[0]
+    limit += COMMENTS * 4
+    return attempt(outer.update(first && first.id))
+  }
+  const props = (m) => ({ talk: api, compose, reveal, stick: outer.stick, redraw: () => (rows.forget(m.id), attempt(refresh())) })
+
+  async function reveal(id) {
+    while (!rows.get(id)) {
+      const count = rows.count()
+      limit += PAGE * 4
+      await outer.update()
+      if (rows.count() === count) return toast('That message is no longer there')
+    }
+    flash(rows.get(id))
+  }
+
+  return {
+    el,
+    reveal,
+    write: compose.focus,
+    isLoaded: () => found !== null,
+    async load() {
+      found = await api.messages({ ...at, limit })
+    },
+    draw(room, since) {
+      const { messages, more } = found
+      rows.draw({ messages, room, since, older: more && older, olderLabel: 'Show older comments', blank: 'No comments yet.', props })
+      end.hidden = messages.length < 6
+    },
+    // Needs to be on screen, to measure what is written.
+    settle: (room) => compose.update(at, room),
+    leave: () => compose.update(null) // keeps what was being written
+  }
+}
+
+// A message list with its composer. `where` returns { room }, or { chat } for private messages, or
+// null when there is nothing to show.
 function messageView(where) {
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages', tabIndex: 0 })
   const compose = composer(where, () => (list.scrollTop = list.scrollHeight))
   const el = h('div', { class: 'message-view' }, list, compose.el)
-  let rows = new Map() // message id -> { json, el }
+  const rows = messageRows(list)
+  const threads = new Map() // post id -> its comments, while they are open
   let shown = null
   let limit = PAGE
   let open = null // what is shown: { at, talk, room, messages }
@@ -2011,10 +2110,10 @@ function messageView(where) {
 
   // A message counts as read once it was on screen, in the window that the person is using.
   function markSeen() {
-    if (!open || open.at.parent || !open.room.unread || !document.hasFocus()) return
+    if (!open || !open.room.unread || !document.hasFocus()) return
     const end = list.getBoundingClientRect().bottom
     const isSeen = ({ id }) => {
-      const { top, height } = rows.get(id).el.getBoundingClientRect()
+      const { top, height } = rows.get(id).getBoundingClientRect()
       return height > 0 && top + Math.min(height, 40) <= end
     }
     const last = open.messages.findLast(isSeen)
@@ -2029,87 +2128,125 @@ function messageView(where) {
     requestAnimationFrame(() => ((waiting = false), markSeen()))
   })
 
-  async function update() {
+  const isAtEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60
+  const elementOf = (id) => list.querySelector(`.message[data-id="${CSS.escape(id)}"]`)
+  // The first message or comment in view.
+  const firstInView = () => {
+    const { top } = list.getBoundingClientRect()
+    const first = [...list.querySelectorAll('.message')].find((el) => el.getBoundingClientRect().bottom > top)
+    return first && first.dataset.id
+  }
+
+  function forgetThread(id) {
+    threads.get(id).leave()
+    threads.delete(id)
+  }
+
+  // The message `hold` stays where it is on screen. Without one, the list stays at its end if it is
+  // there, and otherwise what is in view stays.
+  async function update(hold) {
     const at = where()
     const place = placeOf(at)
     const changed = place !== shown
     if (changed) {
       limit = PAGE
       open = told = null
+      for (const id of [...threads.keys()]) forgetThread(id)
     }
     if (!at) {
       shown = place
-      list.replaceChildren(h('p', { class: 'blank' }, community === MAILBOX ? 'No conversation is open.' : state.canRunRooms ? 'Create a room or a channel to get started.' : 'Nothing here yet. An admin can add rooms and channels.'))
+      rows.draw({ messages: [], blank: community === MAILBOX ? 'No conversation is open.' : state.canRunRooms ? 'Create a room or a channel to get started.' : 'Nothing here yet. An admin can add rooms and channels.' })
       compose.update(null)
       return
     }
     const talk = apiOf(at)
-    const { messages, more, room = state.rooms.find((r) => r.id === at.room) } = await talk.messages({ ...at, limit })
+    const [{ messages, more, room = state.rooms.find((r) => r.id === at.room) }] = await Promise.all([talk.messages({ ...at, limit }), ...[...threads.values()].map((t) => t.load())])
     if (JSON.stringify(where()) !== JSON.stringify(at)) return
-    const atEnd = changed || list.scrollHeight - list.scrollTop - list.clientHeight < 60
-    const fromEnd = list.scrollHeight - list.scrollTop
 
-    const next = new Map()
-    const out = []
-    if (more) out.push(h('button', { type: 'button', class: 'button quiet older', onclick: () => ((limit += PAGE), attempt(update())) }, 'Show older messages'))
-    let day = null
-    let before = null
-    for (const m of messages) {
-      const d = new Date(m.ts).toDateString()
-      if (d !== day) out.push(h('div', { class: 'day' }, h('span', {}, new Date(m.ts).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }))))
-      const grouped = d === day && before && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
-      day = d
-      before = m
-      const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canReact, room.canPin, room.comments, room.pin && room.pin.id])
-      const old = rows.get(m.id)
-      const row = old && old.json === json ? old : { json, el: messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw: () => redraw(m.id) }) }
-      next.set(m.id, row)
-      out.push(row.el)
+    const toEnd = changed || (!hold && isAtEnd())
+    const fromEnd = list.scrollHeight - list.scrollTop
+    const held = hold || (toEnd ? null : firstInView())
+    const topOf = (el) => el.getBoundingClientRect().top
+    const before = held && elementOf(held) && topOf(elementOf(held))
+    // What is being written about a post that is gone is kept, like anything else that is not sent.
+    const posts = new Map(messages.map((m) => [m.id, m]))
+    for (const id of [...threads.keys()]) if (!posts.has(id) || !hasComments(posts.get(id), room)) forgetThread(id)
+    const drawn = [...threads].filter(([, thread]) => thread.isLoaded())
+    for (const [id, thread] of drawn) thread.draw(room, posts.get(id).ts)
+    rows.draw({
+      messages,
+      room,
+      older: more && (() => ((limit += PAGE), attempt(update()))),
+      olderLabel: 'Show older messages',
+      blank: 'No messages yet.',
+      props: (m) => ({ talk, compose, reveal, stick, redraw: () => (rows.forget(m.id), attempt(refresh())), toggleComments: () => attempt(threads.has(m.id) ? close(m.id) : openThread(m.id)) }),
+      after: (m) => threads.has(m.id) && threads.get(m.id).isLoaded() && threads.get(m.id).el
+    })
+    for (const { id } of messages) {
+      const link = rows.get(id).querySelector('.comments-link')
+      if (link) link.setAttribute('aria-expanded', String(threads.has(id)))
     }
-    if (!messages.length) out.push(h('p', { class: 'blank' }, at.parent ? 'No comments yet.' : 'No messages yet.'))
-    rows = next
+    for (const [, thread] of drawn) thread.settle(room)
     shown = place
-    // Leave the page alone when nothing changed, so text selections and focus survive.
-    if (out.length !== list.children.length || out.some((e, i) => e !== list.children[i])) {
-      const focus = document.activeElement
-      list.replaceChildren(...out)
-      if (focus && focus.isConnected && list.contains(focus)) focus.focus({ preventScroll: true })
-      list.scrollTop = atEnd ? list.scrollHeight : list.scrollHeight - fromEnd
-    }
+    const now = held && elementOf(held)
+    if (toEnd) list.scrollTop = list.scrollHeight
+    else if (now && typeof before === 'number') list.scrollTop += topOf(now) - before
+    else list.scrollTop = list.scrollHeight - fromEnd
     compose.update(at, room)
     open = { at, talk, room, messages }
     markSeen()
   }
 
-  // Draws one message again although it has not changed, for what only this window knows.
-  function redraw(id) {
-    const row = rows.get(id)
-    if (row) row.json = ''
-    return attempt(refresh())
+  // Opens the comments on a post, and shows as much of them as fits without moving the post away.
+  async function openThread(id) {
+    if (!threads.has(id)) threads.set(id, commentsView(id, where().room, outer))
+    const thread = threads.get(id)
+    await update(id)
+    if (!thread.el.isConnected) return
+    const view = list.getBoundingClientRect()
+    const post = rows.get(id)
+    const isLong = post.offsetHeight > view.height / 2
+    const top = (isLong ? post.querySelector('.comments-link') : post).getBoundingClientRect().top
+    const hidden = thread.el.getBoundingClientRect().bottom + 8 - view.bottom
+    list.scrollTop += Math.max(0, Math.min(hidden, top - view.top - 8))
+    if (!thread.el.querySelector('.message')) thread.write() // there is nothing to read
+  }
+
+  async function close(id) {
+    const post = rows.get(id)
+    const isInView = post && post.getBoundingClientRect().bottom > list.getBoundingClientRect().top
+    forgetThread(id)
+    await update(isInView ? id : undefined)
+    const link = rows.get(id) && rows.get(id).querySelector('.comments-link')
+    if (!link) return
+    link.focus({ preventScroll: true })
+    link.scrollIntoView({ block: 'nearest' })
   }
 
   // Pictures arrive after the list is drawn; keep the newest message in view as they do.
   function stick(change) {
-    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60
+    const atEnd = isAtEnd()
     change()
     if (atEnd) list.scrollTop = list.scrollHeight
   }
 
-  async function reveal(id) {
-    while (!rows.has(id)) {
-      const size = rows.size
+  // Leads to a message, or to a comment on the post `parent`.
+  async function reveal(id, parent) {
+    const wanted = parent || id
+    while (!rows.get(wanted)) {
+      const count = rows.count()
       limit += PAGE * 4
       await update()
-      if (rows.size === size) return toast('That message is no longer there')
+      if (rows.count() === count) return toast('That message is no longer there')
     }
-    const target = rows.get(id).el
-    target.scrollIntoView({ block: 'center' })
-    target.classList.remove('flash')
-    void target.offsetWidth
-    target.classList.add('flash')
+    if (!parent) return flash(rows.get(id))
+    if (!threads.has(parent)) await openThread(parent)
+    if (!threads.has(parent)) return toast('That message is no longer there')
+    await threads.get(parent).reveal(id)
   }
 
-  return { el, update, reveal }
+  const outer = { has: (id) => threads.has(id), close, update, stick }
+  return { el, update: () => update(), reveal }
 }
 
 // Only admins and the owner get these markers. They hold nothing of what the message said.
@@ -2119,12 +2256,13 @@ function removedRow(m, grouped, room) {
   return bubbleRow(m, { grouped, room, content: [notice, stamp(m)] })
 }
 
-// A message in its bubble: a person's own on the right, everybody else's on the left. The posts of a
-// channel are all on the left and wider, because they are read like a notice board. Between two people
-// it is clear who writes, so only a screen reader gets the name there. `under` goes below the bubble.
+// A message in its bubble: a person's own on the right, everybody else's on the left. In a channel, all
+// posts and comments are on the left, and posts are wider, because they are read like a notice board.
+// Between two people it is clear who writes, so only a screen reader gets the name there. `under` goes
+// below the bubble.
 function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
   const isPost = room.kind === 'channel' && !m.parent
-  const isRight = m.own && !isPost
+  const isRight = m.own && room.kind !== 'channel'
   const hasFace = !isRight && room.kind !== 'chat'
   const kind = (grouped ? ' grouped' : '') + (m.own ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '')
   const below = under.filter(Boolean)
@@ -2159,6 +2297,8 @@ const deleteMessage = (m) =>
     submit: () => api.remove({ id: m.id })
   })
 
+const hasComments = (m, room) => room.kind === 'channel' && !m.parent && !m.removed && (room.comments || m.comments > 0 || m.removedComments > 0)
+
 function commentsLabel(m) {
   const label = m.comments === 0 ? 'Comment' : m.comments === 1 ? '1 comment' : `${m.comments} comments`
   return m.removedComments > 0 ? `${label} · ${m.removedComments} removed` : label
@@ -2166,11 +2306,12 @@ function commentsLabel(m) {
 
 const editLabel = (m) => (!m.files.length ? 'Edit' : m.text ? 'Edit caption' : 'Add a caption')
 
-function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) {
+function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw, toggleComments }) {
   if (m.removed) return removedRow(m, grouped, room)
   const isPrivate = room.kind === 'chat'
   const canReact = !isPrivate || room.canReact
-  const canReply = m.parent ? room.comments : room.canPost
+  const canWrite = m.parent ? room.comments : room.canPost
+  const canReply = canWrite && !m.parent // comments go one level deep
   const pinned = room.pin && room.pin.id === m.id
   const react = (emoji, on) => attempt(talk.react({ id: m.id, emoji, on }))
   const mine = (emoji) => m.reactions.some((r) => r.emoji === emoji && r.mine)
@@ -2178,7 +2319,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
     canReply && { label: 'Reply', run: () => compose.reply(m) },
     !m.locked && m.text && { label: 'Copy text', run: () => window.bridge.copy(m.text) },
     m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
-    m.own && !m.locked && !m.poll && canReply && { label: editLabel(m), run: () => compose.edit(m) },
+    m.own && !m.locked && !m.poll && canWrite && { label: editLabel(m), run: () => compose.edit(m) },
     !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
     m.canReport && { label: 'Report', danger: true, run: () => report(m) },
     m.canDelete && {
@@ -2218,8 +2359,8 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
       m.reactions.length > 0 &&
         h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
       m.status && h('small', { class: 'sent' }, m.status),
-      room.kind === 'channel' && !m.parent && (room.comments || m.comments > 0 || m.removedComments > 0) &&
-        h('button', { type: 'button', class: 'comments-link', onclick: () => select(m.room, { kind: 'comments', post: m.id }) }, icon('chat'), commentsLabel(m))
+      hasComments(m, room) &&
+        h('button', { type: 'button', class: 'comments-link', 'aria-expanded': 'false', onclick: toggleComments }, icon('chat'), commentsLabel(m), icon('down'))
     ],
     tools: [canReact && iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu)]
   })
@@ -2632,6 +2773,7 @@ function composer(where, sent) {
 
   return {
     el,
+    focus: () => input.focus({ preventScroll: true }),
     reply(m) {
       if (editing) clearContext()
       reply = m
@@ -2655,7 +2797,8 @@ function composer(where, sent) {
         place = next
         input.value = drafts.get(next) || ''
         link.reset()
-        if (at) requestAnimationFrame(() => input.focus())
+        // Comments are mostly opened to read them, and a keyboard on the screen would cover them.
+        if (at && !at.parent) requestAnimationFrame(() => input.focus())
       }
       drawLink()
       const allowed = at && (at.parent ? room.comments : room.canPost) && !state.locked
@@ -2668,6 +2811,7 @@ function composer(where, sent) {
         : at && at.parent
           ? 'Comments are turned off in this channel.'
           : 'Only admins post in this channel.'
+      input.setAttribute('aria-label', at && at.parent ? 'Comment' : 'Message')
       input.placeholder = at && at.parent ? 'Write a comment' : room && room.kind === 'channel' ? 'Write a post' : 'Write a message'
     }
   }
@@ -2687,7 +2831,7 @@ document.addEventListener('keydown', (e) => {
 })
 // Files can also be pasted while no field is in use.
 document.addEventListener('paste', (e) => {
-  const box = document.querySelector('.conversation .composer textarea')
+  const box = document.querySelector('.conversation .message-view > .composer textarea')
   if (e.defaultPrevented || !e.clipboardData.files.length || !box || !box.offsetParent) return
   if (document.querySelector('dialog') || e.target.closest('input, textarea')) return
   box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: e.clipboardData, cancelable: true }))

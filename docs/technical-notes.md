@@ -177,6 +177,14 @@ Admins and the owner can put rooms and channels into sections with names of thei
 - What is in no section stays under **Channels** and **Rooms**, below the sections. Deleting a section moves its rooms and channels there, with everything in them.
 - A section has no rights or settings of its own.
 
+## Comments on channel posts
+
+Admins choose for each channel whether members can comment. The comments are below their post, folded until somebody clicks their number. They go one level deep: people comment on the post, not on each other's comments. Rooms have no comments.
+
+- The newest 20 show first, and **Show older comments** gets more.
+- A search result, a report or a poll that leads to a comment opens the comments of its post.
+- Up to version 0.4.0, comments opened in a panel at the side, and a comment could answer another one. Those answers still show what they quote. The community rules still accept them, so people with an older version can keep writing.
+
 ## Pictures, files and links of a room
 
 The **i** button above a room or channel shows what it is for, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Clicking a sound plays it. Other files can be saved from the list, and links open in the browser.

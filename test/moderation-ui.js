@@ -120,7 +120,7 @@ async function main() {
     // Comments: one removed with the person, then the rest with the post.
     await page.locator('.row', { hasText: 'News' }).click()
     await page.getByRole('button', { name: '1 comment · 1 removed' }).click()
-    await page.locator('.side .removed-by').waitFor()
+    await page.locator('.comments .removed-by').waitFor()
     await shot('4-comments')
     await row('meetup').hover()
     await row('meetup').getByRole('button', { name: 'More actions' }).click()
@@ -134,7 +134,6 @@ async function main() {
 
     // Hand over ownership, then leave with a purge.
     const own = await until(async () => (await ana.state()).members.find((m) => m.name === 'Branden'))
-    await page.getByRole('button', { name: /member/ }).click()
     await page.getByRole('button', { name: 'Manage Ana Ruiz' }).click()
     await page.getByRole('menuitem', { name: 'Transfer ownership' }).click()
     await page.locator('dialog').getByRole('button', { name: 'Transfer ownership' }).click()

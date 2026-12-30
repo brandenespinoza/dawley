@@ -102,6 +102,10 @@ async function main() {
     const about = (text) => page.locator('.reports li', { hasText: text })
     await about('Buy my course').getByText('Reported by Ana Ruiz').waitFor()
     await shot('3-reports')
+    // A comment shows below its post, beside the reports.
+    await about('Buy my course').getByRole('button', { name: 'Show' }).click()
+    await page.locator('.comments .message.flash', { hasText: 'Buy my course' }).waitFor()
+    await about('Buy my course').waitFor()
     await about('Cheap watches').getByRole('button', { name: 'Show' }).click()
     await page.locator('.conversation .message.flash', { hasText: 'Cheap watches' }).waitFor()
     await about('Cheap watches').getByRole('button', { name: 'Remove This Post' }).click()

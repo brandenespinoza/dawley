@@ -117,7 +117,7 @@ async function main() {
       )
     assert.deepEqual(await overflow(), [])
 
-    // A channel is one column on the left. Its comments have sides again.
+    // A channel is one column on the left. So are its comments, a person's own too.
     await button('New channel').click()
     await dialog.getByLabel('Name', { exact: true }).fill('Announcements')
     await dialog.getByRole('button', { name: 'Create' }).click()
@@ -127,23 +127,27 @@ async function main() {
     assert.equal(await isRight(post), false)
     assert.equal(await post.locator('.byline .name').textContent(), 'Dana Fox')
     await post.locator('.comments-link').click()
-    await page.locator('.side .composer textarea').waitFor()
-    await write('From nine to noon', '.side')
-    assert.equal(await isRight(row('From nine to noon', '.side')), true)
+    await page.locator('.comments .composer textarea').waitFor()
+    await write('From nine to noon', '.comments')
+    const ownComment = row('From nine to noon', '.comments')
+    assert.equal(await isRight(ownComment), false)
+    assert.equal(await ownComment.locator('.byline .name').textContent(), 'Dana Fox')
+    assert.equal(await ownComment.locator('.face').count(), 1)
+    assert.equal(await color(ownComment), 'rgb(253, 235, 239)')
     const channel = (await ana.state()).rooms.find((r) => r.name === 'Announcements').id
     const parent = (await ana.messages({ room: channel })).messages[0].id
     await ana.send({ room: channel, parent, text: 'Thanks' })
-    assert.equal(await isRight(row('Thanks', '.side')), false)
+    assert.equal(await isRight(row('Thanks', '.comments')), false)
     assert.deepEqual(await overflow(), [])
     await shot('2-comments')
     // In a narrow list the tools are over the edge of a bubble. They must not cover the message above.
-    await write('Fill a few bottles', '.side')
-    await row('Fill a few bottles', '.side').waitFor()
-    await write('Or ask me for some', '.side')
-    await row('Or ask me for some', '.side').waitFor()
-    await row('Fill a few bottles', '.side').locator('.stamp').hover()
-    await until(async () => (await row('Fill a few bottles', '.side').locator('.message-tools').evaluate((el) => getComputedStyle(el).opacity)) === '1', 'its own tools are shown')
-    await button('Close comments').click()
+    await write('Fill a few bottles', '.comments')
+    await row('Fill a few bottles', '.comments').waitFor()
+    await write('Or ask me for some', '.comments')
+    await row('Or ask me for some', '.comments').waitFor()
+    await row('Fill a few bottles', '.comments').locator('.stamp').hover()
+    await until(async () => (await row('Fill a few bottles', '.comments').locator('.message-tools').evaluate((el) => getComputedStyle(el).opacity)) === '1', 'its own tools are shown')
+    await post.locator('.comments-link').click()
 
     // As narrow as on a phone, and without a pointer that hovers: a tap shows what can be done.
     await page.locator('.row', { hasText: 'General' }).click()

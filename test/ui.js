@@ -130,10 +130,10 @@ async function main() {
     await ana.locator('.row', { hasText: 'Announcements' }).click()
     await ana.getByText('Only admins post in this channel.').waitFor()
     await ana.getByRole('button', { name: 'Comment', exact: true }).click()
-    await say(ana, 'Congratulations', '.side')
+    await say(ana, 'Congratulations', '.comments')
     await shot(ana, '3-comments')
     await owner.getByRole('button', { name: '1 comment' }).click()
-    await owner.locator('.side .text', { hasText: 'Congratulations' }).waitFor()
+    await owner.locator('.comments .text', { hasText: 'Congratulations' }).waitFor()
 
     await owner.getByRole('button', { name: /member/ }).click()
     await owner.getByRole('button', { name: 'Manage Ana Ruiz' }).click()

@@ -229,7 +229,10 @@ async function render() {
   }
   layout = null
   if (community === MAILBOX) {
-    if (screen !== MAILBOX) shell.stage.replaceChildren(getMailbox().el)
+    if (screen !== MAILBOX) {
+      shell.stage.replaceChildren(getMailbox().el)
+      getMailbox().arrive()
+    }
     screen = MAILBOX
     return getMailbox().render(client)
   }
@@ -662,8 +665,7 @@ function runSearch() {
 
 // Leads to a message. The comments of a post open for one of them.
 async function openMessage(m) {
-  await select(m.room)
-  await layout.main.reveal(m.id, m.parent)
+  await layout.main.reveal(m.id, m.parent, () => select(m.room))
 }
 
 async function select(id) {
@@ -2004,9 +2006,10 @@ function messageRows(list) {
     forget(id) {
       if (rows.has(id)) rows.get(id).json = ''
     },
-    // `older` fetches more, if there are more. `since` is a time whose day needs no heading. `after`
-    // gives what goes below a message, and `props` what its row needs.
-    draw({ messages, room, older, olderLabel, since, blank, props, after = () => null }) {
+    // `older` fetches more, if there are more. `since` is a time whose day needs no heading. `line` is
+    // the first message that was new. `after` gives what goes below a message, and `props` what its row
+    // needs.
+    draw({ messages, room, older, olderLabel, since, line, blank, props, after = () => null }) {
       const [nextRows, nextOthers, out] = [new Map(), new Map(), []]
       const keep = (from, to, key, json, make) => {
         const old = from.get(key)
@@ -2021,6 +2024,10 @@ function messageRows(list) {
       for (const m of messages) {
         const d = new Date(m.ts).toDateString()
         if (d !== day) other('day/' + d, d, () => h('div', { class: 'day' }, h('span', {}, new Date(m.ts).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }))))
+        if (m.id === line) {
+          other('line', '', () => h('div', { class: 'unread-line', role: 'separator', 'aria-label': 'Unread messages' }, h('span', {}, 'Unread messages')))
+          before = null
+        }
         const grouped = !!before && d === day && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
         day = d
         const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canReact, room.canPin, room.comments, room.pin && room.pin.id])
@@ -2100,18 +2107,22 @@ function commentsView(post, room, outer) {
 // null when there is nothing to show.
 function messageView(where) {
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages', tabIndex: 0 })
-  const compose = composer(where, () => (list.scrollTop = list.scrollHeight))
-  const el = h('div', { class: 'message-view' }, list, compose.el)
+  const compose = composer(where, () => toNewest())
+  const down = h('button', { type: 'button', class: 'to-newest', hidden: true, onclick: () => (toNewest(), list.focus({ preventScroll: true })) })
+  const el = h('div', { class: 'message-view' }, h('div', { class: 'messages-frame' }, list, down), compose.el)
   const rows = messageRows(list)
   const threads = new Map() // post id -> its comments, while they are open
   let shown = null
   let limit = PAGE
-  let open = null // what is shown: { at, talk, room, messages }
+  let open = null // what is shown: { at, talk, room, messages, limit }
+  let line = null // the first message that was new when this place was opened
+  let atLine = false // whether the list is still where it was opened, at that line
+  let leading = false // whether it is on its way to a message
   let told = null // the last message that was reported as read
 
   // A message counts as read once it was on screen, in the window that the person is using.
   function markSeen() {
-    if (!open || !open.room.unread || !document.hasFocus()) return
+    if (!open || leading || !open.room.unread || !document.hasFocus()) return
     const end = list.getBoundingClientRect().bottom
     const isSeen = ({ id }) => {
       const { top, height } = rows.get(id).getBoundingClientRect()
@@ -2126,10 +2137,46 @@ function messageView(where) {
   list.addEventListener('scroll', () => {
     if (waiting) return
     waiting = true
-    requestAnimationFrame(() => ((waiting = false), markSeen()))
+    requestAnimationFrame(() => ((waiting = false), markSeen(), drawDown()))
   })
+  for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown']) list.addEventListener(type, () => (atLine = false), { passive: true })
 
   const isAtEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60
+  function toNewest() {
+    atLine = false
+    list.scrollTop = list.scrollHeight
+  }
+
+  // The way to the newest message, while that is out of view.
+  function drawDown() {
+    down.hidden = !open || isAtEnd()
+    if (down.hidden) return
+    const { unread } = open.room
+    if (down.dataset.unread === String(unread)) return
+    down.dataset.unread = unread
+    down.title = 'Newest message'
+    down.setAttribute('aria-label', unread ? `Newest message, ${unread} unread` : 'Newest message')
+    down.replaceChildren(...[icon('down'), badge(unread)].filter(Boolean))
+  }
+
+  // Shows the line at the top, with a little of what was read before it. Tells whether there is one.
+  function toLine() {
+    const el = list.querySelector('.unread-line')
+    if (el) list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top - 56
+    return !!el
+  }
+
+  // Where the line goes when the message below it was removed: to the next one that is still there.
+  function lineIn(messages, more) {
+    const ids = new Set(messages.map((m) => m.id))
+    const old = open.messages
+    const at = old.findIndex((m) => m.id === line)
+    if (ids.has(line) || at === -1) return line
+    if (more && old.findIndex((m) => ids.has(m.id)) > at) return line // it is only too far back to be loaded
+    const next = old.slice(at).find((m) => ids.has(m.id) && !m.own)
+    return next ? next.id : null
+  }
+
   const elementOf = (id) => list.querySelector(`.message[data-id="${CSS.escape(id)}"]`)
   // The first message or comment in view.
   const firstInView = () => {
@@ -2151,7 +2198,8 @@ function messageView(where) {
     const changed = place !== shown
     if (changed) {
       limit = PAGE
-      open = told = null
+      open = told = line = null
+      atLine = false
       for (const id of [...threads.keys()]) forgetThread(id)
     }
     if (!at) {
@@ -2161,10 +2209,26 @@ function messageView(where) {
       return
     }
     const talk = apiOf(at)
-    const [{ messages, more, room = state.rooms.find((r) => r.id === at.room) }] = await Promise.all([talk.messages({ ...at, limit }), ...[...threads.values()].map((t) => t.load())])
-    if (JSON.stringify(where()) !== JSON.stringify(at)) return
+    const isLeft = () => JSON.stringify(where()) !== JSON.stringify(at)
+    const [found] = await Promise.all([talk.messages({ ...at, limit, toNew: changed }), ...[...threads.values()].map((t) => t.load())])
+    if (isLeft()) return
+    let { messages, more } = found
+    const { room = state.rooms.find((r) => r.id === at.room) } = found
+    const known = new Set(open && open.messages.map((m) => m.id))
+    const added = open ? messages.filter((m) => !known.has(m.id)).length : 0
+    // New messages must not push out the oldest ones while somebody reads there.
+    if (added && more && open.limit === limit && !isAtEnd()) {
+      limit += added
+      ;({ messages, more } = await talk.messages({ ...at, limit }))
+      if (isLeft()) return
+    }
+    if (changed) {
+      line = found.firstNew
+      limit = Math.max(limit, messages.length)
+    } else if (line && open) line = lineIn(messages, more)
 
     const toEnd = changed || (!hold && isAtEnd())
+    if (added && toEnd) atLine = false // from here on, the list follows what is new
     const fromEnd = list.scrollHeight - list.scrollTop
     const held = hold || (toEnd ? null : firstInView())
     const topOf = (el) => el.getBoundingClientRect().top
@@ -2177,6 +2241,7 @@ function messageView(where) {
     rows.draw({
       messages,
       room,
+      line,
       older: more && (() => ((limit += PAGE), attempt(update()))),
       olderLabel: 'Show older messages',
       blank: 'No messages yet.',
@@ -2188,14 +2253,16 @@ function messageView(where) {
       if (link) link.setAttribute('aria-expanded', String(threads.has(id)))
     }
     for (const [, thread] of drawn) thread.settle(room)
+    compose.update(at, room) // before the list is scrolled, because it can take more or less room than the one before
     shown = place
     const now = held && elementOf(held)
-    if (toEnd) list.scrollTop = list.scrollHeight
+    if (changed && toLine()) atLine = true
+    else if (toEnd) list.scrollTop = list.scrollHeight
     else if (now && typeof before === 'number') list.scrollTop += topOf(now) - before
     else list.scrollTop = list.scrollHeight - fromEnd
-    compose.update(at, room)
-    open = { at, talk, room, messages }
+    open = { at, talk, room, messages, limit }
     markSeen()
+    drawDown()
   }
 
   // Opens the comments on a post, and shows as much of them as fits without moving the post away.
@@ -2224,15 +2291,29 @@ function messageView(where) {
     link.scrollIntoView({ block: 'nearest' })
   }
 
-  // Pictures arrive after the list is drawn; keep the newest message in view as they do.
+  // Pictures arrive after the list is drawn; keep the line or the newest message in view as they do.
   function stick(change) {
     const atEnd = isAtEnd()
     change()
+    if (atLine && toLine()) return
     if (atEnd) list.scrollTop = list.scrollHeight
   }
 
-  // Leads to a message, or to a comment on the post `parent`.
-  async function reveal(id, parent) {
+  // Leads to a message, or to a comment on the post `parent`. `go` opens the place where it is. What
+  // comes by on the way does not count as read.
+  async function reveal(id, parent, go) {
+    leading = true
+    try {
+      if (go) await go()
+      atLine = false
+      await lead(id, parent)
+    } finally {
+      leading = false
+      markSeen()
+    }
+  }
+
+  async function lead(id, parent) {
     const wanted = parent || id
     while (!rows.get(wanted)) {
       const count = rows.count()
@@ -2247,7 +2328,9 @@ function messageView(where) {
   }
 
   const outer = { has: (id) => threads.has(id), close, update, stick }
-  return { el, update: () => update(), reveal }
+  // For a list that was out of sight: it opens like any other place.
+  const arrive = () => (shown = null)
+  return { el, update: () => update(), reveal, arrive }
 }
 
 // Only admins and the owner get these markers. They hold nothing of what the message said.

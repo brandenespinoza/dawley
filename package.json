@@ -1,7 +1,7 @@
 {
   "name": "p2p-community",
   "productName": "Dawley",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Peer-to-peer community chat: rooms, broadcast channels and moderation, with no central server",
   "private": true,
   "license": "MIT",

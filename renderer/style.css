@@ -304,11 +304,9 @@ button.home-card:hover { border-color: var(--edge); }
 .text code { padding: 1px 5px; }
 .text pre { margin: 4px 0; padding: 11px 14px; border-radius: 12px; white-space: pre-wrap; }
 .locked { color: var(--soft); font-style: italic; }
-.quote, .post-quote { max-width: 100%; padding: 8px 14px; border: 0; border-radius: 12px; background: var(--fill); font-size: 13.5px; text-align: left; }
+.quote { max-width: 100%; padding: 8px 14px; border: 0; border-radius: 12px; background: var(--fill); font-size: 13.5px; text-align: left; }
 .quote { display: grid; }
 .quote span { overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
-.post-quote { margin: 0 20px; padding: 10px 14px; }
-.post-quote p { max-height: 5.8em; overflow-y: auto; color: var(--soft); overflow-wrap: anywhere; }
 
 .file { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 10px 16px 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); text-align: left; }
 .file:hover { border-color: var(--edge); }
@@ -366,6 +364,16 @@ button.home-card:hover { border-color: var(--edge); }
 .comments-link { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 13px 0 10px; border: 0; border-radius: 16px; background: var(--fill); font-size: 13.5px; font-weight: 600; }
 .comments-link:hover { background: var(--line); }
 .comments-link svg { width: 17px; height: 17px; }
+.comments-link svg:last-child { margin: 0 -4px 0 -3px; transition: transform 0.12s; }
+.comments-link[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+/* The comments on a post, one level in. The line shows what they belong to. */
+.comments { max-width: 680px; margin: 8px 24px 20px 82px; padding-left: 14px; border-left: 2px solid var(--line); container: messages / inline-size; }
+.comments .message { margin-inline: 0; }
+.comments .avatar { width: 32px; height: 32px; }
+.comments .day { margin-inline: 0; }
+.comments .older { margin: 0 0 6px; }
+.comments .blank { padding: 8px 0; text-align: left; }
+.comments-end { margin-top: 8px; }
 /* Beside the bubble, or over its upper edge where there is no room for that. */
 .message-tools { position: absolute; z-index: 1; top: 0; left: calc(100% + 8px); display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); opacity: 0; }
 .right .message-tools { left: auto; right: calc(100% + 8px); }
@@ -375,12 +383,14 @@ button.home-card:hover { border-color: var(--edge); }
   .message .avatar { width: 32px; height: 32px; }
   .message-body { max-width: 88%; }
   .post .message-body { max-width: 100%; }
+  .comments { margin: 6px 12px 16px 28px; padding-left: 10px; }
   .message-tools, .right .message-tools { top: auto; bottom: calc(100% - 10px); left: auto; right: 0; }
 }
 @media (hover: none) {
   .message-tools { pointer-events: none; }
   .message:focus-within .message-tools { opacity: 1; pointer-events: auto; }
   .message-tools .icon-button { width: 42px; height: 42px; }
+  .comments-link, .comments :is(.older, .comments-end) { min-height: 42px; }
 }
 
 .composer { padding: 6px 20px 20px; }
@@ -391,10 +401,10 @@ button.home-card:hover { border-color: var(--edge); }
 .compose-bar .send { width: 38px; height: 38px; margin-left: auto; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
 .compose-bar .send:hover { background: var(--accent-text); color: var(--surface); }
 /* Comments have less room, so everything stays on one line. */
-.side .composer { padding: 6px 12px 12px; }
-.side .compose-bar { flex-wrap: nowrap; align-items: flex-end; gap: 0; padding: 4px 4px 4px 9px; }
-.side .composer textarea { flex: 1; width: 0; margin: 0; padding: 8px 5px; }
-.side .compose-bar .send { margin-left: 4px; }
+.comments .composer { padding: 12px 0 0; }
+.comments .compose-bar { flex-wrap: nowrap; align-items: flex-end; gap: 0; padding: 4px 4px 4px 9px; }
+.comments .composer textarea { flex: 1; width: 0; margin: 0; padding: 8px 5px; }
+.comments .compose-bar .send { margin-left: 4px; }
 .compose-context { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--fill); font-size: 13.5px; }
 .compose-context div { flex: 1; min-width: 0; display: grid; }
 .compose-context strong { color: var(--accent-text); }

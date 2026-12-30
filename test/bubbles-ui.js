@@ -127,16 +127,16 @@ async function main() {
     assert.equal(await isRight(post), false)
     assert.equal(await post.locator('.byline .name').textContent(), 'Dana Fox')
     await post.locator('.comments-link').click()
-    await page.locator('.side .composer textarea').waitFor()
-    await write('From nine to noon', '.side')
-    assert.equal(await isRight(row('From nine to noon', '.side')), true)
+    await page.locator('.comments .composer textarea').waitFor()
+    await write('From nine to noon', '.comments')
+    assert.equal(await isRight(row('From nine to noon', '.comments')), true)
     const channel = (await ana.state()).rooms.find((r) => r.name === 'Announcements').id
     const parent = (await ana.messages({ room: channel })).messages[0].id
     await ana.send({ room: channel, parent, text: 'Thanks' })
-    assert.equal(await isRight(row('Thanks', '.side')), false)
+    assert.equal(await isRight(row('Thanks', '.comments')), false)
     assert.deepEqual(await overflow(), [])
     await shot('2-comments')
-    await button('Close comments').click()
+    await button('1 comment').or(button('2 comments')).click()
 
     // As narrow as on a phone, and without a pointer that hovers: a tap shows what can be done.
     await page.locator('.row', { hasText: 'General' }).click()

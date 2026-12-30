@@ -207,6 +207,18 @@ Choosing, dropping or pasting files opens a window that shows them, with a field
 
 A caption is the text of the message, so nothing is stored differently. Version 0.3.1 and earlier show it above the files instead of under them.
 
+## Photos
+
+The sender's app prepares photos before they are sent, in rooms, channels, comments, polls and private messages. The window for sending shows the result and its size.
+
+- **Large photos get smaller.** A JPEG or WebP over 1 MB, or a PNG over 3 MB, becomes a JPEG with at most 2560 pixels on its longer side. What is much longer than wide, such as a panorama, keeps 1440 pixels on its shorter side. If that saves less than a fifth, the original is sent.
+- **Photos of iPhones** (HEIC) become a JPEG, so every member sees them on every computer, also with an older version. They also work as an icon or profile picture. HEIC photos that were sent before stay files to save.
+- **The place is left out.** Drawing a photo again drops its hidden details. A small photo that says where it was taken is drawn again for that reason alone.
+- GIFs, other animations and transparent pictures stay as they are. A photo that can't be read is sent as a file.
+- The original can't be sent as a photo. In a ZIP file it stays untouched.
+
+HEIC is read by [libheif](https://github.com/strukturag/libheif), in the WebAssembly build of [libheif-js](https://github.com/catdad-experiments/libheif-js), which works the same on every system. It runs in a worker in the window, and only on photos that the person chose, never on what others send. It has the LGPL license and stays a file of its own in the app, so it can be replaced. It has had security fixes often, so keep it up to date.
+
 ## Pictures
 
 - **Community icon.** Admins and the owner upload, change or remove it under **Community settings**. Every member sees it in their list of communities.
@@ -345,7 +357,7 @@ The limits of deleting by hand apply here too, see below.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - The name, icon, banner, each section and the order of the sections are saved separately, so admins who change different ones at the same time don't undo each other. If two change the same one, the change that is ordered last stays, and nobody is told. A section that somebody deleted stays deleted.
-- Files can be up to 20 MB each, ten to a message.
+- Files can be up to 20 MB each, ten to a message. A photo can be up to 100 MB if it is under 20 MB once it is smaller.
 - MP4, MOV, M4V and WebM videos play in the app. Which formats inside them work depends on the computer: HEVC, which many iPhones record in, plays on a Mac but not in the Linux build. What does not play can still be saved.
 - A video in a community shows its opening picture before anybody downloads the video. The sender's app makes it, at most 64 KB large, and stores it as one more chunk right after those of the file, so it is erased and passed on with the file. In private messages, each app makes it from the video once that has arrived. Videos sent with version 0.2.1 or earlier show it once they are played.
 - MP3, M4A, AAC, WAV, FLAC, Ogg, Opus and WebM sounds play in the chat, one at a time, and go on while another room or conversation is open. A sound is downloaded only once somebody plays it. In a community, the sender's app reads the title, artist and length and sends them with the message, sealed like the text, and stores the cover like the opening picture of a video. In private messages, each app reads them from the file once that has arrived. Ogg, Opus, WebM, WAV and AAC files show no cover, and the last three no title but the name of the file. Version 0.2.1 and earlier show sounds as files to save.
@@ -386,6 +398,7 @@ npm run test:ui:reports
 npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:sound
+npm run test:ui:photos
 npm run test:ui:previews
 npm run test:ui:available
 npm run test:ui:home

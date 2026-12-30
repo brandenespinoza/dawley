@@ -2,6 +2,7 @@
 
 import { h, icon, iconButton, bytes } from './dom.js'
 import { isPicture, isVideo, drawStill } from './viewer.js'
+import { isPhoto, shrinkPhoto } from './photos.js'
 import { isSound, readSound } from './sound.js'
 
 // `text` is what was already written. `pick` lets the person choose more files, `describe` does the
@@ -11,9 +12,10 @@ export function sendFiles({ files, text, pick, describe, send }) {
   let items = []
   let split = false // whether every file has a caption, and a message, of its own
   let busy = false
+  let preparing = false // photos are being made smaller, and the window can still be closed
 
   const title = h('h2')
-  const note = h('small', {}, 'Each goes in its own message')
+  const note = h('small')
   const toggle = h('button', { type: 'button', class: 'button quiet', onclick: () => (setSplit(!split), draw(), focus()) })
   const list = h('div', { class: 'sending-files' })
   const error = h('p', { class: 'form-error', role: 'alert' })
@@ -27,7 +29,7 @@ export function sendFiles({ files, text, pick, describe, send }) {
     {
       class: 'sending',
       'aria-label': 'Send files',
-      oncancel: (e) => busy && e.preventDefault(),
+      oncancel: (e) => busy && !preparing && e.preventDefault(),
       onpaste(e) {
         if (!e.clipboardData.files.length) return
         e.preventDefault()
@@ -56,11 +58,12 @@ export function sendFiles({ files, text, pick, describe, send }) {
 
   function draw() {
     const count = items.length
-    const kind = items.every(({ file }) => isPicture(file)) ? 'picture' : items.every(({ file }) => isVideo(file)) ? 'video' : 'file'
+    const kind = items.every(({ file }) => isPicture(file) || isPhoto(file)) ? 'picture' : items.every(({ file }) => isVideo(file)) ? 'video' : 'file'
     title.textContent = `${count} ${kind}${count === 1 ? '' : 's'}`
     toggle.hidden = count < 2
     toggle.textContent = split ? 'One caption for all' : 'Caption each'
-    note.hidden = !split
+    note.hidden = !split && !preparing
+    note.textContent = preparing ? 'Preparing photos…' : 'Each goes in its own message'
     box.hidden = split
     el.classList.toggle('split', split)
     el.classList.toggle('single', count === 1)
@@ -103,7 +106,7 @@ export function sendFiles({ files, text, pick, describe, send }) {
       drop([item])
       if (items.length) focus()
     })
-    const item = { file, caption, img: null, gone: false }
+    const item = { file, caption, img: null, gone: false, ready: null }
     item.el = h('div', { class: 'sending-file' }, face, h('div', { class: 'sending-about' }, name, about, caption), remove)
     look(item, { face, name, about })
     return item
@@ -119,6 +122,14 @@ export function sendFiles({ files, text, pick, describe, send }) {
     if (busy) return
     error.textContent = ''
     setBusy(true)
+    preparing = true
+    close.disabled = false
+    draw()
+    await Promise.all(items.map((item) => item.ready))
+    if (!el.isConnected) return
+    preparing = false
+    close.disabled = true
+    draw()
     const messages = split ? items.map((item) => ({ text: item.caption.value, items: [item] })) : [{ text: box.value, items }]
     const done = []
     try {
@@ -165,17 +176,19 @@ const captionBox = (label, enter) =>
 
 function forget(item) {
   item.gone = true
+  window.bridge.forgetFile(item.file.path)
   if (!item.img) return
   const url = item.img.src
   item.img.removeAttribute('src') // so that it doesn't look for what is gone
   URL.revokeObjectURL(url)
 }
 
-// Shows what is in a file, if that is possible. One after another, because each is read as a whole.
+// Makes a photo smaller, and shows what is in a file, if that is possible. One after another, because
+// each is read as a whole.
 let looking = Promise.resolve()
 function look(item, { face, name, about }) {
-  const { file } = item
-  if (!isPicture(file) && !isVideo(file) && !isSound(file)) return
+  let { file } = item
+  if (!isPhoto(file) && !isPicture(file) && !isVideo(file) && !isSound(file)) return
   // `seen` is for pictures and videos, which need no name beside them.
   const show = (blob, seen) => {
     if (item.gone) return
@@ -192,6 +205,14 @@ function look(item, { face, name, about }) {
   }
   looking = looking.then(async () => {
     if (item.gone) return
+    if (isPhoto(file)) {
+      file = await shrinkPhoto(file)
+      if (item.gone) return window.bridge.forgetFile(file.path)
+      item.file = file
+      name.textContent = name.title = file.name
+      about.textContent = bytes(file.size)
+      if (!isPicture(file)) return
+    }
     const { result, error } = await window.bridge.readFile(file.path)
     if (error !== undefined) return
     const blob = new Blob([result], { type: file.type })
@@ -212,4 +233,5 @@ function look(item, { face, name, about }) {
       URL.revokeObjectURL(url)
     }
   }).catch((err) => console.log('No preview of a file:', err.message))
+  if (isPhoto(file)) item.ready = looking
 }

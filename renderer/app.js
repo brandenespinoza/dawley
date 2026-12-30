@@ -2251,12 +2251,13 @@ function removedRow(m, grouped, room) {
   return bubbleRow(m, { grouped, room, content: [notice, stamp(m)] })
 }
 
-// A message in its bubble: a person's own on the right, everybody else's on the left. The posts of a
-// channel are all on the left and wider, because they are read like a notice board. Between two people
-// it is clear who writes, so only a screen reader gets the name there. `under` goes below the bubble.
+// A message in its bubble: a person's own on the right, everybody else's on the left. In a channel, all
+// posts and comments are on the left, and posts are wider, because they are read like a notice board.
+// Between two people it is clear who writes, so only a screen reader gets the name there. `under` goes
+// below the bubble.
 function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
   const isPost = room.kind === 'channel' && !m.parent
-  const isRight = m.own && !isPost
+  const isRight = m.own && room.kind !== 'channel'
   const hasFace = !isRight && room.kind !== 'chat'
   const kind = (grouped ? ' grouped' : '') + (m.own ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '')
   const below = under.filter(Boolean)

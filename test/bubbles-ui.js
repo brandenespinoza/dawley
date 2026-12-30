@@ -117,7 +117,7 @@ async function main() {
       )
     assert.deepEqual(await overflow(), [])
 
-    // A channel is one column on the left. Its comments have sides again.
+    // A channel is one column on the left. So are its comments, a person's own too.
     await button('New channel').click()
     await dialog.getByLabel('Name', { exact: true }).fill('Announcements')
     await dialog.getByRole('button', { name: 'Create' }).click()
@@ -129,7 +129,11 @@ async function main() {
     await post.locator('.comments-link').click()
     await page.locator('.comments .composer textarea').waitFor()
     await write('From nine to noon', '.comments')
-    assert.equal(await isRight(row('From nine to noon', '.comments')), true)
+    const ownComment = row('From nine to noon', '.comments')
+    assert.equal(await isRight(ownComment), false)
+    assert.equal(await ownComment.locator('.byline .name').textContent(), 'Dana Fox')
+    assert.equal(await ownComment.locator('.face').count(), 1)
+    assert.equal(await color(ownComment), 'rgb(253, 235, 239)')
     const channel = (await ana.state()).rooms.find((r) => r.name === 'Announcements').id
     const parent = (await ana.messages({ room: channel })).messages[0].id
     await ana.send({ room: channel, parent, text: 'Thanks' })

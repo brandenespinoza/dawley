@@ -1,4 +1,4 @@
-# Runs the tests on Linux, also for pull requests from anyone, so it must never get a secret.
+# Runs the tests on Linux and Windows, also for pull requests from anyone, so it must never get a secret.
 name: Tests
 
 on:
@@ -11,9 +11,15 @@ permissions:
 
 jobs:
   rules:
-    name: Rules, network and devices
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    name: Rules, network and devices (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, runner: ubuntu-24.04 }
+          - { name: Windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,9 +31,18 @@ jobs:
       - run: npm test
 
   windows:
-    name: The app's windows
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    name: The app's windows (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, runner: ubuntu-24.04, screen: xvfb-run -a }
+          - { name: Windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,13 +52,14 @@ jobs:
           node-version: 24
       - run: npm ci
       # Ubuntu blocks what Electron's sandbox needs.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run every test:ui script
         run: |
           failed=0
           for script in $(node -p "Object.keys(require('./package.json').scripts).filter((s) => s.startsWith('test:ui')).join(' ')"); do
             echo "::group::$script"
-            xvfb-run -a npm run "$script" || { failed=1; echo "::error::$script failed"; }
+            ${{ matrix.screen }} npm run "$script" || { failed=1; echo "::error::$script failed"; }
             echo "::endgroup::"
           done
           exit $failed

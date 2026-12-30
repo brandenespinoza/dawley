@@ -1755,7 +1755,7 @@ function communityMenu(event) {
               body: [
                 h('p', {}, 'You leave on all your devices, and the community is erased from this one. Your other communities are not affected. To come back you need a new invite, and you start as an ordinary member.'),
                 h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'purge' }), 'Also erase everything I posted here'),
-                h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Polls by others that have ended keep their results, without your name. Admins and the owner see that you removed something, but not what it said. Copies that people saved stay with them. This cannot be undone.')
+                h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Polls by others that have ended keep their results, without your name. Copies that people saved stay with them. This cannot be undone.')
               ],
               action: 'Leave',
               danger: true,
@@ -2044,12 +2044,12 @@ function messageView(where) {
 
 // Only admins and the owner get these markers. They hold nothing of what the message said.
 function removedRow(m, grouped) {
-  const { name, role, self, ts } = m.removed
+  const { name, role, ts } = m.removed
   return h(
     'article',
     { class: 'message' + (grouped ? ' grouped' : '') },
     grouped ? h('span', { class: 'avatar-space' }) : face(m.name, m.from),
-    h('div', { class: 'message-body' }, !grouped && byline(m), h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, self ? 'REMOVED BY USER' : `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`))
+    h('div', { class: 'message-body' }, !grouped && byline(m), h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`))
   )
 }
 
@@ -2061,7 +2061,7 @@ const deleteMessage = (m) =>
     title: m.parent ? 'Remove this comment?' : 'Remove this post?',
     body: [
       m.comments > 0 && h('p', {}, 'Its comments are removed too.'),
-      h('p', {}, `It is erased for everyone. Admins and the owner see that ${m.own ? 'you removed a message' : 'you removed it'}, but not what it said. Someone who already copied it still has their copy. This cannot be undone.`)
+      h('p', {}, `It is erased for everyone${m.files.length ? ', with its files' : ''}. ${m.own ? '' : 'Admins and the owner see that you removed it, but not what it said. '}Someone who already copied it still has their copy. This cannot be undone.`)
     ].filter(Boolean),
     action: 'Remove',
     danger: true,
@@ -2112,7 +2112,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
       { class: 'message-body' },
       !grouped && byline(m),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
-      m.replyGone && h('div', { class: 'quote' }, m.replyReported ? 'Reply to a message you reported' : 'Reply to a deleted message'),
+      m.replyGone && h('div', { class: 'quote' }, m.replyReported ? 'Reply to a message you reported' : 'Deleted Message'),
       m.locked
         ? h('p', { class: 'locked' }, 'Waiting for the key to this message. It opens once a moderator is online.')
         : m.poll

@@ -36,7 +36,7 @@ export function chooseWriters(app, { takes, requests }) {
       // From before 0.4.1. Neither choice is the same, so the person has to pick one.
       takes && !requests && h('p', {}, 'You turned off message requests in an earlier version. That stays so until you choose here.'),
       choice('anyone', 'Anyone', 'People in your communities. The first message is a request, and you decide whether to accept it.', takes && requests),
-      choice('nobody', 'Nobody', 'This turns private messages off, for you too. Your conversations are hidden, not deleted, and come back when you change this. Others see that you don’t accept private messages.', !takes),
+      choice('nobody', 'Nobody', 'This turns private messages off, for you too. Your conversations are hidden, not deleted, and come back when you change this. Others see that you don’t accept private messages. Tags with your name don’t work either, and you can’t tag others.', !takes),
       h('p', {}, 'This is for all your communities and devices.')
     ].filter(Boolean),
     action: 'Save',
@@ -56,9 +56,9 @@ export async function ignorePerson(app, { key, name }, on) {
   return dialog({
     title: `Ignore ${name}?`,
     body: [
-      h('p', {}, 'You can no longer send each other private messages. You still see each other’s posts in communities.'),
+      h('p', {}, 'You can no longer send each other private messages or tag each other. You still see each other’s posts in communities.'),
       h('p', {}, 'Your private conversation is hidden from you, not deleted. It comes back when you stop ignoring them. You can do that under Blocked and ignored people, in the menu under your name.'),
-      h('p', {}, `${name} is not told that you ignore them. They only see that you don’t accept private messages, as if you had turned them off for everybody. No mod or admin is told.`),
+      h('p', {}, `${name} is not told that you ignore them. They only see that you don’t accept private messages and tags, as if you had turned them off for everybody. No mod or admin is told.`),
       ...outsideHelp()
     ],
     action: 'Ignore',
@@ -90,7 +90,7 @@ export function showBlocked(app, { blocked, ignored }, attempt) {
     sections.append(el)
   }
   section('Blocked', 'You don’t see each other at all. After you unblock somebody, the posts come back for both of you. Private messages start anew.', blocked, 'Unblock', blockPerson)
-  section('Ignored', 'You see each other’s posts, but can’t send each other private messages. When you stop ignoring somebody, your conversation comes back.', ignored, 'Stop ignoring', ignorePerson)
+  section('Ignored', 'You see each other’s posts, but can’t send each other private messages or tag each other. When you stop ignoring somebody, your conversation comes back.', ignored, 'Stop ignoring', ignorePerson)
   const any = sections.children.length > 0
   if (!any) sections.append(none())
   return dialog({

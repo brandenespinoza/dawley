@@ -210,6 +210,7 @@ button.home-card:hover { border-color: var(--edge); }
 .unread.quiet { background: var(--fill); color: var(--soft); font-weight: 600; }
 .row.current .unread.quiet { background: var(--line); }
 .tile .unread.quiet { background: #5d544d; color: #fff; }
+.room-row .unread.at { min-width: 22px; margin-right: -4px; }
 .muted { flex: none; display: grid; color: var(--soft); }
 .muted svg, .room-row.current .muted svg { width: 15px; height: 15px; color: var(--soft); }
 .community-name .muted { margin-left: auto; }
@@ -294,6 +295,14 @@ button.home-card:hover { border-color: var(--edge); }
 .said .text { display: inline; }
 /* A caption is as wide as its picture, and doesn't make the bubble wider. */
 .bubble > :is(.picture, .video) ~ .said { width: 0; min-width: max(100%, 190px); }
+.tag { border-radius: 5px; color: var(--accent-text); font-weight: 600; cursor: pointer; }
+.tag:hover { text-decoration: underline; }
+.tag.self { padding: 0 3px; background: var(--tint); }
+.tagged .bubble { border-color: var(--accent); }
+/* Above the composer, without taking space from the list */
+.jumps { position: relative; z-index: 2; height: 0; }
+.mention-jump { position: absolute; right: 20px; bottom: 10px; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 36px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 18px; background: var(--accent); color: var(--accent-ink); font-size: 13.5px; font-weight: 700; box-shadow: 0 4px 14px rgb(20 12 8 / 22%); }
+@media (hover: none) { .mention-jump { min-width: 44px; min-height: 44px; border-radius: 22px; } }
 .stamp { justify-self: end; font-size: 12px; line-height: 16px; white-space: nowrap; }
 .stamp time { font-size: inherit; }
 .said .stamp { float: right; margin: 6px 0 0 10px; }
@@ -502,6 +511,14 @@ button.home-card:hover { border-color: var(--edge); }
 .menu button { padding: 8px 12px; border: 0; border-radius: 10px; background: none; text-align: left; }
 .menu button:hover, .menu button:focus-visible { background: var(--hover); }
 .menu .danger-text { color: var(--danger); }
+.people { align-content: start; width: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.people [role='option'] { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 10px; cursor: pointer; }
+.people [role='option']:hover, .people [aria-selected='true'] { background: var(--hover); }
+.people [aria-selected='true'] { background: var(--fill); }
+.people span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people .avatar { width: 28px; height: 28px; font-size: 11px; }
+.people p { padding: 6px 8px; color: var(--soft); font-size: 13.5px; }
+@media (hover: none) { .people [role='option'] { min-height: 44px; } }
 .emoji-menu { grid-template-columns: repeat(4, 1fr); min-width: 0; }
 .emoji-menu button { font-size: 19px; padding: 5px 9px; }
 

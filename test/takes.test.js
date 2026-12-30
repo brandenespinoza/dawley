@@ -77,17 +77,33 @@ test('what was on its way waits until private messages are on again', async (t) 
   t.absent(texts(b, ann).includes('taken back'))
 })
 
-test('people who never wrote to each other hear it as the answer to a request', async (t) => {
+test('people who never wrote to each other hear it too, the same for all and for one', async (t) => {
   const { a, b, ann, bob } = await friends(t)
+  const told = () => [...a.chats.chats.get(bob).events.values()].filter((e) => e.by === bob).map((e) => [e.t, Object.keys(e.body), e.body.on])
   await b.setTakes({ on: false })
-  await wait(500)
-  t.ok(a.chat({ key: bob }).canWrite, 'nothing tells it before')
-  await a.chatSend({ key: bob, text: 'hello' })
   await until(() => !a.chat({ key: bob }).takes, 'ann learns of it')
+  t.alike(told(), [['takes', ['on', 'at'], false]])
+  t.alike((await a.state()).chats, [], 'without a conversation')
   await t.exception(a.chatSend({ key: bob, text: 'hello?' }), /doesn’t accept/)
   await b.setTakes({ on: true })
-  await until(async () => (await chatOf(b, ann))?.status === 'request', 'the request arrives after all')
   await until(() => a.chat({ key: bob }).takes, 'ann learns of that too')
+
+  await b.chatIgnore({ key: ann, on: true })
+  await until(() => !a.chat({ key: bob }).takes, 'the same when only she is ignored')
+  t.alike(told(), [['takes', ['on', 'at'], false]])
+  await b.chatIgnore({ key: ann, on: false })
+  await until(() => a.chat({ key: bob }).canWrite, 'and back')
+  await a.chatSend({ key: bob, text: 'hello' })
+  await until(async () => (await chatOf(b, ann))?.status === 'request', 'the request arrives')
+})
+
+test('somebody who joins later hears it as well', async (t) => {
+  const { a, b, start, ready, home, bob } = await friends(t)
+  await b.setTakes({ on: false })
+  const c = await start('cat')
+  await ready(c, await c.join({ invite: await a.get(home).createInvite({ label: 'Test' }), name: 'Cat' }))
+  await until(() => !c.chat({ key: bob }).takes, 'cat learns of it')
+  t.pass()
 })
 
 test('blocking works while private messages are off', async (t) => {

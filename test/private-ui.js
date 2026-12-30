@@ -121,7 +121,7 @@ async function main() {
     await ann.locator('.file', { hasText: 'Recipe.txt' }).click()
     await ann.getByText('Saved Recipe.txt').waitFor()
     assert.equal(fs.readFileSync(saved, 'utf8'), 'Two eggs')
-    await shot(ann, '10-files')
+    await shot(ann, '11-files')
 
     // A video shows its opening picture once it is here.
     const clip = path.join(dir, 'clip.webm')
@@ -182,6 +182,37 @@ async function main() {
 
     await write(bob, 'One more thing')
     await reads(ann, 'One more thing')
+
+    // Nobody can write any more, and bob is told.
+    const letIn = async (who) => {
+      await ann.getByRole('button', { name: 'Message settings' }).click()
+      await ann.getByRole('menuitem', { name: 'Who can message you privately' }).click()
+      await ann.locator('dialog').getByRole('radio', { name: who }).check()
+      if (String(who).includes('Nobody')) await shot(ann, '12-who')
+      await ann.locator('dialog').getByRole('button', { name: 'Save' }).click()
+      await ann.locator('dialog').waitFor({ state: 'detached' })
+    }
+    await letIn(/^Nobody/)
+    await ann.getByText('You turned off private messages').waitFor()
+    assert.equal(await ann.getByText('One more thing').count(), 0)
+    await ann.getByText('No conversation is open').waitFor({ state: 'hidden' })
+    await shot(ann, '13-off')
+    await bob.getByText('Ann Lee doesn’t accept private messages').waitFor()
+    await bob.getByRole('textbox', { name: 'Message' }).waitFor({ state: 'hidden' })
+    await shot(bob, '14-not-accepted')
+    await ann.getByRole('button', { name: 'Home', exact: true }).click()
+    assert.equal(await ann.getByRole('button', { name: 'Private messages' }).count(), 0)
+    await mailbox(ann)
+    await letIn(/^Anyone/)
+    await reads(ann, 'One more thing')
+    // Whoever turned off only requests, with an older version, keeps that until they choose.
+    await ann.evaluate(() => window.bridge.call('setRequests', { on: false }))
+    await ann.getByText('New people can’t ask to message you').waitFor()
+    await letIn(/^Anyone/)
+    await ann.getByText('New people can’t ask to message you').waitFor({ state: 'detached' })
+    await write(bob, 'Welcome back')
+    await reads(ann, 'Welcome back')
+
     // Blocking tells nobody, so nothing here is called a report. Its dialog also leads to the CyberTipline in the browser.
     await apps.get('ann').evaluate(({ shell }) => {
       shell.openExternal = async (url) => void (globalThis.opened = url)
@@ -213,11 +244,6 @@ async function main() {
     await ann.getByRole('button', { name: 'Unblock Bob Ray' }).click()
     await ann.getByText('You have not blocked anybody').waitFor()
     await ann.locator('dialog').getByRole('button', { name: 'Close' }).click()
-
-    await ann.getByRole('button', { name: 'Message settings' }).click()
-    await ann.getByRole('menuitem', { name: 'Turn off message requests' }).click()
-    await ann.locator('dialog').getByRole('button', { name: 'Turn off' }).click()
-    await ann.getByText('Message requests are turned off').waitFor()
 
     // The communities still work as before.
     await ann.getByRole('button', { name: 'Maple Street' }).first().click()

@@ -1,6 +1,6 @@
 import { h, icon, iconButton, badge, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js'
-import { createMailbox, deletePrivate, blockPerson, showBlocked } from './chats.js'
+import { createMailbox, deletePrivate, blockPerson, chooseWriters, showBlocked } from './chats.js'
 import { createHome } from './home.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
@@ -110,7 +110,7 @@ async function runRefresh() {
   }
 }
 
-const hasMailbox = () => client.self !== null && (client.chats.length > 0 || client.communities.some((c) => c.status === 'ready'))
+const hasMailbox = () => client.self !== null && (client.chats.length > 0 || !client.takes || client.communities.some((c) => c.status === 'ready'))
 const hasOwnScreen = (id) => id === MAILBOX || id === HOME
 const isOnScreen = (id) => (hasOwnScreen(id) ? hasMailbox() : client.communities.some((c) => c.id === id))
 
@@ -159,7 +159,8 @@ function notify(previous) {
   const ready = client.communities.filter((c) => c.status === 'ready')
   window.bridge.setBadge(ready.reduce((n, c) => n + countsOf(c).loud, countsOf(null).loud))
   if (!previous || document.hasFocus()) return
-  for (const c of client.chats) {
+  // What was hidden while private messages were off is not new.
+  for (const c of previous.takes ? client.chats : []) {
     const old = previous.chats.find((p) => p.key === c.key)
     if (!c.unread || c.mute || (old && c.unread <= old.unread)) continue
     const note = new Notification(c.name, { body: c.status === 'request' ? 'Wants to message you' : preview(c.last) })
@@ -1732,6 +1733,7 @@ const accountMenu = (event) =>
     { label: 'Change your name', run: editProfile },
     { label: client.hasPicture ? 'Change your picture' : 'Add your picture', run: changePicture },
     client.hasPicture && { label: 'Remove your picture', run: dropPicture },
+    { label: 'Who can message you privately', run: () => attempt(chooseWriters(app, client).then(refresh)) },
     { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
     { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) },
     { label: client.previews ? 'Turn off link previews' : 'Turn on link previews', run: () => switchPreviews(!client.previews) },

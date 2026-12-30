@@ -39,6 +39,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
   async function render(next, { version }) {
     client = next
     const communities = ready()
+    if (filter === PRIVATE && !client.takes) filter = ALL
     if (filter !== ALL && filter !== PRIVATE && !communities.some((c) => c.id === filter)) filter = ALL
     update.hidden = !version
     drawList(communities)
@@ -66,12 +67,12 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
   const pick = (id) => ((filter = id), (body.scrollTop = 0), refresh())
 
   function drawList(communities) {
-    draw(list, [filter, client.chats.length, counts(null), communities.map((c) => [c.id, c.key, c.community, c.icon, counts(c)])], () => {
+    draw(list, [filter, client.takes, client.chats.length, counts(null), communities.map((c) => [c.id, c.key, c.community, c.icon, counts(c)])], () => {
       const row = (id, name, picture, count) =>
         place(h('button', { type: 'button', class: 'row room-row' + (filter === id ? ' current' : '') + (count.loud ? ' new' : ''), 'aria-current': filter === id ? 'true' : null, onclick: () => pick(id) }, picture, h('strong', {}, name), badge(count.loud || count.quiet, !count.loud)), id)
       return [
         row(ALL, 'Everything', icon('list'), { loud: 0, quiet: 0 }),
-        row(PRIVATE, 'Private messages', icon('chat'), counts(null)),
+        client.takes && row(PRIVATE, 'Private messages', icon('chat'), counts(null)),
         communities.length > 0 && h('div', { class: 'section-title' }, h('h2', {}, 'Communities')),
         ...communities.map((c) => row(c.id, c.community, emblem(c, c.community), counts(c)))
       ]

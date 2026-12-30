@@ -136,6 +136,7 @@ dialog form > button { justify-self: start; }
 .row.chat-row { display: flex; align-items: center; gap: 10px; }
 .chat-row-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
 .chat-panel { display: grid; justify-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line); text-align: center; }
+.chat-panel.alone { padding-top: 48px; border-top: 0; }
 .chat-panel p { color: var(--soft); font-size: 14px; }
 .chat-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .sent { font-size: 12px; }

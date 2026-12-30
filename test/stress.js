@@ -76,13 +76,9 @@ async function round(seed) {
   const erased = new Set() // texts whose message somebody deleted
   const gone = new Set() // people and devices that were shut out, whose last messages may be lost
   const errors = []
-  const known = [] // problems with an issue of their own, which do not make a round fail
   let room
   let writing = 0
   let recovered = false
-  let banned = false
-  let demoted = false // someone who could ban
-  const moderated = new Set() // people who could
 
   const open = async (name) => {
     const dir = path.join(s.root, name)
@@ -220,8 +216,7 @@ async function round(seed) {
       if (!owner || target.person === owner.person) return
       const role = random.pick(['admin', 'mod', 'mod', 'user'])
       note(`${owner.name} makes ${target.name} ${role}`)
-      if (role === 'user') demoted = true
-      if (await attempt(owner.peer.setRole({ key: target.person, role })) && role !== 'user') moderated.add(target.person)
+      await attempt(owner.peer.setRole({ key: target.person, role }))
     }],
     [3, 'ban', async () => {
       const actor = random.pick(await moderators())
@@ -229,8 +224,6 @@ async function round(seed) {
       if (!actor || target.person === actor.person || people().size < 5) return
       note(`${actor.name} bans ${target.name}`)
       if (await attempt(actor.peer.removeMember({ key: target.person }))) {
-        if (moderated.has(target.person)) demoted = true
-        banned = true
         shutOut((d) => d.person === target.person)
       }
     }],
@@ -352,7 +345,6 @@ async function round(seed) {
       d.online = !d.out
     }
     await agree(active(), 'before a restart')
-    await findForgotten()
     await complete(active())
     note('everybody agrees')
 
@@ -364,9 +356,7 @@ async function round(seed) {
     await agree(active(), 'after a restart')
     await complete(active())
     for (const d of active()) keepErrors(d)
-    const refused = (err) => banned && demoted && err.endsWith('You cannot post here')
-    known.push(...errors.filter(refused))
-    if (errors.some((err) => !refused(err))) throw new Error('Errors on the way:\n' + errors.join('\n'))
+    if (errors.length) throw new Error('Errors on the way:\n' + errors.join('\n'))
   } catch (err) {
     failure = err
   }
@@ -384,33 +374,15 @@ async function round(seed) {
     }
   }
 
-  // A device that was let in by someone whom a moderator banned at that time, while not connected, is not a
-  // member once the two meet, and what it wrote is gone. That is a known problem, so it only says so.
-  async function findForgotten() {
-    const { peer } = active()[0]
-    for (const d of active()) {
-      if ((await peer._get(keys.device(d.peer.device))) !== null) continue
-      note(`${d.name} was let in by someone who was banned at that time`)
-      if (!banned) throw new Error(`${d.name} is not a member any more`)
-      d.forgotten = true
-      known.push(`forgot ${d.name}`)
-    }
-  }
-
   // Every message is there, unless its writer was shut out or it was deleted.
   async function complete(list) {
     const { peer } = list[0]
     const { messages } = await peer.messages({ room, limit: 100000 })
     const count = new Map()
     for (const { text, removed } of messages) if (!removed) count.set(text, (count.get(text) || 0) + 1)
-    const lost = [...sent].filter(([text, d]) => !count.has(text) && !erased.has(text) && !gone.has(d.name) && !d.forgotten)
+    const lost = [...sent].filter(([text, d]) => !count.has(text) && !erased.has(text) && !gone.has(d.name))
     const double = [...count].filter(([, n]) => n > 1)
-    if (lost.length && banned && demoted) {
-      // When a moderator bans someone while the owner, not connected, takes that role away, everything that
-      // others wrote with the new key is gone. Also a known problem.
-      note(`Lost, maybe because of a moderator who lost the role: ${lost.map(([text]) => text).join(', ')}`)
-      known.push(`${lost.length} lost`)
-    } else if (lost.length) throw new Error('Lost: ' + lost.map(([text]) => text).join(', '))
+    if (lost.length) throw new Error('Lost: ' + lost.map(([text]) => text).join(', '))
     if (double.length) throw new Error('Twice: ' + double.map(([text]) => text).join(', '))
   }
 
@@ -421,7 +393,7 @@ async function round(seed) {
   if (failure) {
     console.log(`seed ${seed}: FAILED after ${seconds} s\n${log.join('\n')}\n${failure.stack}`)
     if (errors.length) console.log(errors.join('\n'))
-  } else console.log(`seed ${seed}: passed, ${devices.length} devices, ${sent.size} messages, ${seconds} s${known.length ? `, known problems: ${known.join(', ')}` : ''}`)
+  } else console.log(`seed ${seed}: passed, ${devices.length} devices, ${sent.size} messages, ${seconds} s`)
 
   if (failure && args.keep) {
     for (const d of devices) if (d.peer) await d.peer.stop()

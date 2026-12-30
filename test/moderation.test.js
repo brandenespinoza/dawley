@@ -8,7 +8,7 @@ const box = require('../lib/crypto')
 const opts = { timeout: 120000 }
 const list = async (peer, room, parent) => (await peer.messages({ room, parent })).messages
 const removals = async (peer, room, parent) =>
-  (await list(peer, room, parent)).map((m) => [m.text, m.removed && (m.removed.self ? 'self' : `${m.removed.name} ${m.removed.role}`)])
+  (await list(peer, room, parent)).map((m) => [m.text, m.removed && `${m.removed.name} ${m.removed.role}`])
 const has = async (peer, sender, from, to) => (await peer._filesOf(sender.device)).has(from, to)
 
 async function team(community) {
@@ -19,7 +19,7 @@ async function team(community) {
   return peers
 }
 
-test('a removed message leaves only a marker, for admins and the owner', opts, async (t) => {
+test('a removed message leaves a marker for admins and the owner, or none if its author removed it', opts, async (t) => {
   const { community } = await setup(t)
   const peers = await team(community)
   const [owner, admin, mod, ana, bad] = peers
@@ -37,11 +37,12 @@ test('a removed message leaves only a marker, for admins and the owner', opts, a
   await synced(...peers)
 
   for (const p of [owner, admin]) {
-    t.alike(await removals(p, room), [['', 'mod mod'], ['', 'self'], ['answer', null]])
-    const [marker, , answer] = await list(p, room)
+    t.alike(await removals(p, room), [['', 'mod mod'], ['answer', null]])
+    const [marker, answer] = await list(p, room)
     t.is(marker.from, bad.me)
     t.absent(marker.canDelete || marker.locked)
     t.ok(answer.replyGone)
+    t.is(await p.message(own), null, 'nothing tells that the author removed one')
   }
   for (const p of [mod, ana, bad]) {
     t.alike(await removals(p, room), [['answer', null]])
@@ -68,7 +69,7 @@ test('a removed message leaves only a marker, for admins and the owner', opts, a
   await owner.setRole({ key: mod.me, role: 'admin' })
   await synced(...peers)
   t.alike(await removals(admin, room), [['answer', null]])
-  t.alike(await removals(mod, room), [['', 'mod mod'], ['', 'self'], ['answer', null]])
+  t.alike(await removals(mod, room), [['', 'mod mod'], ['answer', null]])
   for (const p of peers) t.alike(p.errors, [])
 })
 
@@ -90,12 +91,38 @@ test('comments go with their post', opts, async (t) => {
   t.alike(await counts(ana), [[1, 0]], 'members are not told about removed comments')
   t.alike(await removals(owner, channel, post), [['', 'mod mod'], ['two', null]])
 
+  const three = await ana.send({ room: channel, parent: post, text: 'three' })
+  await synced(...peers)
+  await ana.remove({ id: three })
+  await synced(...peers)
+  t.alike(await counts(owner), [[1, 1]], 'nobody is told about comments that their author removed')
+  t.alike(await removals(owner, channel, post), [['', 'mod mod'], ['two', null]])
+
   await owner.remove({ id: post })
   await synced(...peers)
   t.alike(await removals(admin, channel), [['', 'Owner owner']])
   t.alike(await texts(ana, channel), [])
   t.alike(await ana._list(`msg/${post}/`), [], 'comments are gone from the data')
   for (const p of peers) t.alike(p.errors, [])
+})
+
+test('a reply to a message that its author removed only says that it is gone', opts, async (t) => {
+  const { community } = await setup(t)
+  const peers = await team(community)
+  const [owner, , , ana, bad] = peers
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  await synced(...peers)
+  const question = await ana.send({ room, text: 'question' })
+  await synced(...peers)
+  await bad.send({ room, text: 'answer', reply: question })
+  await synced(...peers)
+  await ana.remove({ id: question })
+  await synced(...peers)
+  for (const p of peers) {
+    const messages = await list(p, room)
+    t.alike(messages.map((m) => [m.text, m.reply, m.replyGone, m.replyReported]), [['answer', null, true, false]])
+    t.alike(p.errors, [])
+  }
 })
 
 test('removing a person can remove everything they posted', opts, async (t) => {

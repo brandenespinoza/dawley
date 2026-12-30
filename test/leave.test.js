@@ -80,11 +80,11 @@ test('leaving can erase everything a person put into the community', opts, async
     const { messages } = await p.messages({ room })
     const hers = messages.filter((m) => m.from === ana.me)
     if (p === owner) {
-      t.alike(hers.map((m) => [m.text, m.files.length, m.poll, m.removed.self]), [['', 0, null, true], ['', 0, null, true], ['', 0, null, false]])
+      t.alike(hers.map((m) => [m.text, m.files.length, m.poll, m.removed.name]), [['', 0, null, 'mod']], 'only what a mod removed')
     } else t.alike(hers, [])
     t.is(messages.length - hers.length, 4)
     t.alike(messages[0].reactions.map((r) => [r.emoji, r.count]), [['👍', 1]])
-    t.alike(await texts(p, channel), p === owner ? ['post', ''] : ['post'])
+    t.alike(await texts(p, channel), ['post'])
     t.alike(await texts(p, channel, own), [])
     t.is((await p.messages({ room: channel })).messages[0].comments, 0)
     await until(async () => !(await has(p, ana, 0)), 'files are erased')

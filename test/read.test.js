@@ -156,3 +156,48 @@ test('what a member holds for others about reading', async (t) => {
   t.alike(again.seenFor(), [], 'they are no longer in a community with this person')
   await again.close()
 })
+
+test('where the first new message is', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, ana] = await community('ana')
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  const say = async (p, from, to) => {
+    const ids = []
+    for (let i = from; i <= to; i++) ids.push(await p.send({ room, text: String(i) }))
+    await synced(owner, ana)
+    return ids
+  }
+  const open = (limit) => ana.messages({ room, limit, toNew: true })
+  t.is((await open()).firstNew, null, 'an empty room')
+  const ids = await say(owner, 0, 49)
+  t.is((await open()).firstNew, ids[0], 'nothing was read yet')
+  await ana.markRead({ room, id: ids[29] })
+  const found = await open(5)
+  t.is(found.firstNew, ids[30])
+  t.alike(found.messages.map((m) => m.text), ids.map((_, i) => String(i)).slice(10), 'with 20 that were read')
+  t.ok(found.more)
+  t.is((await ana.messages({ room, limit: 5 })).messages.length, 5, 'only when asked for')
+  await owner.remove({ id: ids[30] })
+  await synced(owner, ana)
+  t.is((await open()).firstNew, ids[31], 'not one that was removed')
+  await ana.markRead({ room })
+  t.is((await open()).firstNew, null)
+  await say(ana, 50, 50)
+  t.is((await open()).firstNew, null, 'not their own')
+})
+
+test('what was written before somebody joined is not where new messages start', opts, async (t) => {
+  const { peer, member, ready } = await setup(t)
+  const owner = await peer('owner')
+  await owner.create({ community: 'Test', name: 'Owner' })
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  await owner.send({ room, text: 'Before' })
+  const ana = await member(owner, 'ana')
+  await ready(ana)
+  await synced(owner, ana)
+  t.is((await ana.messages({ room, toNew: true })).firstNew, null)
+  const id = await owner.send({ room, text: 'After' })
+  await synced(owner, ana)
+  t.is((await ana.messages({ room, toNew: true })).firstNew, id)
+  t.is((await ana.messages({ room: 'f'.repeat(32), toNew: true })).firstNew, null, 'a room that is not there')
+})

@@ -120,6 +120,8 @@ async function main() {
     await body.getByRole('button', { name: /General/ }).click()
     await ann.getByText('The ladder is back').waitFor()
     const row = ann.locator('.room-row', { hasText: 'General' })
+    await ann.locator('.unread-line').waitFor()
+    await ann.getByRole('button', { name: /^Newest message/ }).click()
     await row.locator('.unread').waitFor({ state: 'detached' })
     await ann.locator('.message', { hasText: 'Line 1' }).first().scrollIntoViewIfNeeded()
     for (const text of ['Seen later 1', 'Seen later 2']) await cat.get(street).send({ room: general, text })

@@ -1,28 +1,33 @@
-# v{version} The one where the rat goes to the movies
+# v{version} The one where the rat gets in through the Windows
 
-December 29, 2026
+December 30, 2026
 
 ## 🎉 What's new
 
-- **🎬 Pictures and videos, full size.** Click one and it fills the whole app, popcorn not included. MP4, MOV, M4V and WebM videos play right there. In rooms and channels, a new video shows its opening picture before anyone downloads it, so you know what you're in for. Press Escape to leave the theater.
-- **🎧 Audio that plays in the message.** Press play on an MP3, M4A, WAV, FLAC and most of their friends. You see the title, artist and cover if the file has them. The sound keeps going while you read other rooms, with a bar at the top that leads back to it. One at a time, because we've all lived near that neighbor.
-- **🔗 Link previews.** A message with a web link now shows a small card: the website, the title, a few words and usually a picture. No more clicking "you have to see this" on faith. It works for the first link in a message. Not a fan? Click your name and choose **Turn off link previews**.
+- **🪟 Dawley for Windows.** The same app as on the Mac, in the same communities, with the same rat. It runs on 64-bit Windows 10 and 11, on Intel, AMD and Arm, and updates itself from now on. So "I can't, I'm on a PC" is no longer an excuse. Already on a Mac? Your Windows computer can join as another device of yours. Look for **Your devices** in the menu of your name on the Mac.
 
 ## 🐛 Bug fixes
 
-None this time. We checked under the couch and everything.
+- **Clicks that went nowhere.** If the window was redrawing itself at the exact moment you clicked, the click could vanish. It wasn't you. This one affected every platform.
 
 ## ✨ How to upgrade
 
-- **From 0.1.3 or later:** Nothing to do. Dawley finds the update within about an hour and offers to restart.
-- **New here:** Follow the [install steps](https://github.com/brandenespinoza/dawley#install). You need macOS 13 or later, and nerves for one Apple warning.
+- **On a Mac, from 0.1.3 or later:** Nothing to do. Dawley finds the update within about an hour and offers to restart.
+- **New on a Mac:** Follow the [install steps](https://github.com/brandenespinoza/dawley#install). You need macOS 13 or later, and nerves for one Apple warning.
+- **New on Windows:**
+  1. Download **Dawley-{version}.exe** below and open it.
+  2. If Windows says it "protected your PC", choose **More info**, then **Run anyway**. It says that because we haven't paid for a certificate, not because it knows something.
+  3. If the firewall asks about **bare**, allow it. That's the part of Dawley that talks to the other computers.
 
-**Nobody on 0.2.1 gets paused.** Both versions work in the same community. Someone on 0.2.1 sees new videos and audio as files to save, and links without a card. Anything older than 0.2.1 is still paused once the community owner has 0.2.1 or later.
+If Smart App Control is on, Windows may refuse to open Dawley at all, and there's no button to talk it out of that.
 
-This is still an early test version, so [tell us](https://github.com/brandenespinoza/dawley/issues) what breaks. Files can still be up to 20 MB each, so it's more of a short film festival.
+**Nobody on 0.2.1 or 0.3.0 gets paused.** They all work in the same community.
+
+The Windows version is brand new and Dawley is still an early test version, so [tell us](https://github.com/brandenespinoza/dawley/issues) what breaks.
 
 ## 👻 Deprecated
 
-- **Clicking a picture to save it.** A click now opens it, and **Save** is a button in there.
+- **Asking your friend with the Mac what everyone is saying.**
 
-SHA-256: `{sha256}`
+SHA-256 for Mac: `{sha256}`  
+SHA-256 for Windows: `{sha256-windows}`

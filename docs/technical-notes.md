@@ -271,6 +271,22 @@ Every app hides expired messages on time by its own clock, and erases their file
 
 The limits of deleting by hand apply here too, see below.
 
+## What Dawley can't do
+
+- **It resists censorship, but it isn't immune to it.** No single company can switch a community off, but a network or a government could still try to block the connections. Members' computers find each other through a shared public network that this project doesn't run.
+- **It doesn't make you anonymous.** Computers that connect directly can see each other's internet address. If being identified would put you in danger, don't rely on Dawley.
+- **Link previews contact the website**, which sees the internet address of whoever writes the link. They can be turned off, see [Previews of links](#previews-of-links).
+- **Somebody has to be online.** Messages arrive when a member who has them is connected. An [always-on peer](#keep-an-always-on-peer-running) helps, and it can read everything in the community.
+- **Files in private messages need both people online** at the same time at some point. If their networks never allow a direct connection, the text arrives but the files don't.
+- **Private messages leave traces, and nobody can moderate them.** The computers that hold one for you can't read it, but can see who it is for, when it was sent, and internet addresses. See [Private messages](#private-messages).
+- **Deleting has limits.** Nobody can take back a copy that someone saved, and the encrypted original stays in the stored history, where a member with a modified app could still read it.
+- **Someone who starts over is a new person.** Somebody who was banned could come back with a new identity, if they get an invite code.
+- **Your keys are on your computer without extra encryption.** Whoever gets into it could read your communities and act as you.
+- **It's an early version.** No real community has relied on it yet, and nobody outside the project has reviewed its security. Neither Apple nor Microsoft has checked it.
+- **Downloads and updates come from GitHub.** If GitHub removed them, installed copies would keep working, but new versions would have to reach people another way.
+- **It will change.** A new version may not open communities made with an older one.
+- **The law still applies** to you and your members. Reports go to your own team, not to the makers of Dawley or to any authority.
+
 ## What privacy means here
 
 - Messages, names and files are encrypted. Only members hold the keys.

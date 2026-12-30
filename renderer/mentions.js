@@ -1,5 +1,5 @@
 // Tags: choosing people while writing, and showing tags in a text. lib/mentions.js says how they are
-// stored, and lib/chats.js between whom they work.
+// stored.
 
 import { h } from './dom.js'
 
@@ -9,8 +9,7 @@ function patternOf(names) {
   return new RegExp(`(?<![\\p{L}\\p{N}_])@(${all.join('|')})(?![\\p{L}\\p{N}_])`, 'gu')
 }
 
-// Makes a function for `rich`, which turns the tags in a piece of text into elements. One that does not
-// work stays text, and looks like any other word.
+// Makes a function for `rich`, which turns the tags in a piece of text into elements.
 export function tagger(mentions, { me, open }) {
   if (!mentions || !mentions.length) return undefined
   const left = [...mentions]
@@ -21,8 +20,7 @@ export function tagger(mentions, { me, open }) {
     for (const m of text.matchAll(pattern)) {
       const next = left.findIndex((t) => t.name === m[1])
       if (next === -1) continue
-      const [{ key, name, off }] = left.splice(next, 1)
-      if (off) continue
+      const [{ key, name }] = left.splice(next, 1)
       const run = () => open(key, name)
       const press = (e) => ['Enter', ' '].includes(e.key) && (e.preventDefault(), run())
       if (m.index > at) out.push(text.slice(at, m.index))
@@ -48,9 +46,8 @@ function search(people, query) {
 
 let count = 0
 
-// Offers people while somebody writes "@" and a name in `input`. `find` gives { people, note, picked }
-// or null where there are no tags: whom to offer, or a `note` that says why there is nobody, and the
-// list that takes who was picked. `face` draws a person.
+// Offers people while somebody writes "@" and a name in `input`. `find` gives { people, picked },
+// whom to offer and the list that takes who was picked, or null where there are no tags. `face` draws a person.
 export function offerPeople(input, { find, face }) {
   const id = 'people-' + ++count
   const list = h('div', { class: 'menu people', id, role: 'listbox', 'aria-label': 'People to tag' })
@@ -104,18 +101,16 @@ export function offerPeople(input, { find, face }) {
     at = input.selectionStart - query.length - 1
     const isDone = found.picked.some(({ name }) => query === name || query.startsWith(name + ' '))
     if (at === left || isDone) return close()
-    shown = found.note ? [] : search(found.people, query)
-    if (!shown.length && !(found.note && query === '')) return close()
+    shown = search(found.people, query)
+    if (!shown.length) return close()
     list.replaceChildren(
-      ...(found.note
-        ? [h('p', {}, found.note)]
-        : shown.map((p, i) => h('div', { id: `${id}-${i}`, role: 'option', onclick: () => pick(p) }, face(p.name, p.key), h('span', {}, p.name))))
+      ...shown.map((p, i) => h('div', { id: `${id}-${i}`, role: 'option', onclick: () => pick(p) }, face(p.name, p.key), h('span', {}, p.name)))
     )
     // Inside of a dialog, because nothing outside of it can be reached.
     if (!list.isConnected) (input.closest('dialog') || document.body).append(list)
     input.setAttribute('aria-controls', id)
     place()
-    if (shown.length) mark(0)
+    mark(0)
   }
 
   list.addEventListener('mousedown', (e) => e.preventDefault()) // the text field keeps the focus
@@ -132,8 +127,7 @@ export function offerPeople(input, { find, face }) {
     if (e.key === 'Escape') {
       left = at
       close()
-    } else if (!shown.length) return
-    else if (step) mark(current + step)
+    } else if (step) mark(current + step)
     else if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) pick(shown[current])
     else return
     e.preventDefault()

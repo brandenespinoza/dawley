@@ -3,7 +3,6 @@ const { setup, until } = require('./helpers')
 const { tagsIn, renewTags } = require('../lib/mentions')
 
 const FAST = { postTimes: { deposit: 300, retry: [200, 400, 800], refused: 1000 } }
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const key = (n) => String(n).repeat(64)
 
 test('tags are found in a text by the names that were picked', async (t) => {
@@ -42,10 +41,10 @@ async function group(t) {
   const room = await people.ann.here.createRoom({ kind: 'room', name: 'General' })
   const news = await people.ann.here.createRoom({ kind: 'channel', name: 'News', comments: true })
   for (const p of all) await until(async () => (await p.state()).communities[0].rooms.length === 2, 'sees the rooms')
-  // How a message looks to somebody: whom its tags link to.
+  // Whom the tags in a message link to for somebody.
   const seen = async (p, id) => {
     await until(async () => (await p.here.message(id)) !== null, 'the message arrives')
-    return (await p.here.message(id)).mentions.filter((m) => !m.off).map((m) => m.name)
+    return (await p.here.message(id)).mentions.map((m) => m.name)
   }
   const tag = (from, to, more = {}) => from.here.send({ room, text: `hey @${to.account.name}`, mentions: [{ key: to.key, name: to.account.name }], ...more })
   return { ...people, all, room, news, seen, tag, client }
@@ -87,54 +86,39 @@ test('somebody who is tagged hears of it until they have seen it', async (t) => 
   await until(async () => (await bob.mentions()).length === 0, 'a removed message')
 })
 
-for (const way of ['ignore', 'nobody']) {
-  test('tags do not work with somebody who wants none: ' + way, async (t) => {
-    const { ann, bob, cat, seen, tag } = await group(t)
-    const old = await tag(cat, bob)
-    t.alike(await seen(ann, old), ['Bob'])
-    t.alike(await seen(bob, await tag(cat, ann)), ['Ann'])
-    // Bob wants none from Ann, or none at all.
-    const set = (on) => (way === 'ignore' ? bob.chatIgnore({ key: ann.key, on }) : bob.setTakes({ on: !on }))
-    await set(true)
-    const offered = async (p) => (await p.state({ selected: p.home })).communities[0].members.filter((m) => m.canTag && m.key !== p.key).map((m) => m.name).sort()
-    await until(async () => !(await offered(ann)).includes('Bob'), 'she is not offered him')
-    t.alike(await offered(ann), ['Cat'])
-    t.alike(await offered(bob), way === 'ignore' ? ['Cat'] : [], 'nor he her')
-    if (way === 'ignore') t.alike(await offered(cat), ['Ann', 'Bob'])
-    await until(async () => (await seen(ann, old)).length === 0, 'on her screen no tag of him works, whoever wrote it')
-    t.is((await ann.here.message(old)).text, 'hey @Bob', 'the name stays as text')
-    if (way === 'ignore') t.alike(await seen(cat, old), ['Bob'], 'others see it as usual')
+test('tags do not work between two people of whom one blocked the other', async (t) => {
+  const { ann, bob, cat, room, seen, tag } = await group(t)
+  // Ann runs the community, so it is about the two others.
+  const old = await tag(ann, cat)
+  const both = await ann.here.send({ room, text: '@Bob and @Cat', mentions: [{ key: bob.key, name: 'Bob' }, { key: cat.key, name: 'Cat' }] })
+  t.alike(await seen(bob, old), ['Cat'])
+  await until(async () => (await bob.mentions()).length === 1, 'bob hears of his')
+  await bob.chatBlock({ key: cat.key, on: true })
+  for (const [p, other, own] of [[bob, cat, 'Bob'], [cat, bob, 'Cat']]) {
+    const members = async () => (await p.state({ selected: p.home })).communities[0].members.map((m) => m.key)
+    await until(async () => !(await members()).includes(other.key), 'not in the list of the other')
+    t.alike(await seen(p, both), [own], 'by anybody')
+    t.is((await p.here.message(both)).text, '@Bob and @Cat', 'the names stay')
+  }
+  t.alike(await seen(ann, both), ['Bob', 'Cat'], 'for others they work')
+  const his = await tag(bob, cat)
+  t.alike(await seen(ann, his), [], 'a name that he still had in his draft')
+  t.absent((await cat.mentions()).some((m) => m.id === his))
 
-    const hers = await tag(ann, bob)
-    const his = await tag(bob, ann)
-    for (const p of [ann, bob, cat]) for (const id of [hers, his]) t.alike(await seen(p, id), [], 'for nobody')
-    t.absent((await bob.mentions()).some((m) => m.from === ann.key), 'he is not told')
-    t.absent((await ann.mentions()).some((m) => m.from === bob.key), 'nor is she')
-    const other = await tag(cat, ann)
-    t.alike(await seen(bob, other), way === 'ignore' ? [] : ['Ann'], 'and the other way round')
-    if (way === 'ignore') {
-      const id = await tag(cat, bob)
-      await until(async () => (await bob.mentions()).some((m) => m.id === id), 'others still reach him')
-    }
+  await bob.chatBlock({ key: cat.key, on: false })
+  await until(async () => (await seen(cat, both)).length === 2, 'it works again')
+  await until(async () => (await seen(bob, old)).length === 1, 'for both')
+  const late = await tag(bob, cat)
+  await until(async () => (await cat.mentions()).some((m) => m.id === late), 'and she is told')
+})
 
-    await set(false)
-    await until(async () => (await seen(ann, old)).length === 1, 'it works again')
-    const late = await tag(ann, bob)
-    await until(async () => (await bob.mentions()).some((m) => m.id === late), 'and he is told')
-    t.alike(await seen(cat, hers), [], 'what she wrote meanwhile stays as it is')
-  })
-}
-
-test('a tag by an app that has not heard of it yet reaches nobody, also not later', async (t) => {
-  const { ann, bob, seen, tag } = await group(t)
-  await bob.chatIgnore({ key: ann.key, on: true })
-  ann.here.tags = { canTag: () => true, showsTag: () => true }
-  const id = await tag(ann, bob)
-  t.alike(await seen(bob, id), [])
-  await wait(300)
-  t.alike(await bob.mentions(), [])
-  await bob.chatIgnore({ key: ann.key, on: false })
-  t.alike(await bob.mentions(), [])
+test('whoever takes no private messages can still be tagged, and tag others', async (t) => {
+  const { ann, bob, tag } = await group(t)
+  await bob.setTakes({ on: false })
+  await tag(ann, bob)
+  await tag(bob, ann)
+  for (const p of [ann, bob]) await until(async () => (await p.mentions()).length === 1, 'is told')
+  t.pass()
 })
 
 test('mentions that were seen are seen on all devices, and after a restart', async (t) => {

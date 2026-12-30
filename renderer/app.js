@@ -984,7 +984,7 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
         save: (value) => app.setBio({ bio: value })
       }),
     !isMe && about.blocked && h('p', { class: 'bio empty' }, 'You blocked this person.' + (member ? ' Here you still see each other, because one of you is a mod, an admin or the owner.' : '')),
-    !isMe && about.ignored && h('p', { class: 'bio empty' }, 'You ignore this person. You can’t send each other private messages or tag each other.'),
+    !isMe && about.ignored && h('p', { class: 'bio empty' }, 'You ignore this person. You can’t send each other private messages.'),
     !isMe && h(
       'div',
       { class: 'person-actions' },
@@ -2296,7 +2296,7 @@ function messageView(where) {
   return { el, update: () => update(), reveal }
 }
 
-const isTagged = (m) => !!m.mentions && m.mentions.some((t) => t.key === client.self?.key && !t.off)
+const isTagged = (m) => !!m.mentions && m.mentions.some((t) => t.key === client.self?.key)
 const tagsOf = (m) => tagger(m.mentions, { me: client.self?.key, open: openPerson })
 
 // Only admins and the owner get these markers. They hold nothing of what the message said.
@@ -2687,15 +2687,13 @@ function composer(where, sent) {
       }
     }
   })
-  // Only those whom a tag would work with, see lib/chats.js. Nothing says why somebody is missing.
+  // Somebody who is blocked is no member as far as this person sees.
   const tag = (field) =>
     offerPeople(field, {
       face,
       find: () => {
         const at = where()
-        if (!at || at.chat || !state.members) return null
-        const people = state.members.filter((m) => m.key !== state.me.key && m.canTag)
-        return { people, picked, note: !client.takes && 'You turned off private messages and tags, so you can’t tag anybody.' }
+        return at && !at.chat && state.members ? { people: state.members.filter((m) => m.key !== state.me.key), picked } : null
       }
     })
   tag(input)

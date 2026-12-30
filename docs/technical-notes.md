@@ -89,7 +89,7 @@ Two people who share a community can write to each other outside of it. The firs
 **Who can message you privately** is in the menu under your name and in the menu of the private messages. It holds for all your communities and devices:
 
 - **Anyone** in your communities, with a request first. This is the default.
-- **Nobody.** This turns private messages off, for you too. Your conversations are hidden on your devices, not deleted, and come back when you change it. The app of everyone you have a conversation with is told that you don't accept private messages. So is the app of every member of your communities, because it must not make tags of you (see [Mentions](#mentions)). Nothing about it is in your profile or in a community. A message that was already on its way, or that comes from a version before 0.4.1, stays with its sender and arrives once you turn them on again. Blocks and messages that somebody takes back still come through.
+- **Nobody.** This turns private messages off, for you too. Your conversations are hidden on your devices, not deleted, and come back when you change it. The app of everyone you have a conversation with is told that you don't accept private messages. Somebody who never wrote to you is told when they first try. Nothing about it is in your profile or in a community. A message that was already on its way, or that comes from a version before 0.4.1, stays with its sender and arrives once you turn them on again. Blocks and messages that somebody takes back still come through.
 
 Versions before 0.4.1 could turn off only the requests. Whoever did that keeps it until they choose one of the two.
 
@@ -197,15 +197,7 @@ All of that goes away once the message has been on screen, on all their devices,
 
 **Names.** The message says who is meant, so a tag shows the name that the person has now, and it works if two people have the same one. The text has the name as well. Versions before 0.4.1 show that, and tell nobody.
 
-**Who can't be tagged.** Tags don't work between two people of whom one ignores or blocked the other, or takes private messages from nobody. The name then stays ordinary text:
-
-- Neither is in the list that opens for the other after **@**. For whoever chose "Nobody" it is empty, and says why.
-- What one of them writes about the other links for nobody, and the other isn't told.
-- On the screens of both, no tag of the other one links, whoever wrote it. Everybody else sees tags by others as usual.
-- Whoever chose "Nobody" can't tag anybody either. On their own screen, only their own name stops linking.
-- New tags work again when that ends. Names that were written meanwhile stay text, and nobody is told of them later.
-
-**It looks the same for one and for all.** The app of the other person hears that this one takes no messages, in the same words for "Ignore" and for "Nobody", see `_tellTakes` in `lib/chats.js`. For "Nobody", that is a small letter to every member. A computer that holds letters for others takes them for at most 10 new people a day from one person, so in a large community it can take days to reach those who are never online at the same time. Until somebody's app has heard, their tags still link for others. The tagged person's app drops them.
+**Blocking.** Two people of whom one blocked the other are not in each other's list after **@**. On their screens, the name of the other one in somebody else's message is only text. Where blocking hides nothing, tags work too, see [Blocking somebody](#blocking-somebody). Who takes private messages makes no difference to tags.
 
 `lib/mentions.js` finds the tags in a text. They are sealed with it, so the community's rules know nothing about them. Each device looks for mentions in the newest 2,000 messages of a room when it starts, and after that in what is new.
 
@@ -304,17 +296,16 @@ The other person's part works once their app has version 0.4.1 or newer and has 
 
 ## Ignoring somebody
 
-**Ignore** is the lighter level, in the same places as **Block**. The two can't send each other private messages or tag each other, but still see each other's posts, files and pictures in communities.
+**Ignore** is the lighter level, in the same places as **Block**. The two can't send each other private messages, but still see each other's posts, files and pictures in communities.
 
 - **The conversation is closed, not deleted.** It is out of sight for whoever ignores the other one, and comes back when that ends.
 - **It is offered in place of Block where blocking would hide nothing:** in a community where one of the two is a mod, an admin or the owner, and in a private conversation if that is so in all communities they share.
-- **Neither can tag the other**, see [Mentions](#mentions).
 - **The other person can't tell that it is about them.** Their app hears only that this person takes no private messages, in the same words and at the same moment as if "Nobody" were chosen for everybody. While somebody is ignored, changing that setting tells them nothing. Two people who compare what they see can still find out.
 - A request that somebody sent before they were ignored stays unanswered for them, and shows up again when it ends.
 - Unblocking somebody also ends ignoring them.
 - Whoever you ignore is listed under **Blocked and ignored people**.
 
-The decision is only sent to the person's own devices, as `ignore` in `lib/letters.js`. All that depends on it goes through `_stance` in `lib/chats.js`, together with the setting. Anything new that shows whether somebody can be reached has to ask there too, as tags do. A version before 0.4.1 on another device of the same person doesn't know `ignore`, and still accepts messages.
+The decision is only sent to the person's own devices, as `ignore` in `lib/letters.js`. All that depends on it goes through `_stance` in `lib/chats.js`, together with the setting. Anything new that shows whether somebody can be reached has to ask there too. A version before 0.4.1 on another device of the same person doesn't know `ignore`, and still accepts messages.
 
 ## Deleting a community
 

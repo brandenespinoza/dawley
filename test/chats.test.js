@@ -162,14 +162,14 @@ test('whoever is ignored cannot tell it from private messages being off', async 
     await stop(b, ann)
     if (know) await a.send({ key: bob, text: 'on its way' })
     await look()
+    if (!know) await a.send({ key: bob, text: 'hello' })
+    await look()
     const failed = await a.send({ key: bob, text: 'more' }).then(() => null, (err) => err.message)
     seen.push(failed)
-    seen.push([a.canTag(bob), a.showsTag(ann, bob), a.showsTag('f'.repeat(64), bob), a.showsTag(bob, ann), a.showsTag(bob, bob)])
     clock.now += 1000
     await go(b, ann)
     await look()
-    seen.push([a.canTag(bob), a.showsTag(ann, bob)])
-    await a.send({ key: bob, text: 'again' })
+    if (know) await a.send({ key: bob, text: 'again' })
     await look()
     return seen
   }
@@ -177,7 +177,6 @@ test('whoever is ignored cannot tell it from private messages being off', async 
     const off = await tell(know, (b) => b.setTakes({ on: false }), (b) => b.setTakes({ on: true }))
     const ignored = await tell(know, (b, key) => b.ignore({ key, on: true }), (b, key) => b.ignore({ key, on: false }))
     t.is(off.find((s) => typeof s === 'string'), 'This person doesn’t accept private messages')
-    t.alike(off.filter((s) => typeof s[0] === 'boolean'), [[false, false, false, false, false], [true, true]], 'tags')
     t.alike(ignored, off, know ? 'after they talked' : 'if they never did')
   }
 })

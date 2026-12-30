@@ -517,7 +517,6 @@ button.home-card:hover { border-color: var(--edge); }
 .people [aria-selected='true'] { background: var(--fill); }
 .people span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .people .avatar { width: 28px; height: 28px; font-size: 11px; }
-.people p { padding: 6px 8px; color: var(--soft); font-size: 13.5px; }
 @media (hover: none) { .people [role='option'] { min-height: 44px; } }
 .emoji-menu { grid-template-columns: repeat(4, 1fr); min-width: 0; }
 .emoji-menu button { font-size: 19px; padding: 5px 9px; }

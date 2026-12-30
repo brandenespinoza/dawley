@@ -1,5 +1,5 @@
 // Tagging people in a real app window: choosing them while writing, in captions and comments, what the
-// tagged person sees, on Home too, and tags that do not work. Screenshots go to the folder given as the
+// tagged person sees, on Home too, and blocked people. Screenshots go to the folder given as the
 // first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -58,7 +58,7 @@ async function main() {
     await page.getByRole('heading', { name: 'General' }).waitFor()
     const member = async (name) => (await cat.state({ selected: street })).communities[0].members.find((m) => m.name === name)
     await until(() => member('Ann Lee'), 'cat sees ann')
-    const [ann, catKey, bobKey] = [(await member('Ann Lee')).key, cat.account.member, bob.account.member]
+    const [ann, bobKey] = [(await member('Ann Lee')).key, bob.account.member]
     const tagAnn = { mentions: [{ key: ann, name: 'Ann Lee' }] }
 
     // Choosing somebody with the keyboard. Enter does not send yet.
@@ -186,45 +186,20 @@ async function main() {
     await page.getByRole('button', { name: 'Mark all as read' }).click()
     await cards.first().waitFor({ state: 'detached' })
 
-    // Cat ignores Ann. Tags of Cat turn into text for Ann, and new ones do not work.
+    // Bob blocks Ann, so he is gone from her list, and his name in what others wrote is only text.
     await tile(/^Maple Street/).click()
     await row('General').click()
-    await until(() => cat.chats.world.communities.some((c) => c.members.has(ann)), 'cat knows ann')
-    const told = page.locator('.message', { hasText: 'Thanks so much @Cat Ortiz' })
-    await told.locator('.tag').waitFor()
-    await cat.chatIgnore({ key: ann, on: true })
-    await told.locator('.tag').waitFor({ state: 'detached' })
-    await box.click()
-    await page.keyboard.type('Hello @')
-    await options.first().waitFor()
-    assert.deepEqual(await options.locator('span:last-child').allTextContents(), ['Bob Tran'], 'cat is not offered')
-    await page.keyboard.type('Cat Ortiz and @bob')
-    await options.first().waitFor()
-    await page.keyboard.press('Enter')
-    await page.keyboard.press('Enter')
-    const both = page.locator('.message', { hasText: 'Hello @Cat Ortiz and @Bob Tran' })
-    await both.waitFor()
-    assert.deepEqual(await both.locator('.tag').allTextContents(), ['@Bob Tran'])
-    await shot('6-does-not-work')
-    await cat.chatIgnore({ key: ann, on: false })
-    await told.locator('.tag').waitFor()
-
-    // Ann ignores Bob, so she is not offered him, and then turns everything off.
-    await page.evaluate((key) => window.bridge.call('chatIgnore', { key, on: true }), bobKey)
-    await both.locator('.tag').waitFor({ state: 'detached' })
+    await here.send({ room: general, text: 'Ask @Bob Tran', mentions: [{ key: bobKey, name: 'Bob Tran' }] })
+    const ask = page.locator('.message', { hasText: 'Ask @Bob Tran' })
+    await ask.locator('.tag').waitFor()
+    await until(() => bob.chats.world.communities.some((c) => c.members.has(ann)), 'bob knows ann')
+    await bob.chatBlock({ key: ann, on: true })
+    await ask.locator('.tag').waitFor({ state: 'detached' })
     await box.click()
     await page.keyboard.type('@')
     await options.first().waitFor()
     assert.deepEqual(await options.locator('span:last-child').allTextContents(), ['Cat Ortiz'])
-    await page.keyboard.press('Backspace')
-    await page.evaluate(() => window.bridge.call('setTakes', { on: false }))
-    await until(async () => !cat.chats.showsTag(catKey, ann), 'cat hears of it')
-    await until(async () => {
-      await box.fill('')
-      await page.keyboard.type('@')
-      return list.getByText('You turned off private messages and tags').isVisible()
-    }, 'the list says why')
-    await shot('7-off')
+    await shot('6-blocked')
     assert.deepEqual(problems, [])
     console.log('Mentions work')
   } finally {

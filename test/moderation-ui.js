@@ -143,7 +143,6 @@ async function main() {
     await page.waitForTimeout(3000) // until the app itself knows that the handover is over
     await page.locator('.row', { hasText: 'General' }).click()
     // What people remove themselves leaves no trace, except in replies.
-    const markers = await page.locator('.conversation .removed-by').count()
     await page.locator('.conversation textarea').fill('Pizza for everyone')
     await page.keyboard.press('Enter')
     const pizza = await until(async () => (await ana.messages({ room })).messages.find((m) => m.text === 'Pizza for everyone'), 'the message arrives')
@@ -156,7 +155,7 @@ async function main() {
     await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
     await row('I am in').getByText('Deleted Message', { exact: true }).waitFor()
     assert.equal(await row('Pizza for everyone').count(), 0)
-    assert.equal(await page.locator('.conversation .removed-by').count(), markers)
+    assert.equal(await page.locator('.conversation .removed-by').count(), 4, 'only what others removed')
     await shot('8-own-removed')
 
     await page.locator('.conversation textarea').fill('Goodbye')

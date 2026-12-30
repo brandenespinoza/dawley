@@ -2108,18 +2108,39 @@ function messageView(where) {
 }
 
 // Only admins and the owner get these markers. They hold nothing of what the message said.
-function removedRow(m, grouped) {
+function removedRow(m, grouped, room) {
   const { name, role, self, ts } = m.removed
+  const notice = h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, self ? 'REMOVED BY USER' : `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`)
+  return bubbleRow(m, { grouped, room, content: [notice, stamp(m)] })
+}
+
+// A message in its bubble: a person's own on the right, everybody else's on the left. The posts of a
+// channel are all on the left and wider, because they are read like a notice board. Between two people
+// it is clear who writes, so only a screen reader gets the name there. `under` goes below the bubble.
+function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
+  const isPost = room.kind === 'channel' && !m.parent
+  const isRight = m.own && !isPost
+  const hasFace = !isRight && room.kind !== 'chat'
+  const kind = (grouped ? ' grouped' : '') + (m.own ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '')
+  const below = under.filter(Boolean)
   return h(
     'article',
-    { class: 'message' + (grouped ? ' grouped' : '') },
-    grouped ? h('span', { class: 'avatar-space' }) : face(m.name, m.from),
-    h('div', { class: 'message-body' }, !grouped && byline(m), h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, self ? 'REMOVED BY USER' : `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`))
+    { class: 'message' + kind, ...props },
+    hasFace && h('button', { type: 'button', class: 'face', tabIndex: -1, 'aria-hidden': 'true', onclick: () => openPerson(m.from, m.name) }, face(m.name, m.from)),
+    h(
+      'div',
+      { class: 'message-body' },
+      // It can have the focus, so that a tap shows the tools where nothing can hover.
+      h('div', { class: 'bubble', tabIndex: -1 }, hasFace && !grouped ? byline(m) : h('span', { class: 'unseen' }, isRight ? 'You' : m.name), content),
+      below.length > 0 && h('div', { class: 'under' }, below),
+      tools && h('div', { class: 'message-tools' }, tools)
+    )
   )
 }
 
-const byline = (m) =>
-  h('div', { class: 'byline' }, nameButton(m.name, m.from), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts)))
+const byline = (m) => h('div', { class: 'byline' }, nameButton(m.name, m.from), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]))
+
+const stamp = (m) => h('small', { class: 'stamp' }, m.edited && h('span', { class: 'edited' }, 'edited '), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts)))
 
 const deleteMessage = (m) =>
   dialog({
@@ -2141,7 +2162,7 @@ function commentsLabel(m) {
 const editLabel = (m) => (!m.files.length ? 'Edit' : m.text ? 'Edit caption' : 'Add a caption')
 
 function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) {
-  if (m.removed) return removedRow(m, grouped)
+  if (m.removed) return removedRow(m, grouped, room)
   const isPrivate = room.kind === 'chat'
   const canReact = !isPrivate || room.canReact
   const canReply = m.parent ? room.comments : room.canPost
@@ -2168,14 +2189,13 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
     document.querySelector('.menu').classList.add('emoji-menu')
   }
 
-  return h(
-    'article',
-    { class: 'message' + (grouped ? ' grouped' : '') + (m.own ? ' own' : ''), oncontextmenu: (e) => !String(getSelection()) && openMenu(e) },
-    grouped ? h('span', { class: 'avatar-space' }) : h('button', { type: 'button', class: 'face', tabIndex: -1, 'aria-hidden': 'true', onclick: () => openPerson(m.from, m.name) }, face(m.name, m.from)),
-    h(
-      'div',
-      { class: 'message-body' },
-      !grouped && byline(m),
+  // The time stands beside the last line of the text, or on a line of its own after anything else.
+  const endsInText = m.text && !m.locked && !m.poll && !m.preview
+  return bubbleRow(m, {
+    grouped,
+    room,
+    oncontextmenu: (e) => !String(getSelection()) && openMenu(e),
+    content: [
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
       m.replyGone && h('div', { class: 'quote' }, m.replyReported ? 'Reply to a message you reported' : 'Reply to a deleted message'),
       m.locked
@@ -2184,17 +2204,20 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
           ? pollCard(m, { api, attempt, face, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
           : [
               ...m.files.map((file, index) => attachment(m, file, index, stick)),
-              m.text && h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited'))
+              m.text && h('div', { class: 'said' }, h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text)), endsInText && stamp(m))
             ],
       m.preview && linkCard(m.preview, () => loadPreview(m)),
+      !endsInText && stamp(m)
+    ].flat(),
+    under: [
       m.reactions.length > 0 &&
         h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
       m.status && h('small', { class: 'sent' }, m.status),
       room.kind === 'channel' && !m.parent && (room.comments || m.comments > 0 || m.removedComments > 0) &&
         h('button', { type: 'button', class: 'comments-link', onclick: () => select(m.room, { kind: 'comments', post: m.id }) }, icon('chat'), commentsLabel(m))
-    ),
-    h('div', { class: 'message-tools' }, canReact && iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu))
-  )
+    ],
+    tools: [canReact && iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu)]
+  })
 }
 
 async function saveFile(m, index, file, tell = toast) {
@@ -2244,7 +2267,12 @@ function attachment(m, file, index, stick) {
   loadContent(m, index).then(
     (url) => {
       const img = h('img', { alt: file.name, onerror: () => stick(() => slot.replaceChildren(chip())) })
-      img.onload = () => stick(() => slot.replaceChildren(h('button', { type: 'button', title: `Open ${file.name}`, 'aria-label': `Open ${file.name}`, onclick: () => viewFile(m, index, file) }, img)))
+      img.onload = () => {
+        // The bubble takes its width from this, and not from how large the picture really is.
+        const { naturalWidth: width, naturalHeight: height } = img
+        if (width) img.style.setProperty('--width', Math.round(width * Math.min(1, 420 / width, 320 / height)) + 'px')
+        stick(() => slot.replaceChildren(h('button', { type: 'button', title: `Open ${file.name}`, 'aria-label': `Open ${file.name}`, onclick: () => viewFile(m, index, file) }, img)))
+      }
       img.src = url
     },
     (err) => stick(() => slot.replaceChildren(chip(), h('small', { class: 'form-error' }, err.message)))

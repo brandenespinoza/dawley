@@ -84,7 +84,7 @@ A device takes over a position only once the message it stands for has arrived t
 
 ## Private messages
 
-Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline or a block. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. **Report** blocks the sender and leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends no report.
+Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. There is no **Report** here, because nobody could act on it. **Block** takes its place.
 
 Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. A message can bring up to 10 pictures and files of up to 20 MB each, once the other person has accepted the request.
 
@@ -245,6 +245,21 @@ Dawley follows the computer until you click the moon or sun at the bottom of the
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
+
+## Blocking somebody
+
+**Block** is on the card about a person and in the menu of a private conversation. It works both ways: the two people are gone for each other, on all their devices.
+
+- **Everything by the other one disappears** in all communities: messages, comments, files, reactions, their picture and their place in the member list. Comments by others on their channel posts go too. For everyone else, nothing changes.
+- **The private conversation is deleted for both**, with its files. This can't be undone. Neither can write to the other.
+- **Their files are erased from your devices**, and are not downloaded again, also not as copies for others.
+- **It makes no difference to posts where one of the two is a mod, an admin or the owner**, because they have to see what goes on, and be seen. That goes by community, and changes when somebody gets or loses such a role. Private messages from them, and by them, can be blocked like any others.
+- **The other person gets no notification, but they can notice.** Their app has to know, to do its part. Mods and admins are not told.
+- The text of posts is hidden, not erased. The history of a community has to be complete on every device, and it is encrypted there. Someone with a modified app could still read it, or keep the private conversation.
+- Votes in polls still count, but without a name. An option that the other one added loses its text.
+- Whoever you blocked is listed under **Blocked people**, in the menu under your own name and in the one of the private messages. Nothing else shows them. After you unblock them, the posts come back for both, and either one can send a new request.
+
+The other person's part works once their app has version 0.4.1 or newer and has been online. The dialog also leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends nothing there.
 
 ## Deleting a community
 

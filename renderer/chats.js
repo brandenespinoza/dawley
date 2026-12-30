@@ -3,15 +3,52 @@
 import { h, iconButton, badge, dialog, menu, when } from './dom.js'
 import { muteButton, muteItems, muteMark } from './mute.js'
 
-// Blocks somebody's private messages after asking, or lets them through again.
+// Nobody can look into private messages, so the app can only block, and say who else can help.
+const outsideHelp = () => [
+  h('p', {}, 'If a child is being abused or exploited, or this is about sexual images of a child, tell the ', h('a', { href: CYBERTIPLINE, target: '_blank', rel: 'noreferrer' }, 'CyberTipline'), ' of the National Center for Missing & Exploited Children in the United States. It opens in your browser. Do not copy or pass on the images.'),
+  h('p', {}, 'If someone is in danger right now, call the police.')
+]
+
+// Blocks somebody after asking, or lets them through again.
 export async function blockPerson(app, { key, name }, on) {
   if (!on) return app.chatBlock({ key, on })
   return dialog({
     title: `Block ${name}?`,
-    body: [h('p', {}, 'Nothing they write to you reaches you, and what they write while blocked does not arrive later either. They are not told. They still see you in communities you are both in.')],
+    body: [
+      h('p', {}, 'You no longer see each other: no posts, files or pictures. This covers all communities, except where one of you is a mod, an admin or the owner.'),
+      h('p', {}, 'Your private conversation and its files are deleted for both of you. This cannot be undone. If you unblock them, only the posts come back. You can do that under Blocked people, in the menu under your name.'),
+      h('p', {}, 'They get no notification, but they can notice. No mod or admin is told.'),
+      ...outsideHelp()
+    ],
     action: 'Block',
     danger: true,
     submit: () => app.chatBlock({ key, on })
+  })
+}
+
+const getHelp = () => dialog({ title: 'Get outside help', body: outsideHelp() })
+
+// Everybody whom this person blocked. Nothing else shows them any more.
+export function showBlocked(app, blocked, attempt) {
+  const none = () => h('p', {}, 'You have not blocked anybody.')
+  const list = h('ul', { class: 'members' }, blocked.map(({ key, name }) => {
+    const button = h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unblock ' + name, onclick: () => unblock() }, 'Unblock')
+    const row = h('li', {}, h('span', { class: 'member-text' }, h('strong', {}, name)), button)
+    const unblock = async () => {
+      button.disabled = true
+      await attempt(blockPerson(app, { key, name }, false).then(() => {
+        row.remove()
+        if (!list.children.length) list.replaceWith(none())
+      }))
+      button.disabled = false
+    }
+    return row
+  }))
+  return dialog({
+    title: 'Blocked people',
+    body: blocked.length
+      ? [h('p', {}, 'After you unblock somebody, you see each other’s posts again. Private messages start anew.'), list, h('button', { type: 'button', class: 'button quiet small', onclick: getHelp }, 'Get outside help')]
+      : [none()]
   })
 }
 
@@ -80,7 +117,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       {
         label: client.requests ? 'Turn off message requests' : 'Allow message requests',
         run: () => (client.requests ? turnOff() : attempt(app.setRequests({ on: true }).then(refresh)))
-      }
+      },
+      { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) }
     ])
 
   const turnOff = () =>
@@ -95,7 +133,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
     client = next
     const isListed = () => client.chats.some((c) => c.key === selected)
     if (known && !isListed()) selected = null // it was deleted, perhaps on another device
-    if (!selected) selected = (client.chats.find((c) => c.status !== 'blocked') || { key: null }).key
+    if (!selected) selected = (client.chats[0] || { key: null }).key
     known = isListed()
     drawList()
     current = selected ? await app.chat({ key: selected, limit: 1 }) : null
@@ -122,7 +160,6 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       ...[
         section('Requests', chats.filter((c) => c.status === 'request')),
         section('Conversations', chats.filter((c) => ['open', 'asked'].includes(c.status))),
-        section('Blocked', chats.filter((c) => c.status === 'blocked')),
         chats.length === 0 && h('p', { class: 'empty' }, 'To write to somebody, open the member list of a community and choose Message.'),
         !client.requests && h('p', { class: 'empty' }, 'Message requests are turned off.')
       ].filter(Boolean)
@@ -159,7 +196,6 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       iconButton('more', 'Manage conversation', (e) =>
         menu(e, [
           status === 'blocked' ? { label: 'Unblock', run: () => block(false) } : { label: 'Block', danger: true, run: () => block(true) },
-          status !== 'none' && { label: 'Report', danger: true, run: report },
           client.chats.some((c) => c.key === key) && { label: 'Delete conversation', danger: true, run: clear }
         ])
       )
@@ -178,45 +214,16 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   const PANELS = {
     request: () => [
       h('p', {}, `${current.name} wants to message you. They are told if you accept, but not if you decline.`),
-      h('div', { class: 'chat-actions' }, button('Accept', () => act(app.chatAccept({ key: selected }))), button('Decline', () => act(app.chatDecline({ key: selected })), 'quiet'), button('Block', () => block(true), 'danger'), button('Report', report, 'danger'))
+      h('div', { class: 'chat-actions' }, button('Accept', () => act(app.chatAccept({ key: selected }))), button('Decline', () => act(app.chatDecline({ key: selected })), 'quiet'), button('Block', () => block(true), 'danger'))
     ],
     asked: () => [h('p', {}, current.canWrite ? `${current.name} has not accepted your request. You can send another message.` : `${current.name} has not accepted your request yet. You can write more once they do.`)],
-    blocked: () => [h('p', {}, `You blocked ${current.name}. Nothing they write reaches you, and they are not told.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Report', report, 'quiet'))],
-    none: () => [h('p', {}, current.canWrite ? `Your first message is a request. You can write more once ${current.name} accepts.` : 'You can only write first to people in your communities.')],
+    blocked: () => [h('p', {}, `You blocked ${current.name}. The conversation is deleted for both of you.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', getHelp, 'quiet'))],
+    none: () => [h('p', {}, current.canWrite ? `Your first message is a request. You can write more once ${current.name} accepts.` : current.apart ? 'You cannot message this person.' : 'You can only write first to people in your communities.')],
     open: () => [!current.hasKeeper && h('p', {}, 'New messages arrive when you are both online.')]
   }
 
   function block(on) {
     return act(blockPerson(app, current, on))
-  }
-
-  // Nobody can look into private messages, so this can only block, and say who else can help.
-  function report() {
-    const { name, status } = current
-    const key = selected
-    const isBlocked = status === 'blocked'
-    return dialog({
-      title: `Report ${name}?`,
-      body: [
-        h('p', {}, 'Private messages are only between the two of you. Nobody else can read them, so no mod or admin can step in.'),
-        !isBlocked && h('p', {}, `This blocks ${name}. They are not told. The conversation stays here under Blocked.`),
-        h('p', {}, 'If this is about sexual images of a child, or a child is being abused or exploited, report it to the CyberTipline of the National Center for Missing & Exploited Children in the United States. Do not copy or pass on the images.'),
-        h('p', {}, 'If someone is in danger right now, call the police.')
-      ].filter(Boolean),
-      action: isBlocked ? 'Continue' : 'Block and continue',
-      danger: !isBlocked,
-      submit: () => (isBlocked ? true : app.chatBlock({ key, on: true }))
-    }).then(async (done) => {
-      await refresh()
-      if (!done) return
-      await dialog({
-        title: isBlocked ? 'Report to the CyberTipline' : `${name} is blocked`,
-        body: [
-          h('p', {}, 'If a child is involved, report what happened on the CyberTipline’s website. It opens in your browser. The app sends nothing there.'),
-          h('a', { class: 'button', href: CYBERTIPLINE, target: '_blank', rel: 'noreferrer' }, 'Open report.cybertip.org')
-        ]
-      })
-    })
   }
 
   function clear() {

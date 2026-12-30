@@ -16,13 +16,39 @@ export async function blockPerson(app, { key, name }, on) {
     title: `Block ${name}?`,
     body: [
       h('p', {}, 'You no longer see each other: no posts, files or pictures. This covers all communities, except where one of you is a mod, an admin or the owner.'),
-      h('p', {}, 'Your private conversation and its files are deleted for both of you. This cannot be undone. If you unblock them, only the posts come back.'),
+      h('p', {}, 'Your private conversation and its files are deleted for both of you. This cannot be undone. If you unblock them, only the posts come back. You can do that under Blocked people, in the menu under your name.'),
       h('p', {}, 'They get no notification, but they can notice. No mod or admin is told.'),
       ...outsideHelp()
     ],
     action: 'Block',
     danger: true,
     submit: () => app.chatBlock({ key, on })
+  })
+}
+
+const getHelp = () => dialog({ title: 'Get outside help', body: outsideHelp() })
+
+// Everybody whom this person blocked. Nothing else shows them any more.
+export function showBlocked(app, blocked, attempt) {
+  const none = () => h('p', {}, 'You have not blocked anybody.')
+  const list = h('ul', { class: 'members' }, blocked.map(({ key, name }) => {
+    const button = h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unblock ' + name, onclick: () => unblock() }, 'Unblock')
+    const row = h('li', {}, h('span', { class: 'member-text' }, h('strong', {}, name)), button)
+    const unblock = async () => {
+      button.disabled = true
+      await attempt(blockPerson(app, { key, name }, false).then(() => {
+        row.remove()
+        if (!list.children.length) list.replaceWith(none())
+      }))
+      button.disabled = false
+    }
+    return row
+  }))
+  return dialog({
+    title: 'Blocked people',
+    body: blocked.length
+      ? [h('p', {}, 'After you unblock somebody, you see each other’s posts again. Private messages start anew.'), list, h('button', { type: 'button', class: 'button quiet small', onclick: getHelp }, 'Get outside help')]
+      : [none()]
   })
 }
 
@@ -35,7 +61,6 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   let current = null // that conversation, without its messages
   let client = null
   let known = false // whether the open conversation was in the list
-  let unblocked = null // stays open once, although its conversation was erased, so that they can write again
 
   const list = h('div', { class: 'sidebar-body' })
   const header = h('header', { class: 'room-header' })
@@ -92,7 +117,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       {
         label: client.requests ? 'Turn off message requests' : 'Allow message requests',
         run: () => (client.requests ? turnOff() : attempt(app.setRequests({ on: true }).then(refresh)))
-      }
+      },
+      { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) }
     ])
 
   const turnOff = () =>
@@ -106,9 +132,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   async function render(next) {
     client = next
     const isListed = () => client.chats.some((c) => c.key === selected)
-    if (known && !isListed() && unblocked !== selected) selected = null // it was deleted, perhaps on another device
-    if (!isListed()) unblocked = null
-    if (!selected) selected = (client.chats.find((c) => c.status !== 'blocked') || { key: null }).key
+    if (known && !isListed()) selected = null // it was deleted, perhaps on another device
+    if (!selected) selected = (client.chats[0] || { key: null }).key
     known = isListed()
     drawList()
     current = selected ? await app.chat({ key: selected, limit: 1 }) : null
@@ -135,7 +160,6 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       ...[
         section('Requests', chats.filter((c) => c.status === 'request')),
         section('Conversations', chats.filter((c) => ['open', 'asked'].includes(c.status))),
-        section('Blocked', chats.filter((c) => c.status === 'blocked')),
         chats.length === 0 && h('p', { class: 'empty' }, 'To write to somebody, open the member list of a community and choose Message.'),
         !client.requests && h('p', { class: 'empty' }, 'Message requests are turned off.')
       ].filter(Boolean)
@@ -145,7 +169,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   }
 
   function row(c) {
-    const text = c.status === 'request' ? 'Wants to message you' : c.status === 'blocked' ? 'You no longer see each other' : c.last ? (c.last.own ? 'You: ' : '') + preview(c.last) : 'No messages yet'
+    const text = c.status === 'request' ? 'Wants to message you' : c.last ? (c.last.own ? 'You: ' : '') + preview(c.last) : 'No messages yet'
     const button = h(
       'button',
       { type: 'button', class: c.key === selected ? 'row chat-row current' : 'row chat-row', 'aria-current': c.key === selected ? 'true' : null, onclick: () => open(c.key) },
@@ -193,13 +217,12 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       h('div', { class: 'chat-actions' }, button('Accept', () => act(app.chatAccept({ key: selected }))), button('Decline', () => act(app.chatDecline({ key: selected })), 'quiet'), button('Block', () => block(true), 'danger'))
     ],
     asked: () => [h('p', {}, current.canWrite ? `${current.name} has not accepted your request. You can send another message.` : `${current.name} has not accepted your request yet. You can write more once they do.`)],
-    blocked: () => [h('p', {}, `You blocked ${current.name}. The conversation is deleted for both of you.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', () => dialog({ title: 'Get outside help', body: outsideHelp() }), 'quiet'))],
+    blocked: () => [h('p', {}, `You blocked ${current.name}. The conversation is deleted for both of you.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', getHelp, 'quiet'))],
     none: () => [h('p', {}, current.canWrite ? `Your first message is a request. You can write more once ${current.name} accepts.` : current.apart ? 'You cannot message this person.' : 'You can only write first to people in your communities.')],
     open: () => [!current.hasKeeper && h('p', {}, 'New messages arrive when you are both online.')]
   }
 
   function block(on) {
-    if (!on) unblocked = selected
     return act(blockPerson(app, current, on))
   }
 

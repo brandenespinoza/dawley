@@ -1,6 +1,6 @@
 import { h, icon, iconButton, badge, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js'
-import { createMailbox, deletePrivate, blockPerson } from './chats.js'
+import { createMailbox, deletePrivate, blockPerson, showBlocked } from './chats.js'
 import { createHome } from './home.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
@@ -1724,6 +1724,7 @@ const accountMenu = (event) =>
     { label: client.hasPicture ? 'Change your picture' : 'Add your picture', run: changePicture },
     client.hasPicture && { label: 'Remove your picture', run: dropPicture },
     { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
+    { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) },
     { label: client.previews ? 'Turn off link previews' : 'Turn on link previews', run: () => switchPreviews(!client.previews) },
     theme !== 'system' && { label: 'Use the computer’s light or dark mode', run: () => setTheme('system') },
     client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }

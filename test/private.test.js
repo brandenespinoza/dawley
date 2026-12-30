@@ -271,7 +271,8 @@ test('all devices of a person have the same conversations', async (t) => {
   await arrives(a2, bob)
   b = await start('bob')
   await a2.chatBlock({ key: bob, on: true })
-  await until(async () => (await chatOf(a, bob)).status === 'blocked', 'blocked on both')
+  await until(async () => (await a.state()).blocked.some((p) => p.name === 'Bob'), 'blocked on both')
+  t.absent(await chatOf(a, bob))
   for (const [p, name] of [[a, 'ann'], [a2, 'ann2']]) {
     t.alike(texts(p, bob), [], 'the conversation is erased')
     await until(() => stored(f, name).length === 0, 'and its files')

@@ -241,11 +241,11 @@ To erase your content when you leave, somebody else has to be online. The app wa
 - **Everything by the other one disappears** in all communities: messages, comments, files, reactions, their picture and their place in the member list. Comments by others on their channel posts go too. For everyone else, nothing changes.
 - **The private conversation is deleted for both**, with its files. This can't be undone. Neither can write to the other.
 - **Their files are erased from your devices**, and are not downloaded again, also not as copies for others.
-- **It makes no difference to posts where one of the two is a mod, an admin or the owner**, because they have to see what goes on, and be seen. That goes by community, and changes when somebody gets or loses such a role. Private messages from them can be blocked like any others.
+- **It makes no difference to posts where one of the two is a mod, an admin or the owner**, because they have to see what goes on, and be seen. That goes by community, and changes when somebody gets or loses such a role. Private messages from them, and by them, can be blocked like any others.
 - **The other person gets no notification, but they can notice.** Their app has to know, to do its part. Mods and admins are not told.
 - The text of posts is hidden, not erased. The history of a community has to be complete on every device, and it is encrypted there. Someone with a modified app could still read it, or keep the private conversation.
 - Votes in polls still count, but without a name. An option that the other one added loses its text.
-- Whoever you blocked is in the private messages, under **Blocked**. After you unblock them, the posts come back for both, and either one can send a new request.
+- Whoever you blocked is listed under **Blocked people**, in the menu under your own name and in the one of the private messages. Nothing else shows them. After you unblock them, the posts come back for both, and either one can send a new request.
 
 The other person's part works once their app has version 0.4.1 or newer and has been online. The dialog also leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends nothing there.
 

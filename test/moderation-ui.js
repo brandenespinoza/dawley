@@ -129,7 +129,8 @@ async function main() {
     await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
     await row('meetup').waitFor({ state: 'detached' })
     await until(async () => (await ana._list('msg/' + post + '/')).length === 0, 'comments are erased')
-    await page.getByText('REMOVED BY USER').waitFor()
+    await page.locator('.conversation').getByText('No messages yet.').waitFor()
+    assert.equal(await page.locator('.removed-by:visible').count(), 0)
 
     // Hand over ownership, then leave with a purge.
     const own = await until(async () => (await ana.state()).members.find((m) => m.name === 'Branden'))
@@ -140,6 +141,22 @@ async function main() {
     await page.locator('.me', { hasText: 'Admin' }).waitFor()
     await page.waitForTimeout(3000) // until the app itself knows that the handover is over
     await page.locator('.row', { hasText: 'General' }).click()
+    // What people remove themselves leaves no trace, except in replies.
+    await page.locator('.conversation textarea').fill('Pizza for everyone')
+    await page.keyboard.press('Enter')
+    const pizza = await until(async () => (await ana.messages({ room })).messages.find((m) => m.text === 'Pizza for everyone'), 'the message arrives')
+    await ana.send({ room, text: 'I am in', reply: pizza.id })
+    await row('I am in').locator('.quote', { hasText: 'Pizza for everyone' }).waitFor()
+    await row('Pizza for everyone').first().hover()
+    await row('Pizza for everyone').first().getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Remove This Post' }).click()
+    assert.equal(await page.locator('dialog').getByText('Admins and the owner see').count(), 0)
+    await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
+    await row('I am in').getByText('Deleted Message', { exact: true }).waitFor()
+    assert.equal(await row('Pizza for everyone').count(), 0)
+    assert.equal(await page.locator('.conversation .removed-by').count(), 4, 'only what others removed')
+    await shot('8-own-removed')
+
     await page.locator('.conversation textarea').fill('Goodbye')
     await page.keyboard.press('Enter')
     await until(async () => (await texts(ana, room)).includes('Goodbye'), 'the message arrives')
@@ -151,12 +168,11 @@ async function main() {
     await shot('5-leave')
     await leave.getByRole('button', { name: 'Leave' }).click()
     await page.getByRole('heading', { name: 'Start a community' }).waitFor()
-    const seen = await until(async () => {
+    await until(async () => {
       const { messages } = await ana.messages({ room })
-      return messages.some((m) => m.from === own.key) && messages
-    }, 'the new owner sees markers')
-    assert.ok(seen.filter((m) => m.from === own.key).every((m) => m.removed.self && !m.text))
-    assert.deepEqual((await texts(dana, room)), ['Who is bringing snacks?'])
+      return !messages.some((m) => m.from === own.key)
+    }, 'the new owner sees no trace either')
+    assert.deepEqual((await texts(dana, room)), ['Who is bringing snacks?', 'I am in'])
 
     assert.deepEqual(problems, [])
     console.log('ok: posts and people can be moderated in the app')

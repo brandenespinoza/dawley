@@ -118,13 +118,65 @@ test('declining, blocking, and turning requests off', async (t) => {
   await has(a, bob, 'changed my mind')
   t.is(a.chat({ key: bob }).status, 'open')
   await a.chatBlock({ key: bob, on: true })
-  await b2.chatSend({ key: ann, text: 'while blocked' })
-  await new Promise((r) => setTimeout(r, 1000))
+  await until(() => b2.chat({ key: ann }).apart, 'bob’s app knows')
+  t.absent(await chatOf(b2, ann))
+  await t.exception(b2.chatSend({ key: ann, text: 'while blocked' }), /cannot message/)
   await t.exception(a.chatSend({ key: bob, text: 'x' }), /Unblock/)
   await a.chatBlock({ key: bob, on: false })
+  await until(() => b2.chat({ key: ann }).canWrite, 'bob can write again')
   await b2.chatSend({ key: ann, text: 'after' })
   await has(a, bob, 'after')
+  t.is(a.chat({ key: bob }).status, 'request', 'it starts anew')
   t.absent(texts(a, bob).includes('while blocked'))
+})
+
+test('people who block each other are gone for each other in communities', async (t) => {
+  const { start, create, join } = await world(t)
+  const host = await start('host')
+  const home = await create(host, 'Home', 'Host')
+  const room = await host.get(home).createRoom({ kind: 'room', name: 'General' })
+  let ann = await start('ann')
+  let bob = await start('bob')
+  const [own, his] = [await join(host, home, ann, 'Ann'), await join(host, home, bob, 'Bob')]
+  await sees(ann, 3)
+  await sees(bob, 3)
+  const posts = async (p, id) => (await p.get(id).messages({ room })).messages.map((m) => m.text).sort()
+  const members = async (p, id) => (await p.get(id).state()).members.map((m) => m.name).sort()
+  for (const [p, id] of [[ann, own], [bob, his]]) await until(async () => (await p.get(id).state()).rooms.length, 'the room arrives')
+  await ann.get(own).send({ room, text: 'by ann' })
+  await bob.get(his).send({ room, text: 'by bob' })
+  for (const [p, id] of [[ann, own], [bob, his], [host, home]]) await until(async () => (await posts(p, id)).length === 2, 'the posts arrive')
+
+  // They never wrote to each other, and bob takes no requests.
+  await bob.setRequests({ on: false })
+  await ann.chatBlock({ key: bob.account.member, on: true })
+  t.alike(await posts(ann, own), ['by ann'])
+  await until(async () => (await posts(bob, his)).join() === 'by bob', 'hidden for bob too')
+  t.alike(await members(ann, own), ['Ann', 'Host'])
+  t.alike(await members(bob, his), ['Bob', 'Host'])
+  t.alike(await posts(host, home), ['by ann', 'by bob'], 'others see both')
+  await bob.stop()
+  bob = await start('bob')
+  t.alike(await posts(bob, his), ['by bob'], 'also after a restart')
+  await ann.chatBlock({ key: bob.account.member, on: false })
+  await until(async () => (await posts(bob, his)).length === 2, 'back for bob')
+  t.is((await posts(ann, own)).length, 2)
+})
+
+test('blocking somebody is no way around their setting for requests', async (t) => {
+  const f = await friends(t)
+  const { a, b, ann, bob } = f
+  await b.setRequests({ on: false })
+  await a.chatBlock({ key: bob, on: true })
+  await until(() => b.chat({ key: ann }).apart, 'bob’s app knows')
+  await a.chatBlock({ key: bob, on: false })
+  await until(() => !b.chat({ key: ann }).apart, 'and that it is over')
+  await a.chatSend({ key: bob, text: 'got you' })
+  await new Promise((r) => setTimeout(r, 1000))
+  t.absent(await chatOf(b, ann))
+  t.is(texts(b, ann).length, 0)
+  await a.chatBlock({ key: bob, on: true })
+  await until(() => b.chat({ key: ann }).apart, 'it still arrives beside a message that does not')
 })
 
 test('deleting a conversation, only here or also what I wrote there', async (t) => {
@@ -235,9 +287,18 @@ test('all devices of a person have the same conversations', async (t) => {
   await arrives(a2, bob)
   b = await start('bob')
   await a2.chatBlock({ key: bob, on: true })
-  await until(async () => (await chatOf(a, bob)).status === 'blocked', 'blocked on both')
+  await until(async () => (await a.state()).blocked.some((p) => p.name === 'Bob'), 'blocked on both')
+  t.absent(await chatOf(a, bob))
+  for (const [p, name] of [[a, 'ann'], [a2, 'ann2']]) {
+    t.alike(texts(p, bob), [], 'the conversation is erased')
+    await until(() => stored(f, name).length === 0, 'and its files')
+  }
+  await until(async () => texts(b, ann).length === 0 && !(await chatOf(b, ann)), 'also from bob')
+  await until(() => stored(f, 'bob').length === 0, 'and his files')
   await a2.chatBlock({ key: bob, on: false })
-  await until(async () => (await chatOf(a, bob)).status === 'open', 'and unblocked')
+  await until(() => a.chat({ key: bob }).status === 'none', 'and unblocked')
+  await until(() => !b.chat({ key: ann }).apart, 'bob can write again')
+  await open({ ...f, b })
 
   const install = a2.account.install
   await a.signOut({ install })
@@ -364,8 +425,6 @@ test('only the two people get a file, and only what belongs to it', async (t) =>
   t.ok(await a.chats.chunkFor(b.account.install, name, 0))
   t.is(await a.chats.chunkFor(b.account.install, name, 2), null)
   t.is(await a.chats.chunkFor(b.account.install, '../../account.json', 0), null)
-  await a.chatBlock({ key: bob, on: true })
-  t.is(await a.chats.chunkFor(b.account.install, name, 0), null)
 
   const { file } = [...b.chats.chats.get(ann).files.values()][0]
   const { parcels } = b.chats
@@ -382,4 +441,8 @@ test('only the two people get a file, and only what belongs to it', async (t) =>
   t.absent(await parcels.put(file, 1, good, yes))
   t.ok(await parcels.put(file, 1, end, yes))
   t.ok(parcels.has(name))
+
+  // Last, because it also erases the file from bob's device.
+  await a.chatBlock({ key: bob, on: true })
+  t.is(await a.chats.chunkFor(b.account.install, name, 0), null)
 })

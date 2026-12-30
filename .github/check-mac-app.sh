@@ -25,6 +25,7 @@ for arch in arm64 x86_64; do lipo "$app/Contents/MacOS/Dawley" -verify_arch "$ar
 node test/installed-ui.js "$app/Contents/MacOS/Dawley"
 node test/installed-pictures-ui.js "$app/Contents/MacOS/Dawley"
 APP="$app/Contents/MacOS/Dawley" node test/private-ui.js
+APP="$app/Contents/MacOS/Dawley" node test/photos-ui.js
 # This one replaces what is in the clipboard.
 [ -z "${CI:-}" ] || APP="$app/Contents/MacOS/Dawley" node test/captions-ui.js
 # This one changes login items and real app data, so only on a machine that is thrown away.

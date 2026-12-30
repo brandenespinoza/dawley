@@ -84,7 +84,14 @@ A device takes over a position only once the message it stands for has arrived t
 
 ## Private messages
 
-Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline or a block. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. **Report** blocks the sender and leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends no report.
+Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline. Someone who was declined or got no answer can ask again after 90 days. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. There is no **Report** here, because nobody could act on it. **Block** takes its place.
+
+**Who can message you privately** is in the menu under your name and in the menu of the private messages. It holds for all your communities and devices:
+
+- **Anyone** in your communities, with a request first. This is the default.
+- **Nobody.** This turns private messages off, for you too. Your conversations are hidden on your devices, not deleted, and come back when you change it. The app of everyone you have a conversation with is told that you don't accept private messages. Somebody who never wrote to you is told when they first try. Nothing about it is in your profile or in a community. A message that was already on its way, or that comes from a version before 0.4.1, stays with its sender and arrives once you turn them on again. Blocks and messages that somebody takes back still come through.
+
+Versions before 0.4.1 could turn off only the requests. Whoever did that keeps it until they choose one of the two.
 
 Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. A message can bring up to 10 pictures and files of up to 20 MB each, once the other person has accepted the request.
 
@@ -208,6 +215,18 @@ Choosing, dropping or pasting files opens a window that shows them, with a field
 
 A caption is the text of the message, so nothing is stored differently. Version 0.3.1 and earlier show it above the files instead of under them.
 
+## Photos
+
+The sender's app prepares photos before they are sent, in rooms, channels, comments, polls and private messages. The window for sending shows the result and its size.
+
+- **Large photos get smaller.** A JPEG or WebP over 1 MB, or a PNG over 3 MB, becomes a JPEG with at most 2560 pixels on its longer side. What is much longer than wide, such as a panorama, keeps 1440 pixels on its shorter side. If that saves less than a fifth, the original is sent.
+- **Photos of iPhones** (HEIC) become a JPEG, so every member sees them on every computer, also with an older version. They also work as an icon or profile picture. HEIC photos that were sent before stay files to save.
+- **The place is left out.** Drawing a photo again drops its hidden details. A small photo that says where it was taken is drawn again for that reason alone.
+- GIFs, other animations and transparent pictures stay as they are. A photo that can't be read is sent as a file.
+- The original can't be sent as a photo. In a ZIP file it stays untouched.
+
+HEIC is read by [libheif](https://github.com/strukturag/libheif), in the WebAssembly build of [libheif-js](https://github.com/catdad-experiments/libheif-js), which works the same on every system. It runs in a worker in the window, and only on photos that the person chose, never on what others send. It has the LGPL license and stays a file of its own in the app, so it can be replaced. It has had security fixes often, so keep it up to date.
+
 ## Pictures
 
 - **Community icon.** Admins and the owner upload, change or remove it under **Community settings**. Every member sees it in their list of communities.
@@ -231,16 +250,33 @@ Dawley follows the computer until you click the moon or sun at the bottom of the
 
 ## Moderating posts and people
 
-- **Removing a message** (**Remove This Post** in its menu), your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Admins and the owner see a marker in its place: "REMOVED BY" with the name and role of whoever removed it, or "REMOVED BY USER" if its author did.
+- **Removing a message** (**Remove This Post** in its menu), your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Replies to it show "Deleted Message".
+- **Your own message** disappears without a trace in the app, for you and for everyone else. The community's records still hold that there was a message by you, but not what it said.
+- **Somebody else's message** leaves a marker that only admins and the owner see: "REMOVED BY" with the name and role of whoever removed it.
 - **Removing a channel post** erases its comments too.
 - **Removing a person** also bans them from this community. They cannot rejoin with any invite code until an admin or the owner chooses **Unban** in the ban list, below the members. After that they need an invite and come back as an ordinary member.
 - **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
 - **Removing everything by someone who is gone** is also possible later, whether they were banned or left by themselves. Admins and the owner find **Remove All (name)'s Posts** in the ban list. Mods, admins and the owner also find it in the menu of any message by that person.
-- **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. Admins and the owner see the same markers as for messages that you delete yourself. Your name stays in the community's records.
+- **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. As with messages that you remove yourself, nobody sees a marker. Your name stays in the community's records.
 - A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone does not affect the invite codes of others. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
+
+## Blocking somebody
+
+**Block** is on the card about a person and in the menu of a private conversation. It works both ways: the two people are gone for each other, on all their devices.
+
+- **Everything by the other one disappears** in all communities: messages, comments, files, reactions, their picture and their place in the member list. Comments by others on their channel posts go too. For everyone else, nothing changes.
+- **The private conversation is deleted for both**, with its files. This can't be undone. Neither can write to the other.
+- **Their files are erased from your devices**, and are not downloaded again, also not as copies for others.
+- **It makes no difference to posts where one of the two is a mod, an admin or the owner**, because they have to see what goes on, and be seen. That goes by community, and changes when somebody gets or loses such a role. Private messages from them, and by them, can be blocked like any others.
+- **The other person gets no notification, but they can notice.** Their app has to know, to do its part. Mods and admins are not told.
+- The text of posts is hidden, not erased. The history of a community has to be complete on every device, and it is encrypted there. Someone with a modified app could still read it, or keep the private conversation.
+- Votes in polls still count, but without a name. An option that the other one added loses its text.
+- Whoever you blocked is listed under **Blocked people**, in the menu under your own name and in the one of the private messages. Nothing else shows them. After you unblock them, the posts come back for both, and either one can send a new request.
+
+The other person's part works once their app has version 0.4.1 or newer and has been online. The dialog also leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends nothing there.
 
 ## Deleting a community
 
@@ -331,7 +367,7 @@ The limits of deleting by hand apply here too, see below.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
 - The name, icon, banner, each section and the order of the sections are saved separately, so admins who change different ones at the same time don't undo each other. If two change the same one, the change that is ordered last stays, and nobody is told. A section that somebody deleted stays deleted.
-- Files can be up to 20 MB each, ten to a message.
+- Files can be up to 20 MB each, ten to a message. A photo can be up to 100 MB if it is under 20 MB once it is smaller.
 - MP4, MOV, M4V and WebM videos play in the app. Which formats inside them work depends on the computer: HEVC, which many iPhones record in, plays on a Mac but not in the Linux build. What does not play can still be saved.
 - A video in a community shows its opening picture before anybody downloads the video. The sender's app makes it, at most 64 KB large, and stores it as one more chunk right after those of the file, so it is erased and passed on with the file. In private messages, each app makes it from the video once that has arrived. Videos sent with version 0.2.1 or earlier show it once they are played.
 - MP3, M4A, AAC, WAV, FLAC, Ogg, Opus and WebM sounds play in the chat, one at a time, and go on while another room or conversation is open. A sound is downloaded only once somebody plays it. In a community, the sender's app reads the title, artist and length and sends them with the message, sealed like the text, and stores the cover like the opening picture of a video. In private messages, each app reads them from the file once that has arrived. Ogg, Opus, WebM, WAV and AAC files show no cover, and the last three no title but the name of the file. Version 0.2.1 and earlier show sounds as files to save.
@@ -372,6 +408,7 @@ npm run test:ui:reports
 npm run test:ui:invites
 npm run test:ui:pictures
 npm run test:ui:sound
+npm run test:ui:photos
 npm run test:ui:previews
 npm run test:ui:available
 npm run test:ui:home

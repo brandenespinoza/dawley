@@ -6,6 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
+const Client = require('../lib/client')
 const { inviteFrom, record, silence, until } = require('./helpers')
 
 const shots = process.argv[2]
@@ -16,6 +17,7 @@ async function main() {
   const testnet = await createTestnet(4)
   const problems = []
   const apps = new Map()
+  let cat = null
   const launch = async (name, scheme = 'light') => {
     const bootstrap = testnet.bootstrap.map((b) => `${b.host}:${b.port}`).join(',')
     const args = [...(process.env.APP ? [] : [root]), '--storage', path.join(dir, name), '--bootstrap', bootstrap]
@@ -213,6 +215,38 @@ async function main() {
     await write(bob, 'Welcome back')
     await reads(ann, 'Welcome back')
 
+    // Ann runs the only community that they share, so she can ignore bob, but not block him.
+    await ann.getByRole('button', { name: 'Manage conversation' }).click()
+    await ann.getByRole('menuitem', { name: 'Ignore' }).waitFor()
+    assert.equal(await ann.getByRole('menuitem', { name: 'Block' }).count(), 0)
+    await shot(ann, '15-menu')
+    await ann.getByRole('menuitem', { name: 'Ignore' }).click()
+    await shot(ann, '16-ignore')
+    await ann.locator('dialog').getByRole('button', { name: 'Ignore' }).click()
+    await ann.getByText('To write to somebody').waitFor()
+    // To bob it looks as if she had turned private messages off.
+    await bob.getByText('Ann Lee doesn’t accept private messages').waitFor()
+    await bob.getByRole('textbox', { name: 'Message' }).waitFor({ state: 'hidden' })
+    await reads(bob, 'Welcome back')
+    await shot(bob, '17-ignored')
+    await ann.getByRole('button', { name: 'Message settings' }).click()
+    await ann.getByRole('menuitem', { name: 'Blocked and ignored people' }).click()
+    await ann.getByRole('button', { name: 'Stop ignoring Bob Ray' }).click()
+    await ann.getByText('You have not blocked or ignored anybody').waitFor()
+    await ann.locator('dialog').getByRole('button', { name: 'Close' }).click()
+    await reads(ann, 'Welcome back')
+    await write(bob, 'Hello again')
+    await reads(ann, 'Hello again')
+
+    // Neither of them runs the second one.
+    cat = new Client(path.join(dir, 'cat'), { bootstrap: testnet.bootstrap, maintainDelay: 300, linger: 300, syncDelay: 50 })
+    cat.on('error', (err) => problems.push(err.message))
+    await cat.open()
+    const garden = await cat.create({ community: 'Rooftop Garden', name: 'Cat Ortiz' })
+    const code = await cat.get(garden).createInvite({ label: 'Test' })
+    for (const page of [ann, bob]) await page.evaluate((invite) => window.bridge.call('join', { invite }), code)
+    await ann.getByText('Also in Maple Street, Rooftop Garden').waitFor()
+
     // Blocking tells nobody, so nothing here is called a report. Its dialog also leads to the CyberTipline in the browser.
     await apps.get('ann').evaluate(({ shell }) => {
       shell.openExternal = async (url) => void (globalThis.opened = url)
@@ -235,14 +269,14 @@ async function main() {
     for (const page of [ann, bob]) assert.equal(await page.locator('.message').count(), 0, 'gone for both')
     await shot(bob, '9-other-side')
     await ann.getByRole('button', { name: 'Message settings' }).click()
-    await ann.getByRole('menuitem', { name: 'Blocked people' }).click()
+    await ann.getByRole('menuitem', { name: 'Blocked and ignored people' }).click()
     await ann.locator('dialog').getByText('Bob Ray').waitFor()
     await shot(ann, '8-blocked')
     await ann.getByRole('button', { name: 'Get outside help' }).click()
     await opensTipline()
     await ann.locator('dialog').last().getByRole('button', { name: 'Close' }).click()
     await ann.getByRole('button', { name: 'Unblock Bob Ray' }).click()
-    await ann.getByText('You have not blocked anybody').waitFor()
+    await ann.getByText('You have not blocked or ignored anybody').waitFor()
     await ann.locator('dialog').getByRole('button', { name: 'Close' }).click()
 
     // The communities still work as before.
@@ -256,6 +290,7 @@ async function main() {
     throw err
   } finally {
     for (const app of apps.values()) await app.close().catch(() => {})
+    if (cat) await cat.close()
     await testnet.destroy()
     fs.rmSync(dir, { recursive: true, force: true })
   }

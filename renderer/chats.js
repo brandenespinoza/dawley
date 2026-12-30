@@ -16,7 +16,7 @@ export async function blockPerson(app, { key, name }, on) {
     title: `Block ${name}?`,
     body: [
       h('p', {}, 'You no longer see each other: no posts, files or pictures. This covers all communities, except where one of you is a mod, an admin or the owner.'),
-      h('p', {}, 'Your private conversation and its files are deleted for both of you. This cannot be undone. If you unblock them, only the posts come back. You can do that under Blocked people, in the menu under your name.'),
+      h('p', {}, 'Your private conversation and its files are deleted for both of you. This cannot be undone. If you unblock them, only the posts come back. You can do that under Blocked and ignored people, in the menu under your name.'),
       h('p', {}, 'They get no notification, but they can notice. No mod or admin is told.'),
       ...outsideHelp()
     ],
@@ -50,27 +50,52 @@ export function chooseWriters(app, { takes, requests }) {
 
 const getHelp = () => dialog({ title: 'Get outside help', body: outsideHelp() })
 
-// Everybody whom this person blocked. Nothing else shows them any more.
-export function showBlocked(app, blocked, attempt) {
-  const none = () => h('p', {}, 'You have not blocked anybody.')
-  const list = h('ul', { class: 'members' }, blocked.map(({ key, name }) => {
-    const button = h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unblock ' + name, onclick: () => unblock() }, 'Unblock')
-    const row = h('li', {}, h('span', { class: 'member-text' }, h('strong', {}, name)), button)
-    const unblock = async () => {
-      button.disabled = true
-      await attempt(blockPerson(app, { key, name }, false).then(() => {
-        row.remove()
-        if (!list.children.length) list.replaceWith(none())
-      }))
-      button.disabled = false
-    }
-    return row
-  }))
+// Ignores somebody after asking, or ends that.
+export async function ignorePerson(app, { key, name }, on) {
+  if (!on) return app.chatIgnore({ key, on })
   return dialog({
-    title: 'Blocked people',
-    body: blocked.length
-      ? [h('p', {}, 'After you unblock somebody, you see each other’s posts again. Private messages start anew.'), list, h('button', { type: 'button', class: 'button quiet small', onclick: getHelp }, 'Get outside help')]
-      : [none()]
+    title: `Ignore ${name}?`,
+    body: [
+      h('p', {}, 'You can no longer send each other private messages. You still see each other’s posts in communities.'),
+      h('p', {}, 'Your private conversation is hidden from you, not deleted. It comes back when you stop ignoring them. You can do that under Blocked and ignored people, in the menu under your name.'),
+      h('p', {}, `${name} is not told that you ignore them. They only see that you don’t accept private messages, as if you had turned them off for everybody. No mod or admin is told.`),
+      ...outsideHelp()
+    ],
+    action: 'Ignore',
+    submit: () => app.chatIgnore({ key, on })
+  })
+}
+
+// Everybody whom this person blocked or ignores. Nothing else shows the blocked ones any more.
+export function showBlocked(app, { blocked, ignored }, attempt) {
+  const none = () => h('p', {}, 'You have not blocked or ignored anybody.')
+  const sections = h('div', { class: 'apart' })
+  const section = (title, note, people, label, end) => {
+    if (!people.length) return
+    const list = h('ul', { class: 'members' }, people.map((who) => {
+      const button = h('button', { type: 'button', class: 'button quiet small', 'aria-label': `${label} ${who.name}`, onclick: () => stop() }, label)
+      const row = h('li', {}, h('span', { class: 'member-text' }, h('strong', {}, who.name)), button)
+      const stop = async () => {
+        button.disabled = true
+        await attempt(end(app, who, false).then(() => {
+          row.remove()
+          if (!list.children.length) el.remove()
+          if (!sections.children.length) sections.replaceChildren(none())
+        }))
+        button.disabled = false
+      }
+      return row
+    }))
+    const el = h('section', {}, h('h3', {}, title), h('p', {}, note), list)
+    sections.append(el)
+  }
+  section('Blocked', 'You don’t see each other at all. After you unblock somebody, the posts come back for both of you. Private messages start anew.', blocked, 'Unblock', blockPerson)
+  section('Ignored', 'You see each other’s posts, but can’t send each other private messages. When you stop ignoring somebody, your conversation comes back.', ignored, 'Stop ignoring', ignorePerson)
+  const any = sections.children.length > 0
+  if (!any) sections.append(none())
+  return dialog({
+    title: 'Blocked and ignored people',
+    body: [sections, any && h('button', { type: 'button', class: 'button quiet small', onclick: getHelp }, 'Get outside help')].filter(Boolean)
   })
 }
 
@@ -93,6 +118,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
 
   // What the message list calls to read and change this conversation. It has the names that the
   // same things have in a community, see workers/main.js.
+  const isLive = (chat) => chat.status === 'open' && chat.takes && !chat.ignored
   const talk = (key) => ({
     async messages({ limit }) {
       const chat = await app.chat({ key, limit })
@@ -109,7 +135,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       }))
       const known = client.chats.find((c) => c.key === key)
       const unread = known && chat.status === 'open' ? known.unread : 0
-      return { messages, more: chat.more, room: { kind: 'chat', canPost: chat.canWrite, canReact: chat.status === 'open' && chat.takes, canAttach: chat.status === 'open' && chat.takes, unread } }
+      return { messages, more: chat.more, room: { kind: 'chat', canPost: chat.canWrite, canReact: isLive(chat), canAttach: isLive(chat), unread } }
     },
     send: ({ text, reply, files }) => app.chatSend({ key, text, reply, files }),
     edit: ({ id, text }) => app.chatEdit({ key, id, text }),
@@ -139,7 +165,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   const settingsMenu = (event) =>
     menu(event, [
       { label: 'Who can message you privately', run: choose },
-      { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) }
+      { label: 'Blocked and ignored people', run: () => showBlocked(app, client, attempt) }
     ])
 
   async function render(next) {
@@ -210,7 +236,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       status === 'open' ? muteButton(name, mute, () => muteItems(mute, setMute)) : '',
       iconButton('more', 'Manage conversation', (e) =>
         menu(e, [
-          status === 'blocked' ? { label: 'Unblock', run: () => block(false) } : { label: 'Block', danger: true, run: () => block(true) },
+          status !== 'blocked' && (current.ignored ? { label: 'Stop ignoring', run: () => ignore(false) } : { label: 'Ignore', run: () => ignore(true) }),
+          status === 'blocked' ? { label: 'Unblock', run: () => block(false) } : current.canBlock && { label: 'Block', danger: true, run: () => block(true) },
           client.chats.some((c) => c.key === key) && { label: 'Delete conversation', danger: true, run: clear }
         ])
       )
@@ -219,7 +246,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
 
   // What to do or to know about the conversation, above the box to write in or in its place.
   function drawPanel() {
-    const parts = !client.takes ? OFF() : !current ? [] : !current.takes ? CLOSED() : PANELS[current.status]()
+    const parts = !client.takes ? OFF() : !current ? [] : isIgnored() ? IGNORED() : !current.takes ? CLOSED() : PANELS[current.status]()
     panel.replaceChildren(...parts.filter(Boolean))
     panel.classList.toggle('alone', !client.takes) // in place of a conversation
     view.el.hidden = !client.takes
@@ -229,11 +256,13 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   const button = (label, run, kind = '') => h('button', { type: 'button', class: 'button ' + kind, onclick: run }, label)
   const act = (promise) => attempt(promise.then(refresh))
   const OFF = () => [h('p', {}, 'You turned off private messages. Nobody can write to you, and your conversations are hidden until you turn them on again.'), h('div', { class: 'chat-actions' }, button('Change', choose))]
+  const isIgnored = () => current.ignored && current.status !== 'blocked'
+  const IGNORED = () => [h('p', {}, `You ignore ${current.name}. You can’t send each other private messages.`), h('div', { class: 'chat-actions' }, button('Stop ignoring', () => ignore(false), 'quiet'))]
   const CLOSED = () => [h('p', {}, `${current.name} doesn’t accept private messages.`)]
   const PANELS = {
     request: () => [
       h('p', {}, `${current.name} wants to message you. They are told if you accept, but not if you decline.`),
-      h('div', { class: 'chat-actions' }, button('Accept', () => act(app.chatAccept({ key: selected }))), button('Decline', () => act(app.chatDecline({ key: selected })), 'quiet'), button('Block', () => block(true), 'danger'))
+      h('div', { class: 'chat-actions' }, button('Accept', () => act(app.chatAccept({ key: selected }))), button('Decline', () => act(app.chatDecline({ key: selected })), 'quiet'), current.canBlock ? button('Block', () => block(true), 'danger') : button('Ignore', () => ignore(true), 'quiet'))
     ],
     asked: () => [h('p', {}, current.canWrite ? `${current.name} has not accepted your request. You can send another message.` : `${current.name} has not accepted your request yet. You can write more once they do.`)],
     blocked: () => [h('p', {}, `You blocked ${current.name}. The conversation is deleted for both of you.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', getHelp, 'quiet'))],
@@ -243,6 +272,10 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
 
   function block(on) {
     return act(blockPerson(app, current, on))
+  }
+
+  function ignore(on) {
+    return act(ignorePerson(app, current, on))
   }
 
   function clear() {

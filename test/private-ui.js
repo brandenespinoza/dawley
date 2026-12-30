@@ -172,7 +172,17 @@ async function main() {
     await bob.locator('dialog').getByRole('button', { name: 'Delete' }).click()
     await ann.locator('.message', { hasText: 'cake' }).waitFor({ state: 'detached' })
 
-    // Blocking tells nobody, so nothing here is called a report. It also leads to the CyberTipline in the browser.
+    await ann.getByRole('button', { name: 'Manage conversation' }).click()
+    await ann.getByRole('menuitem', { name: 'Delete conversation' }).click()
+    await shot(ann, '7-delete')
+    await ann.locator('dialog').getByRole('checkbox').check()
+    await ann.locator('dialog').getByRole('button', { name: 'Delete' }).click()
+    await ann.getByText('To write to somebody').waitFor()
+    await bob.getByText('Reply to a deleted message').waitFor()
+
+    await write(bob, 'One more thing')
+    await reads(ann, 'One more thing')
+    // Blocking tells nobody, so nothing here is called a report. Its dialog also leads to the CyberTipline in the browser.
     await apps.get('ann').evaluate(({ shell }) => {
       shell.openExternal = async (url) => void (globalThis.opened = url)
     })
@@ -195,17 +205,12 @@ async function main() {
     await ann.getByRole('button', { name: 'Get outside help' }).click()
     await opensTipline()
     await ann.locator('dialog').getByRole('button', { name: 'Close' }).click()
+    await bob.getByText('To write to somebody').waitFor()
+    assert.equal(await bob.locator('.message').count(), 0, 'gone for both')
+    await shot(bob, '9-other-side')
     await ann.getByRole('button', { name: 'Unblock' }).click()
+    await ann.getByText('Your first message is a request').waitFor()
     await ann.getByRole('textbox', { name: 'Message' }).waitFor()
-
-    await write(ann, 'Hello again')
-    await ann.getByRole('button', { name: 'Manage conversation' }).click()
-    await ann.getByRole('menuitem', { name: 'Delete conversation' }).click()
-    await shot(ann, '7-delete')
-    await ann.locator('dialog').getByRole('checkbox').check()
-    await ann.locator('dialog').getByRole('button', { name: 'Delete' }).click()
-    await ann.getByText('To write to somebody').waitFor()
-    await bob.getByText('Reply to a deleted message').waitFor()
 
     await ann.getByRole('button', { name: 'Message settings' }).click()
     await ann.getByRole('menuitem', { name: 'Turn off message requests' }).click()

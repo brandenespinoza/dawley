@@ -15,8 +15,9 @@ export async function blockPerson(app, { key, name }, on) {
   return dialog({
     title: `Block ${name}?`,
     body: [
-      h('p', {}, 'Everything they posted disappears for you, in private and in all communities, on all your devices. Their files and your private conversation are erased there. If you unblock them, their posts come back, but the conversation does not.'),
-      h('p', {}, 'Nobody is told, neither they nor any mod or admin. They still see what you post in communities you are both in.'),
+      h('p', {}, 'You no longer see each other: no posts, files or pictures. This covers all communities, except where one of you is a mod, an admin or the owner.'),
+      h('p', {}, 'Your private conversation and its files are deleted for both of you. This cannot be undone. If you unblock them, only the posts come back.'),
+      h('p', {}, 'They get no notification, but they can notice. No mod or admin is told.'),
       ...outsideHelp()
     ],
     action: 'Block',
@@ -144,7 +145,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   }
 
   function row(c) {
-    const text = c.status === 'request' ? 'Wants to message you' : c.status === 'blocked' ? 'Everything by them is hidden' : c.last ? (c.last.own ? 'You: ' : '') + preview(c.last) : 'No messages yet'
+    const text = c.status === 'request' ? 'Wants to message you' : c.status === 'blocked' ? 'You no longer see each other' : c.last ? (c.last.own ? 'You: ' : '') + preview(c.last) : 'No messages yet'
     const button = h(
       'button',
       { type: 'button', class: c.key === selected ? 'row chat-row current' : 'row chat-row', 'aria-current': c.key === selected ? 'true' : null, onclick: () => open(c.key) },
@@ -192,8 +193,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       h('div', { class: 'chat-actions' }, button('Accept', () => act(app.chatAccept({ key: selected }))), button('Decline', () => act(app.chatDecline({ key: selected })), 'quiet'), button('Block', () => block(true), 'danger'))
     ],
     asked: () => [h('p', {}, current.canWrite ? `${current.name} has not accepted your request. You can send another message.` : `${current.name} has not accepted your request yet. You can write more once they do.`)],
-    blocked: () => [h('p', {}, `You blocked ${current.name}. You see nothing they write, and they are not told.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', () => dialog({ title: 'Get outside help', body: outsideHelp() }), 'quiet'))],
-    none: () => [h('p', {}, current.canWrite ? `Your first message is a request. You can write more once ${current.name} accepts.` : 'You can only write first to people in your communities.')],
+    blocked: () => [h('p', {}, `You blocked ${current.name}. The conversation is deleted for both of you.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', () => dialog({ title: 'Get outside help', body: outsideHelp() }), 'quiet'))],
+    none: () => [h('p', {}, current.canWrite ? `Your first message is a request. You can write more once ${current.name} accepts.` : current.apart ? 'You cannot message this person.' : 'You can only write first to people in your communities.')],
     open: () => [!current.hasKeeper && h('p', {}, 'New messages arrive when you are both online.')]
   }
 

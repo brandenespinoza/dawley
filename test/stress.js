@@ -143,7 +143,7 @@ async function round(seed) {
   const keepErrors = ({ name, peer, out }) => {
     for (const err of peer.errors) {
       // It was shut out while it was looking after something.
-      if (out && err.message.startsWith('You are not a member')) continue
+      if (out && /^(You are not a member|Not writable)/.test(err.message)) continue
       errors.push(`${name}: ${err.stack}`)
     }
   }

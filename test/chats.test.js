@@ -81,7 +81,7 @@ test('devices agree, whatever the order in which things arrive', async (t) => {
       const key = other[name]
       const own = chats._messages(chats._chat(key)).filter((m) => m.own)
       const any = chats._messages(chats._chat(key))
-      const step = pick(['send', 'send', 'send', 'edit', 'remove', 'react', 'react', 'clear', 'both', 'read', 'block', 'accept', 'carry', 'carry', 'restart'])
+      const step = pick(['send', 'send', 'send', 'edit', 'remove', 'react', 'react', 'clear', 'both', 'read', 'mute', 'block', 'accept', 'carry', 'carry', 'restart'])
       try {
         if (step === 'send') await chats.send({ key, text: 'text ' + i, reply: any.length && random() > 0.5 ? pick(any).id : undefined })
         if (step === 'edit' && own.length) await chats.edit({ key, id: pick(own).id, text: 'edit ' + i })
@@ -90,6 +90,7 @@ test('devices agree, whatever the order in which things arrive', async (t) => {
         if (step === 'clear' && random() > 0.7) await chats.clear({ key })
         if (step === 'both' && random() > 0.7) await chats.clear({ key, both: true })
         if (step === 'read') await chats.markRead({ key })
+        if (step === 'mute') await chats.setMute({ place: key, on: random() > 0.4, until: random() > 0.5 ? clock.now + Math.floor(random() * 20000) : undefined })
         if (step === 'accept') await chats.accept({ key })
         if (step === 'block' && random() > 0.8) {
           const { status } = chats.chat({ key })
@@ -115,6 +116,42 @@ test('devices agree, whatever the order in which things arrive', async (t) => {
     t.alike(view(all.a2, other.a), view(all.a, other.a), 'both devices of a agree, seed ' + seed)
     t.alike(view(all.b2, other.b), view(all.b, other.b), 'both devices of b agree, seed ' + seed)
     t.alike(all.a2.chats.state(), all.a.chats.state())
+  }
+})
+
+test('what is muted is the same on all devices of a person, and nobody else hears of it', async (t) => {
+  const { all, clock, carry, open, meet } = await setup(t, ['a', 'a2', 'b'])
+  const { a, a2, b } = all
+  const bob = b.account.member
+  const [town, room] = ['1'.repeat(32), '1'.repeat(32) + '/' + '2'.repeat(32)]
+  await a.chats.setMute({ place: town, on: true })
+  await a.chats.setMute({ place: room, on: true, until: clock.now + 5000 })
+  await a.chats.setMute({ place: bob, on: true })
+  await carry()
+  for (const { chats } of [a, a2]) {
+    t.alike(chats.muteOf(town), { until: null })
+    t.alike(chats.muteOf(room), { until: 1e12 + 5000 })
+    t.alike(chats.muteOf(bob), { until: null })
+    t.is(chats.nextUnmute(), 1e12 + 5000)
+  }
+  t.is(b.chats.muteOf(town), null)
+  t.is(b.chats._self.events.size, 0, 'nothing reaches others')
+
+  clock.now += 5000
+  t.is(a2.chats.muteOf(room), null, 'it ends by itself')
+  t.is(a2.chats.nextUnmute(), null)
+  await a2.chats.setMute({ place: town, on: false })
+  await carry()
+  t.is(a.chats.muteOf(town), null, 'the newest decision counts')
+  await a.chats.close()
+  await open('a')
+  await meet()
+  t.is(a.chats.muteOf(town), null)
+  t.alike(a.chats.muteOf(bob), { until: null }, 'it is kept')
+  t.is([...a.chats._self.events.values()].filter((e) => e.t === 'mute').length, 3, 'only the newest is stored')
+
+  for (const args of [{ place: 'x' }, { place: town + '/' }, { place: town, until: -1 }, { place: town, until: 'later' }]) {
+    await t.exception(a.chats.setMute({ on: true, ...args }), /cannot be muted/)
   }
 })
 

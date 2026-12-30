@@ -1,6 +1,7 @@
 // The screen with private messages: the list of conversations, and the one that is open.
 
-import { h, iconButton, dialog, menu, when } from './dom.js'
+import { h, iconButton, badge, dialog, menu, when } from './dom.js'
+import { muteButton, muteItems, muteMark } from './mute.js'
 
 // Blocks somebody's private messages after asking, or lets them through again.
 export async function blockPerson(app, { key, name }, on) {
@@ -140,7 +141,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
         'span',
         { class: 'chat-row-text' },
         h('span', { class: 'row-top' }, h('strong', {}, c.name), h('time', {}, c.last ? when(c.last.ts) : '')),
-        h('span', { class: 'row-bottom' }, h('span', { class: 'row-preview' }, text), c.unread > 0 && h('span', { class: 'unread', 'aria-label': `${c.unread} unread` }, c.unread > 98 ? '99+' : c.unread))
+        h('span', { class: 'row-bottom' }, h('span', { class: 'row-preview' }, text), muteMark(c.name, c.mute), badge(c.unread, !!c.mute))
       )
     )
     button.dataset.chat = c.key
@@ -149,10 +150,12 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
 
   function drawHeader() {
     if (!current) return header.replaceChildren(h('h1', {}, 'Messages'))
-    const { key, name, shared, status } = current
+    const { key, name, shared, status, mute } = current
+    const setMute = (to) => attempt(app.setMute({ chat: key, ...to }))
     header.replaceChildren(
       h('button', { type: 'button', class: 'face', title: 'About ' + name, 'aria-label': 'About ' + name, onclick: () => showPerson(key) }, person(name, key)),
       h('div', { class: 'room-title' }, h('h1', {}, name), h('p', {}, shared.length ? 'Also in ' + shared.join(', ') : 'Not in any of your communities')),
+      status === 'open' ? muteButton(name, mute, () => muteItems(mute, setMute)) : '',
       iconButton('more', 'Manage conversation', (e) =>
         menu(e, [
           status === 'blocked' ? { label: 'Unblock', run: () => block(false) } : { label: 'Block', danger: true, run: () => block(true) },

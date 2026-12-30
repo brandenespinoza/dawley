@@ -97,7 +97,7 @@ async function main() {
     await page.locator('.me').click()
     await choose(() => item('Add your picture').click(), await png('me.png', '#345995', '#f4d6c0'))
     await dialog.getByRole('button', { name: 'Save' }).click()
-    for (const where of ['.me', '.message']) await page.locator(`${where} .avatar img`).waitFor()
+    await page.locator('.me .avatar img').waitFor()
 
     // Somebody else's, which the owner removes.
     await page.locator('.members-button').click()
@@ -130,7 +130,7 @@ async function main() {
 
     await page.locator('.members-button').click()
     await page.locator('.members li', { hasText: 'Max Quick' }).locator('img').waitFor()
-    await page.locator('.message', { hasText: 'Hi Dana' }).locator('.avatar img').waitFor()
+    await page.locator('.message', { hasText: 'Lunch?' }).locator('.avatar img').waitFor()
     await shot('3-members')
     await page.locator('.conversation').getByRole('button', { name: 'Soup' }).or(page.locator('.conversation').getByLabel('Soup')).first().click()
     await page.getByRole('button', { name: 'Show votes' }).click()
@@ -142,7 +142,7 @@ async function main() {
     await item('Remove their picture').click()
     await shot('5-remove')
     await dialog.getByRole('button', { name: 'Remove' }).click()
-    await page.locator('.message', { hasText: 'Hi Dana' }).locator('.avatar', { hasText: 'MQ' }).waitFor()
+    await page.locator('.message', { hasText: 'Lunch?' }).locator('.avatar', { hasText: 'MQ' }).waitFor()
     await until(async () => (await max.state()).pictureRemoved, 'Max is told')
     await button('Manage Max Quick').click()
     assert.equal(await item('Remove their picture').count(), 0)

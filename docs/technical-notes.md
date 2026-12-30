@@ -84,7 +84,14 @@ A device takes over a position only once the message it stands for has arrived t
 
 ## Private messages
 
-Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. There is no **Report** here, because nobody could act on it. **Block** takes its place.
+Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline. Someone who was declined or got no answer can ask again after 90 days. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. There is no **Report** here, because nobody could act on it. **Block** takes its place.
+
+**Who can message you privately** is in the menu under your name and in the menu of the private messages. It holds for all your communities and devices:
+
+- **Anyone** in your communities, with a request first. This is the default.
+- **Nobody.** This turns private messages off, for you too. Your conversations are hidden on your devices, not deleted, and come back when you change it. The app of everyone you have a conversation with is told that you don't accept private messages. Somebody who never wrote to you is told when they first try. Nothing about it is in your profile or in a community. A message that was already on its way, or that comes from a version before 0.4.1, stays with its sender and arrives once you turn them on again. Blocks and messages that somebody takes back still come through.
+
+Versions before 0.4.1 could turn off only the requests. Whoever did that keeps it until they choose one of the two.
 
 Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. A message can bring up to 10 pictures and files of up to 20 MB each, once the other person has accepted the request.
 

@@ -15,7 +15,7 @@ const CLIENT = new Set([
   'state', 'create', 'join', 'link', 'recover', 'leave', 'deleteCommunity', 'forget', 'signOut', 'block', 'setProfile',
   'setPicture', 'setBio', 'person', 'recoveryPhrase', 'confirmPhrase', 'chat', 'chatSend', 'chatEdit', 'chatRemove',
   'chatReact', 'chatAccept', 'chatDecline', 'chatBlock', 'chatClear', 'chatRead', 'chatFile',
-  'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setPreviews', 'setRequests', 'setMute', 'markAllRead'
+  'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setPreviews', 'setRequests', 'setTakes', 'setMute', 'markAllRead'
 ])
 const COMMUNITY = new Set([
   'messages', 'message', 'search', 'markRead', 'send', 'edit', 'remove', 'react', 'createPoll',

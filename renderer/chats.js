@@ -26,6 +26,28 @@ export async function blockPerson(app, { key, name }, on) {
   })
 }
 
+// Lets the person choose whether they take private messages at all.
+export function chooseWriters(app, { takes, requests }) {
+  const choice = (value, label, note, checked) =>
+    h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'writers', value, checked, required: true }), h('span', {}, h('strong', {}, label), h('small', {}, note)))
+  return dialog({
+    title: 'Who can message you privately?',
+    body: [
+      // From before 0.4.1. Neither choice is the same, so the person has to pick one.
+      takes && !requests && h('p', {}, 'You turned off message requests in an earlier version. That stays so until you choose here.'),
+      choice('anyone', 'Anyone', 'People in your communities. The first message is a request, and you decide whether to accept it.', takes && requests),
+      choice('nobody', 'Nobody', 'This turns private messages off, for you too. Your conversations are hidden, not deleted, and come back when you change this. Others see that you don’t accept private messages.', !takes),
+      h('p', {}, 'This is for all your communities and devices.')
+    ].filter(Boolean),
+    action: 'Save',
+    submit: async (data) => {
+      const on = data.get('writers') === 'anyone'
+      if (on && !requests) await app.setRequests({ on })
+      await app.setTakes({ on })
+    }
+  })
+}
+
 const getHelp = () => dialog({ title: 'Get outside help', body: outsideHelp() })
 
 // Everybody whom this person blocked. Nothing else shows them any more.
@@ -87,7 +109,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       }))
       const known = client.chats.find((c) => c.key === key)
       const unread = known && chat.status === 'open' ? known.unread : 0
-      return { messages, more: chat.more, room: { kind: 'chat', canPost: chat.canWrite, canReact: chat.status === 'open', canAttach: chat.status === 'open', unread } }
+      return { messages, more: chat.more, room: { kind: 'chat', canPost: chat.canWrite, canReact: chat.status === 'open' && chat.takes, canAttach: chat.status === 'open' && chat.takes, unread } }
     },
     send: ({ text, reply, files }) => app.chatSend({ key, text, reply, files }),
     edit: ({ id, text }) => app.chatEdit({ key, id, text }),
@@ -112,28 +134,20 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
     return el
   }
 
+  const choose = () => attempt(chooseWriters(app, client).then(refresh))
+
   const settingsMenu = (event) =>
     menu(event, [
-      {
-        label: client.requests ? 'Turn off message requests' : 'Allow message requests',
-        run: () => (client.requests ? turnOff() : attempt(app.setRequests({ on: true }).then(refresh)))
-      },
+      { label: 'Who can message you privately', run: choose },
       { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) }
     ])
 
-  const turnOff = () =>
-    dialog({
-      title: 'Turn off message requests?',
-      body: [h('p', {}, 'People in your communities can no longer ask to message you. They are not told. Conversations you already have go on, and you can still write to others first.')],
-      action: 'Turn off',
-      submit: () => app.setRequests({ on: false })
-    })
-
   async function render(next) {
     client = next
+    if (!client.takes) selected = null
     const isListed = () => client.chats.some((c) => c.key === selected)
     if (known && !isListed()) selected = null // it was deleted, perhaps on another device
-    if (!selected) selected = (client.chats[0] || { key: null }).key
+    if (!selected && client.takes) selected = (client.chats[0] || { key: null }).key
     known = isListed()
     drawList()
     current = selected ? await app.chat({ key: selected, limit: 1 }) : null
@@ -152,7 +166,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   function drawList() {
     const section = (title, chats) => chats.length > 0 && h('section', {}, h('div', { class: 'section-title' }, h('h2', {}, title)), chats.map(row))
     const { chats } = client
-    const drawn = JSON.stringify([selected, chats, client.requests])
+    const drawn = JSON.stringify([selected, chats, client.requests, client.takes])
     if (list.dataset.drawn === drawn) return
     list.dataset.drawn = drawn
     const focused = document.activeElement && document.activeElement.dataset.chat
@@ -160,8 +174,9 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       ...[
         section('Requests', chats.filter((c) => c.status === 'request')),
         section('Conversations', chats.filter((c) => ['open', 'asked'].includes(c.status))),
-        chats.length === 0 && h('p', { class: 'empty' }, 'To write to somebody, open the member list of a community and choose Message.'),
-        !client.requests && h('p', { class: 'empty' }, 'Message requests are turned off.')
+        !client.takes && h('p', { class: 'empty' }, 'Private messages are turned off.'),
+        client.takes && chats.length === 0 && h('p', { class: 'empty' }, 'To write to somebody, open the member list of a community and choose Message.'),
+        client.takes && !client.requests && h('p', { class: 'empty' }, 'New people can’t ask to message you.')
       ].filter(Boolean)
     )
     const again = focused && list.querySelector(`[data-chat="${focused}"]`)
@@ -204,13 +219,17 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
 
   // What to do or to know about the conversation, above the box to write in or in its place.
   function drawPanel() {
-    const parts = current ? PANELS[current.status]() : []
+    const parts = !client.takes ? OFF() : !current ? [] : !current.takes ? CLOSED() : PANELS[current.status]()
     panel.replaceChildren(...parts.filter(Boolean))
+    panel.classList.toggle('alone', !client.takes) // in place of a conversation
+    view.el.hidden = !client.takes
     panel.hidden = panel.children.length === 0
   }
 
   const button = (label, run, kind = '') => h('button', { type: 'button', class: 'button ' + kind, onclick: run }, label)
   const act = (promise) => attempt(promise.then(refresh))
+  const OFF = () => [h('p', {}, 'You turned off private messages. Nobody can write to you, and your conversations are hidden until you turn them on again.'), h('div', { class: 'chat-actions' }, button('Change', choose))]
+  const CLOSED = () => [h('p', {}, `${current.name} doesn’t accept private messages.`)]
   const PANELS = {
     request: () => [
       h('p', {}, `${current.name} wants to message you. They are told if you accept, but not if you decline.`),

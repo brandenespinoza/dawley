@@ -199,6 +199,7 @@ All of that goes away once the message has been on screen, on all their devices,
 
 **Who can't be tagged.** Tags don't work between two people of whom one ignores or blocked the other, or takes private messages from nobody. The name then stays ordinary text:
 
+- Neither is in the list that opens for the other after **@**. For whoever chose "Nobody" it is empty, and says why.
 - What one of them writes about the other links for nobody, and the other isn't told.
 - On the screens of both, no tag of the other one links, whoever wrote it. Everybody else sees tags by others as usual.
 - Whoever chose "Nobody" can't tag anybody either. On their own screen, only their own name stops linking.

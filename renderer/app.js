@@ -2687,14 +2687,14 @@ function composer(where, sent) {
       }
     }
   })
-  // Those whom this person ignores are left out. Whether somebody else can't be tagged is not told.
+  // Only those whom a tag would work with, see lib/chats.js. Nothing says why somebody is missing.
   const tag = (field) =>
     offerPeople(field, {
       face,
       find: () => {
         const at = where()
         if (!at || at.chat || !state.members) return null
-        const people = state.members.filter((m) => m.key !== state.me.key && !client.ignored.some((p) => p.key === m.key))
+        const people = state.members.filter((m) => m.key !== state.me.key && m.canTag)
         return { people, picked, note: !client.takes && 'You turned off private messages and tags, so you can’t tag anybody.' }
       }
     })

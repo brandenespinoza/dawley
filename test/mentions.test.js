@@ -96,6 +96,11 @@ for (const way of ['ignore', 'nobody']) {
     // Bob wants none from Ann, or none at all.
     const set = (on) => (way === 'ignore' ? bob.chatIgnore({ key: ann.key, on }) : bob.setTakes({ on: !on }))
     await set(true)
+    const offered = async (p) => (await p.state({ selected: p.home })).communities[0].members.filter((m) => m.canTag && m.key !== p.key).map((m) => m.name).sort()
+    await until(async () => !(await offered(ann)).includes('Bob'), 'she is not offered him')
+    t.alike(await offered(ann), ['Cat'])
+    t.alike(await offered(bob), way === 'ignore' ? ['Cat'] : [], 'nor he her')
+    if (way === 'ignore') t.alike(await offered(cat), ['Ann', 'Bob'])
     await until(async () => (await seen(ann, old)).length === 0, 'on her screen no tag of him works, whoever wrote it')
     t.is((await ann.here.message(old)).text, 'hey @Bob', 'the name stays as text')
     if (way === 'ignore') t.alike(await seen(cat, old), ['Bob'], 'others see it as usual')

@@ -12,7 +12,7 @@ const deviceName = KINDS[Bare.platform] || 'Computer'
 const options = bootstrap ? { bootstrap: bootstrap.split(',') } : {}
 
 const CLIENT = new Set([
-  'state', 'create', 'join', 'link', 'recover', 'leave', 'forget', 'signOut', 'block', 'setProfile',
+  'state', 'create', 'join', 'link', 'recover', 'leave', 'deleteCommunity', 'forget', 'signOut', 'block', 'setProfile',
   'setPicture', 'setBio', 'person', 'recoveryPhrase', 'confirmPhrase', 'chat', 'chatSend', 'chatEdit', 'chatRemove',
   'chatReact', 'chatAccept', 'chatDecline', 'chatBlock', 'chatClear', 'chatRead', 'chatFile',
   'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setPreviews', 'setRequests', 'setMute', 'markAllRead'

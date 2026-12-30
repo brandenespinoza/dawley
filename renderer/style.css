@@ -75,6 +75,10 @@ textarea[name] { width: 100%; padding: 10px 13px; border: 1px solid var(--edge);
 .code { resize: none; font: 13px/1.5 ui-monospace, Menlo, monospace; word-break: break-all; }
 .check { display: flex; gap: 8px; align-items: center; }
 .check input { accent-color: var(--accent); }
+.choice { display: flex; gap: 12px; align-items: center; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.choice:has(:checked) { border-color: var(--accent); }
+.choice input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
+.choice span { display: grid; gap: 2px; }
 .form-error { color: var(--danger); font-size: 13.5px; }
 .form-error:empty { display: none; }
 form { display: grid; gap: 14px; }

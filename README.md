@@ -90,6 +90,12 @@ Everyone can post in a room. Only admins and the owner post in a channel, and me
 
 Sort them into sections with names of your own, so that a big community stays easy to navigate. And when someone asks for that one study from last month, every room lists its pictures, files and links in one place.
 
+### See it, hear it, read it, right there
+
+A form check, a guided session, a study worth reading: open it without leaving the conversation. Pictures and videos fill the whole window. Audio files play in the message, and keep playing while you read another room. Links show a small preview, so people know what they're clicking.
+
+![A room in Dawley with a video of a squat, an audio track that plays in the message, and a link with a preview of the page](docs/images/media.png)
+
 ### One look, and you're caught up
 
 Click the rat, and Home shows what's new in all your communities and private messages. What needs you comes first: message requests, polls you haven't voted in, and reports you can act on. Answer what matters, mark the rest as read, and get on with your day.
@@ -170,6 +176,7 @@ When things are uncertain, you need to know exactly what you're relying on. Here
 
 - **It resists censorship. It isn't immune to it.** No single company can switch your community off, but a network or a government could still try to block the connections. Members' computers also find each other through a shared public network that this project doesn't run.
 - **It doesn't make you anonymous.** Computers that connect directly can see each other's internet address. If being identified would put you in danger, don't rely on Dawley.
+- **Link previews contact the website.** It sees your internet address when you write a message with a link. You can turn previews off in the menu under your name.
 - **Somebody has to be online.** Messages arrive when a member who has them is connected. To stay reachable around the clock, run an [always-on member](docs/technical-notes.md#keep-an-always-on-peer-running) on a spare computer or small server. It can read everything, so choose a machine you trust.
 - **Files in private messages need you both online.** They wait only on the sender's computer, so you have to be online at the same time at some point. If two networks never allow a direct connection, the text arrives but the files don't.
 - **Private messages leave traces.** The computers that hold one for you can't read it, but they can see who it is for, when it was sent, and internet addresses. Nobody can moderate private messages. **Report** blocks the sender and points to the [CyberTipline](https://report.cybertip.org), where you can report the sexual abuse of a child.

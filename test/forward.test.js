@@ -162,6 +162,41 @@ test('forwards go with a comment, with a purge and with a ban', opts, async (t) 
   t.is((await shown(owner, repairs)).filter((m) => m.removed).length, 1)
 })
 
+test('deleting a room or channel deletes what was forwarded from it', opts, async (t) => {
+  const { community, root } = await setup(t)
+  const [owner, ana, ben] = await community('ana', 'ben')
+  await newRules(owner)
+  const [general, repairs, news] = await rooms(owner, 'General', 'Repairs', 'News')
+  const everyone = [owner, ana, ben]
+  await synced(...everyone)
+  const id = await ana.send({ room: general, text: 'one', files: [file(root)] })
+  const kept = await ana.send({ room: repairs, text: 'kept' })
+  const post = await owner.send({ room: news, text: 'post' })
+  await synced(...everyone)
+  const comment = await ana.send({ room: news, parent: post, text: 'comment' })
+  await synced(...everyone)
+  const copy = await ben.forward({ id, room: repairs })
+  await ben.forward({ id: comment, room: repairs })
+  await ben.forward({ id: kept, room: general })
+  await synced(...everyone)
+  t.alike((await texts(owner, repairs)).sort(), ['comment', 'kept', 'one'])
+  const { files, device } = await owner._stored(copy)
+  const { from, ts } = await owner._stored(id)
+
+  await owner.deleteRoom({ id: general })
+  await synced(...everyone)
+  for (const p of everyone) {
+    t.alike((await shown(p, repairs)).map((m) => m.text).sort(), ['comment', 'kept'], 'without a marker')
+    t.is(await p.originalOf({ id, from, ts }), null, 'so copies in private messages go too')
+    const core = await p._filesOf(device)
+    await until(async () => !(await core.has(files[0].start)), 'the file is erased')
+  }
+  await owner.deleteRoom({ id: news })
+  await synced(...everyone)
+  for (const p of everyone) t.alike((await shown(p, repairs)).map((m) => m.text), ['kept'])
+  for (const p of everyone) t.alike(p.errors || [], [])
+})
+
 test('a forward outlives the time limit of its original, with its files', opts, async (t) => {
   const { community, root } = await setup(t)
   const [owner, ana, ben] = await community('ana', 'ben')

@@ -198,8 +198,8 @@ Opening the list downloads nothing. A picture that is not on this computer yet s
 - **It always shows who wrote the original.** A forward of a forward names the same writer. Nobody can change the words of a forward. If the writer edits the original, its forwards follow.
 - **Never to another community, and nothing out of a private conversation**, not even what was forwarded into it.
 - **"Forwarded from" leads to the original**, for people who are in that community. Others see only the name of the writer.
-- **A forward goes with its original:** when the writer or a mod removes it, when its channel post is removed, and when everything by the writer is erased, because they left or were banned.
-- **A time limit is different.** A forward has the limit of the room or channel that it was sent to, and stays when the original is past its own. Nor does it go when the room of the original is deleted. The writer can still remove it.
+- **A forward goes with its original:** when the writer or a mod removes it, when its channel post is removed, when its room or channel is deleted, and when everything by the writer is erased, because they left or were banned.
+- **A time limit is different.** A forward has the limit of the room or channel that it was sent to, and stays when the original is past its own, also if that room is deleted later. The writer can still remove it.
 - **Removing a forward** leaves the original alone. Whoever may remove the original too finds a checkbox for that, off by default, which also removes all its other forwards.
 - Who blocked the writer, or reported the original, sees no forwards of it.
 

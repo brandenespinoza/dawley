@@ -1907,7 +1907,7 @@ const roomMenu = (event, room, first = []) =>
       run: () =>
         dialog({
           title: `Delete ${room.name}?`,
-          body: [h('p', {}, 'It disappears for everyone, with all its messages and files. This cannot be undone.')],
+          body: [h('p', {}, 'It disappears for everyone, with all its messages and files, and what was forwarded from it. This cannot be undone.')],
           action: 'Delete',
           danger: true,
           submit: () => api.deleteRoom({ id: room.id })

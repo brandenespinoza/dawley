@@ -1,6 +1,6 @@
 import { h, icon, iconButton, badge, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js'
-import { createMailbox, deletePrivate, blockPerson } from './chats.js'
+import { createMailbox, deletePrivate, blockPerson, showBlocked } from './chats.js'
 import { createHome } from './home.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
@@ -951,7 +951,7 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
   const shared = isMe ? [] : about.shared
   const found = shared.map((c) => client.communities.find((o) => o.id === c.id)).filter(Boolean)
   const actions = member ? memberActions(member) : []
-  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label)])
+  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.apart, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label)])
   const old = box.querySelector('.person')
   const place = community + '/' + key
   const isSame = old && old.dataset.place === place
@@ -967,7 +967,7 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
     { class: 'person' },
     isMe ? ownPicture(name, key) : face(name, key),
     isMe ? editable('name', h('h3', {}, name), { label: 'Your name', value: client.name, max: 48, save: (value) => app.setProfile({ name: value }) }) : h('h3', {}, name),
-    inCommunity && h('span', { class: 'role' }, member ? ROLES[member.role] : 'No longer a member'),
+    inCommunity && (member || !about.apart) && h('span', { class: 'role' }, member ? ROLES[member.role] : 'No longer a member'),
     !isMe && bio && h('p', { class: 'bio' }, rich(bio)),
     isMe &&
       editable('bio', bio ? h('p', { class: 'bio' }, rich(bio)) : h('p', { class: 'bio empty' }, inCommunity && state.bioRemoved ? 'Your text was removed from this community by a mod, an admin or the owner. You can write another one.' : 'Add a few words about yourself'), {
@@ -977,7 +977,7 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
         multiline: true,
         save: (value) => app.setBio({ bio: value })
       }),
-    !isMe && about.blocked && h('p', { class: 'bio empty' }, 'You blocked this person.'),
+    !isMe && about.blocked && h('p', { class: 'bio empty' }, 'You blocked this person.' + (member ? ' Here you still see each other, because one of you is a mod, an admin or the owner.' : '')),
     !isMe && h(
       'div',
       { class: 'person-actions' },
@@ -1733,6 +1733,7 @@ const accountMenu = (event) =>
     { label: client.hasPicture ? 'Change your picture' : 'Add your picture', run: changePicture },
     client.hasPicture && { label: 'Remove your picture', run: dropPicture },
     { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
+    { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) },
     { label: client.previews ? 'Turn off link previews' : 'Turn on link previews', run: () => switchPreviews(!client.previews) },
     theme !== 'system' && { label: 'Use the computer’s light or dark mode', run: () => setTheme('system') },
     client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
@@ -2177,7 +2178,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
       { class: 'message-body' },
       !grouped && byline(m),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
-      m.replyGone && h('div', { class: 'quote' }, m.replyReported ? 'Reply to a message you reported' : 'Deleted Message'),
+      m.replyGone && h('div', { class: 'quote' }, m.replyHidden ? 'Reply to a hidden message' : m.replyReported ? 'Reply to a message you reported' : 'Deleted Message'),
       m.locked
         ? h('p', { class: 'locked' }, 'Waiting for the key to this message. It opens once a moderator is online.')
         : m.poll

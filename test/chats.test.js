@@ -97,7 +97,7 @@ test('devices agree, whatever the order in which things arrive', async (t) => {
           await chats.block({ key, on: status !== 'blocked' })
         }
       } catch (err) {
-        if (!/first|not accepted|no longer/.test(err.message)) throw err
+        if (!/first|not accepted|no longer|cannot message/.test(err.message)) throw err
       }
       if (step === 'carry') await carry({ once: true, lose: () => random() > 0.6 })
       if (step === 'restart') {

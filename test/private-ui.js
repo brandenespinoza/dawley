@@ -190,6 +190,7 @@ async function main() {
     await opensTipline()
     await ann.locator('dialog').getByRole('button', { name: 'Block' }).click()
     await ann.getByText('You blocked Bob Ray').waitFor()
+    assert.equal(await ann.locator('.message').count(), 0)
     await shot(ann, '8-blocked')
     await ann.getByRole('button', { name: 'Get outside help' }).click()
     await opensTipline()
@@ -197,6 +198,7 @@ async function main() {
     await ann.getByRole('button', { name: 'Unblock' }).click()
     await ann.getByRole('textbox', { name: 'Message' }).waitFor()
 
+    await write(ann, 'Hello again')
     await ann.getByRole('button', { name: 'Manage conversation' }).click()
     await ann.getByRole('menuitem', { name: 'Delete conversation' }).click()
     await shot(ann, '7-delete')

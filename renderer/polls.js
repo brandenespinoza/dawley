@@ -318,8 +318,9 @@ async function showVotes(m, api, attempt, face) {
         'section',
         { class: 'poll-votes' },
         h('strong', {}, o.text),
-        h('small', {}, plural(o.voters.length + o.erased, 'vote')),
+        h('small', {}, plural(o.voters.length + o.blocked + o.erased, 'vote')),
         h('ul', {}, o.voters.map((v) => h('li', {}, face(v.name, v.key), h('span', {}, v.name), h('small', {}, stamp(v.ts))))),
+        o.blocked > 0 && h('small', {}, `${plural(o.blocked, 'vote')} by people you blocked`),
         o.erased > 0 && h('small', {}, `${plural(o.erased, 'vote')} by people who left and erased their content`)
       )
     )

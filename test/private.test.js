@@ -234,10 +234,26 @@ test('all devices of a person have the same conversations', async (t) => {
   a2 = await start('ann2')
   await arrives(a2, bob)
   b = await start('bob')
+  const room = await a.get(home).createRoom({ kind: 'room', name: 'General' })
+  const inRoom = async (p, id) => (await p.get(id).messages({ room })).messages.map((m) => m.text)
+  await until(async () => (await b.state()).communities[0].rooms?.length, 'the room arrives')
+  await b.get(f.own).send({ room, text: 'in the room' })
+  const home2 = (await a2.state()).communities[0].id
+  for (const [p, id] of [[a, home], [a2, home2]]) await until(async () => (await inRoom(p, id)).length === 1, 'the post arrives')
   await a2.chatBlock({ key: bob, on: true })
   await until(async () => (await chatOf(a, bob)).status === 'blocked', 'blocked on both')
+  for (const [p, name, id] of [[a, 'ann', home], [a2, 'ann2', home2]]) {
+    t.alike(await inRoom(p, id), [], 'their posts are hidden on both')
+    t.alike(texts(p, bob), [], 'the conversation is erased')
+    await until(() => stored(f, name).length === 0, 'and its files')
+  }
+  await a2.stop()
+  a2 = await start('ann2')
+  t.alike(await inRoom(a2, home2), [], 'also after a restart')
   await a2.chatBlock({ key: bob, on: false })
-  await until(async () => (await chatOf(a, bob)).status === 'open', 'and unblocked')
+  await until(() => a.chat({ key: bob }).status === 'open', 'and unblocked')
+  t.alike(await inRoom(a, home), ['in the room'], 'their posts are back')
+  t.alike(texts(a, bob), [], 'the conversation is not')
 
   const install = a2.account.install
   await a.signOut({ install })

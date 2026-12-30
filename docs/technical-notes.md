@@ -84,7 +84,7 @@ A device takes over a position only once the message it stands for has arrived t
 
 ## Private messages
 
-Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline or a block. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. **Block** stops everything the other person writes, and its dialog leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself tells nobody, so there is no **Report** in private messages.
+Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline or a block. Someone who got no answer can ask again after 30 days. Anyone can turn requests off, which does not affect the conversations they have. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. There is no **Report** here, because nobody could act on it. **Block** takes its place.
 
 Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. A message can bring up to 10 pictures and files of up to 20 MB each, once the other person has accepted the request.
 
@@ -233,6 +233,19 @@ Dawley follows the computer until you click the moon or sun at the bottom of the
 - A time limit also deletes the markers, on the day that the message would have expired.
 
 To erase your content when you leave, somebody else has to be online. The app waits until another device has received the request before it wipes yours, and tells you if that is still to come. Members who are offline erase their copies when they are next connected.
+
+## Blocking somebody
+
+**Block** is on the card about a person and in the menu of a private conversation. It is only for you, on all your devices. The other person is not told, and neither is anybody else.
+
+- **Everything they posted disappears for you**, in private and in all communities: messages, comments, files, reactions, their picture and what they say about themselves. Comments by others on their channel posts go too. Their name stays in the member list, so that you can unblock them.
+- **Their files are erased from your devices**, and are not downloaded again, also not as copies for others. The private conversation is erased too, with what you wrote. What was on its way to you does not arrive later.
+- **The text of their posts is hidden, not erased.** The history of a community has to be complete on every device, and it is encrypted there.
+- Their votes in polls still count, but without their name. An option they added loses its text.
+- Mods, admins and the owner still get reports about somebody they blocked, because they have to act on them. The list shows the text, but not the files.
+- They still see what you post. If you unblock them, their posts come back, and files can be downloaded again. The private conversation stays gone.
+
+The dialog also leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends nothing there.
 
 ## Reporting posts and comments
 

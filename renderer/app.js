@@ -968,7 +968,7 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
         multiline: true,
         save: (value) => app.setBio({ bio: value })
       }),
-    !isMe && about.blocked && h('p', { class: 'bio empty' }, 'You blocked this person.'),
+    !isMe && about.blocked && h('p', { class: 'bio empty' }, 'You blocked this person, so you see nothing they post.'),
     !isMe && h(
       'div',
       { class: 'person-actions' },
@@ -2112,7 +2112,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
       { class: 'message-body' },
       !grouped && byline(m),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
-      m.replyGone && h('div', { class: 'quote' }, m.replyReported ? 'Reply to a message you reported' : 'Reply to a deleted message'),
+      m.replyGone && h('div', { class: 'quote' }, m.replyBlocked ? 'Reply to someone you blocked' : m.replyReported ? 'Reply to a message you reported' : 'Reply to a deleted message'),
       m.locked
         ? h('p', { class: 'locked' }, 'Waiting for the key to this message. It opens once a moderator is online.')
         : m.poll

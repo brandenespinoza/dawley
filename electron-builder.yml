@@ -1,6 +1,7 @@
-# Builds the installer. Run `npm run dist:mac` on a Mac.
+# Builds the installers: `npm run dist:mac` on a Mac, and `npm run dist:win` on Windows.
 
-# Permanent: macOS ties permissions and saved settings to it. It must not contain the app's name,
+# Permanent: macOS ties permissions and saved settings to it, and Windows finds the installed copy by it,
+# and ties notifications to it (see also electron/main.js). It must not contain the app's name,
 # which may change, and must stay the same in every version.
 appId: app.p2p-community.desktop
 copyright: ''
@@ -36,4 +37,21 @@ mac:
 
 dmg:
   title: ${productName}
+  artifactName: ${productName}-${version}.${ext}
+
+win:
+  # One download for Intel and AMD, and for Arm. It holds both and installs the right one.
+  target: [{ target: nsis, arch: [x64, arm64] }]
+  icon: build/icon.png
+  files:
+    - '!**/node_modules/**/prebuilds/win32-!(${arch}){,/**}'
+
+# Installs for the person who runs it, in %LOCALAPPDATA%\Programs, without administrator rights. The
+# folder is named after `name` in package.json, which is as permanent as the appId.
+nsis:
+  oneClick: true
+  perMachine: false
+  # What people wrote and joined stays when they uninstall, as on a Mac.
+  deleteAppDataOnUninstall: false
+  differentialPackage: false
   artifactName: ${productName}-${version}.${ext}

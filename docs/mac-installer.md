@@ -5,14 +5,14 @@ GitHub builds the installers, so that each comes from a clean Mac and from exact
 ## Make a release
 
 1. Raise `version` in `package.json` in a pull request (`npm version 0.1.3 --no-git-tag-version`), and update `.github/release-notes.md` if needed. Merge it.
-2. The [Release workflow](../.github/workflows/release.yml) runs all tests on Linux, builds the `.dmg` on a Mac, installs it and tests it on Apple silicon and Intel, and puts it in a draft on the [releases page](https://github.com/brandenespinoza/dawley/releases). If anything fails, there is no draft.
+2. The [Release workflow](../.github/workflows/release.yml) runs all tests on Linux and Windows, builds the `.dmg` on a Mac and the [`.exe` on Windows](windows-installer.md), installs and tests them on each kind of processor, and puts them in a draft on the [releases page](https://github.com/brandenespinoza/dawley/releases). If anything fails, there is no draft.
 3. Sign the draft and publish it, as described in [Releasing a version](updates.md#releasing-a-version). Until then only people who can change the repository see it.
 
 GitHub is sometimes short of Apple silicon machines and then cancels that test after 15 minutes. Open the run under **Actions** and choose **Re-run failed jobs**; it keeps the installer that it built.
 
 If a build failed for a reason outside the code, start the workflow again under **Actions > Release > Run workflow**. It replaces the draft, and never touches a published release.
 
-Pull requests that change the app are built and tested in the same way, without making a draft. Every pull request runs the [tests](../.github/workflows/tests.yml) on Linux. None of this can publish anything or reach a secret, because anyone can open a pull request.
+Pull requests that change the app are built and tested in the same way, without making a draft. Every pull request runs the [tests](../.github/workflows/tests.yml) on Linux and Windows. None of this can publish anything or reach a secret, because anyone can open a pull request.
 
 ## Build it yourself
 

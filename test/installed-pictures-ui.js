@@ -31,7 +31,7 @@ const apps = {},
     const args = ['--storage', path.join(dir, n)]
     if (testnet)
       args.push('--bootstrap', testnet.bootstrap.map((b) => b.host + ':' + b.port).join(','))
-    if (process.getuid() === 0) args.push('--no-sandbox')
+    if (process.getuid && process.getuid() === 0) args.push('--no-sandbox')
     const a = await _electron.launch({ executablePath: exe, args })
     apps[n] = a
     await a.evaluate(({ clipboard }) => {

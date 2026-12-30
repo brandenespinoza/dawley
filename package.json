@@ -67,6 +67,7 @@
     "start": "electron .",
     "peer": "node bin/peer.js",
     "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never",
     "test": "brittle-node test/*.test.js",
     "test:ui": "node test/ui.js",
     "test:ui:communities": "node test/communities-ui.js",

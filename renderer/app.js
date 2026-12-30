@@ -2567,6 +2567,13 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault()
   show(next.id)
 })
+// Files can also be pasted while no field is in use.
+document.addEventListener('paste', (e) => {
+  const box = document.querySelector('.conversation .composer textarea')
+  if (e.defaultPrevented || !e.clipboardData.files.length || !box || !box.offsetParent) return
+  if (document.querySelector('dialog') || e.target.closest('input, textarea')) return
+  box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: e.clipboardData, cancelable: true }))
+})
 document.addEventListener('dragover', (e) => e.preventDefault())
 document.addEventListener('drop', (e) => e.preventDefault())
 window.addEventListener('resize', closeMenu)

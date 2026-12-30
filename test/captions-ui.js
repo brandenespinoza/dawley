@@ -145,10 +145,16 @@ async function main() {
     await copyFiles(app, [morning, notes])
     await paste()
     await drafts.nth(2).getByText('Seed list.txt').waitFor()
-    // So can a picture that is not a file, such as a screenshot.
+    // It also works while no field is in use.
+    await page.keyboard.press('Escape')
+    await closed()
+    await page.evaluate(() => document.activeElement.blur())
+    await paste()
+    await drafts.nth(1).getByText('Seed list.txt').waitFor()
+    // A picture that is not a file can be pasted too, such as a screenshot.
     await app.evaluate(({ clipboard, ClipboardItem, nativeImage }, file) => clipboard.write([new ClipboardItem({ 'image/png': new Blob([nativeImage.createFromPath(file).toPNG()], { type: 'image/png' }) })]), cover)
     await paste()
-    await until(async () => (await drafts.locator('img').count()) === 3, 'everything pasted is shown')
+    await until(async () => (await drafts.locator('img').count()) === 2, 'everything pasted is shown')
     await page.keyboard.press('Escape')
     await closed()
 

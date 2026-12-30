@@ -239,6 +239,7 @@ async function main() {
     console.log('ok: files get one caption, or one each')
   } catch (err) {
     console.error(problems)
+    if (app) console.error('TEMPORARY', await (await app.firstWindow()).evaluate(() => [document.activeElement.outerHTML.slice(0, 200), document.querySelector('dialog')?.outerHTML.slice(0, 3000)]))
     if (app && shots) await (await app.firstWindow()).screenshot({ path: path.join(shots, 'failure.png') }).catch(() => {})
     throw err
   } finally {

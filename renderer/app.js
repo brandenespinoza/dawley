@@ -6,6 +6,7 @@ import { logo } from './logo.js'
 import { linkCard, linkDraft } from './links.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
 import { isSound, readSound, soundCard, soundBar, toggleSound, pauseSound, checkSound, follow, drawPlay } from './sound.js'
+import { sendFiles } from './attach.js'
 import { newPoll, pollCard, endPoll } from './polls.js'
 
 const root = document.getElementById('app')
@@ -2052,6 +2053,8 @@ function commentsLabel(m) {
   return m.removedComments > 0 ? `${label} · ${m.removedComments} removed` : label
 }
 
+const editLabel = (m) => (!m.files.length ? 'Edit' : m.text ? 'Edit caption' : 'Add a caption')
+
 function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) {
   if (m.removed) return removedRow(m, grouped)
   const isPrivate = room.kind === 'chat'
@@ -2064,7 +2067,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
     canReply && { label: 'Reply', run: () => compose.reply(m) },
     !m.locked && m.text && { label: 'Copy text', run: () => window.bridge.copy(m.text) },
     m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
-    m.own && !m.locked && !m.poll && canReply && { label: 'Edit', run: () => compose.edit(m) },
+    m.own && !m.locked && !m.poll && canReply && { label: editLabel(m), run: () => compose.edit(m) },
     !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
     m.canReport && { label: 'Report', danger: true, run: () => report(m) },
     m.canDelete && {
@@ -2094,8 +2097,10 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
         ? h('p', { class: 'locked' }, 'Waiting for the key to this message. It opens once a moderator is online.')
         : m.poll
           ? pollCard(m, { api, attempt, face, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
-          : m.text && h('div', { class: 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited')),
-      !m.poll && m.files.map((file, index) => attachment(m, file, index, stick)),
+          : [
+              ...m.files.map((file, index) => attachment(m, file, index, stick)),
+              m.text && h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text), m.edited && h('small', { class: 'edited' }, ' edited'))
+            ],
       m.preview && linkCard(m.preview, () => loadPreview(m)),
       m.reactions.length > 0 &&
         h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
@@ -2118,6 +2123,7 @@ function viewFile(m, index, file, { load = () => loadContent(m, index), find } =
   if (isVideo(file)) pauseSound()
   openViewer({
     file,
+    caption: m.poll ? '' : m.text,
     about: `${m.name}, ${when(m.ts) === time(m.ts) ? '' : when(m.ts) + ', '}${time(m.ts)}`,
     load,
     save: (tell) => saveFile(m, index, file, tell),
@@ -2328,11 +2334,22 @@ const emblem = (c, name) =>
 
 // ---- Composer ----
 
+// What was dropped or pasted, as { files, errors }.
+async function describe(dropped) {
+  const files = []
+  const errors = []
+  for (const file of dropped) {
+    const { result, error } = await window.bridge.fileInfo(file)
+    if (error !== undefined) errors.push(error)
+    else files.push(result)
+  }
+  return { files, errors }
+}
+
 function composer(where, sent) {
   let place = null
   let reply = null
   let editing = null
-  let files = []
   let busy = false
   let isPrivate = false
   let canAttach = true // not before somebody accepted a request
@@ -2361,15 +2378,12 @@ function composer(where, sent) {
     }
   })
   const context = h('div', { class: 'compose-context', hidden: true })
-  const tray = h('div', { class: 'tray', hidden: true })
   const link = linkDraft({ look: (url) => app.linkPreview({ url }), isOn: () => client.previews && canAttach && !editing })
   const drawLink = () => link.update(input.value)
   const attach = iconButton('clip', 'Attach files', async () => {
     const { result, error } = await window.bridge.pickFiles()
     if (error !== undefined) return toast(error)
-    files.push(...result)
-    drawTray()
-    input.focus()
+    if (result.length) prepare(result)
   })
   const poll = iconButton('poll', 'New poll', async () => {
     const at = where()
@@ -2395,7 +2409,6 @@ function composer(where, sent) {
     },
     context,
     link.el,
-    tray,
     bar,
     closed
   )
@@ -2410,17 +2423,41 @@ function composer(where, sent) {
   async function addFiles(dropped) {
     if (!canAttach) return toast('You can send files once they have accepted your request')
     if (editing) return toast('Finish editing before you attach files')
-    for (const file of dropped) {
-      const { result, error } = await window.bridge.fileInfo(file)
-      if (error !== undefined) toast(error)
-      else files.push(result)
-    }
-    drawTray()
+    const { files, errors } = await describe(dropped)
+    for (const message of errors) toast(message)
+    if (files.length) prepare(files)
   }
 
-  function drawTray() {
-    tray.hidden = files.length === 0
-    tray.replaceChildren(...files.map((f) => h('span', { class: 'chip' }, `${f.name} (${bytes(f.size)})`, iconButton('close', 'Remove ' + f.name, () => ((files = files.filter((x) => x !== f)), drawTray())))))
+  // Shows the files in a window of their own, where they get their captions. What was already written
+  // becomes the first one, and comes back if nothing is sent.
+  async function prepare(files) {
+    const at = where()
+    if (busy || !at || document.querySelector('dialog')) return
+    const written = input.value
+    input.value = ''
+    drawLink()
+    let sentAny = false
+    const left = await sendFiles({
+      files,
+      text: written,
+      pick: async () => unwrap(await window.bridge.pickFiles()),
+      describe,
+      async send({ text, files }) {
+        const to = reply ? reply.id : undefined
+        await apiOf(at).send({ ...at, text, reply: to, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
+        sentAny = true
+        if (place === placeOf(at)) clearContext() // only the first one is the reply
+      }
+    })
+    if (place === placeOf(at)) {
+      input.value = left
+      fit()
+      drawLink()
+      input.focus()
+    } else if (left) drafts.set(placeOf(at), left)
+    if (!sentAny) return
+    await refresh()
+    sent()
   }
 
   function drawTools() {
@@ -2448,22 +2485,20 @@ function composer(where, sent) {
   async function submit() {
     const at = where()
     const text = input.value
-    if (busy || !at || (!text.trim() && !files.length)) return
+    if (busy || !at || (!text.trim() && !(editing && editing.files.length))) return
+    if (editing && at.chat && !text.trim()) return toast('A caption in a private message can be changed, but not removed')
     busy = true
     sendButton.disabled = input.readOnly = true
-    const attached = files // another room can be opened while this waits
     try {
       if (editing) await apiOf(at).edit({ id: editing.id, text })
       else {
         const to = reply ? reply.id : undefined
         const preview = await link.take()
-        await apiOf(at).send({ ...at, text, preview, reply: to, files: at.chat ? attached : await Promise.all(attached.map(withDetails)) })
+        await apiOf(at).send({ ...at, text, preview, reply: to })
       }
       if (place === placeOf(at)) {
         input.value = ''
         link.reset()
-        files = []
-        drawTray()
         clearContext()
       } else drafts.delete(placeOf(at))
       await refresh()
@@ -2489,7 +2524,7 @@ function composer(where, sent) {
       editing = m
       input.value = m.text
       fit()
-      setContext('Edit message', m)
+      setContext(editLabel(m) === 'Edit' ? 'Edit message' : editLabel(m), m)
     },
     update(at, room) {
       isPrivate = !!at && !!at.chat
@@ -2499,8 +2534,6 @@ function composer(where, sent) {
       if (next !== place) {
         if (place) drafts.set(place, editing ? '' : input.value)
         clearContext()
-        files = []
-        drawTray()
         place = next
         input.value = drafts.get(next) || ''
         link.reset()

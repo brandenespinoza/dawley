@@ -79,6 +79,7 @@
     "test:ui:pictures": "node test/pictures-ui.js",
     "test:ui:viewer": "node test/viewer-ui.js",
     "test:ui:previews": "node test/previews-ui.js",
+    "test:ui:captions": "node test/captions-ui.js",
     "test:ui:sound": "node test/sound-ui.js",
     "test:ui:available": "node test/available-ui.js",
     "test:ui:home": "node test/home-ui.js",

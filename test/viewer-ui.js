@@ -33,8 +33,8 @@ async function main() {
         dialog.showOpenDialog = async () => ({ filePaths })
       }, files)
       await page.getByRole('button', { name: 'Attach files' }).click()
-      await page.locator('.chip').nth(files.length - 1).waitFor()
-      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await page.locator('.sending-file').nth(files.length - 1).waitFor()
+      await page.locator('.sending').getByRole('button', { name: 'Send', exact: true }).click()
     }
     // Whether it touches two opposite sides of the space it has, and keeps its shape.
     const fills = async (tag, ratio) => {

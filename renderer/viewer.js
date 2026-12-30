@@ -1,6 +1,6 @@
 // A picture or a video on its own, as large as the window allows, over everything else.
 
-import { h, icon, iconButton } from './dom.js'
+import { h, icon, iconButton, rich } from './dom.js'
 
 export const PICTURES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 export const VIDEOS = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v']
@@ -15,7 +15,7 @@ let isGone = null
 // `about` says who sent it and when. `load` resolves with where its content is, `save` takes a function
 // that tells the person how it went, `gone` resolves with whether it was removed meanwhile, and
 // `find`, if there is one, leads to its message.
-export function openViewer({ file, about, load, save, gone, find }) {
+export function openViewer({ file, caption, about, load, save, gone, find }) {
   if (close) close()
   const status = h('span', { class: 'viewer-status', role: 'status' })
   const stage = h('div', { class: 'viewer-stage' }, h('p', {}, 'Loading…'))
@@ -39,7 +39,8 @@ export function openViewer({ file, about, load, save, gone, find }) {
       iconButton('download', 'Save', () => save((text) => (status.textContent = text))),
       iconButton('close', 'Close', () => el.close())
     ),
-    stage
+    stage,
+    caption && h('div', { class: 'viewer-caption', tabIndex: 0 }, rich(caption))
   )
   const shut = () => el.close()
   close = shut

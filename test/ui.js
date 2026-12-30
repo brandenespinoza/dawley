@@ -120,7 +120,7 @@ async function main() {
       dialog.showOpenDialog = async () => ({ filePaths: [f] })
     }, file)
     await owner.locator('.conversation').getByRole('button', { name: 'Attach files' }).click()
-    await owner.locator('.chip').waitFor()
+    await owner.locator('.sending-file').waitFor()
     await owner.keyboard.press('Enter')
     await ana.locator('.picture img').waitFor()
 

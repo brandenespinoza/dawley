@@ -270,13 +270,26 @@ To erase your content when you leave, somebody else has to be online. The app wa
 - **Everything by the other one disappears** in all communities: messages, comments, files, reactions, their picture and their place in the member list. Comments by others on their channel posts go too. For everyone else, nothing changes.
 - **The private conversation is deleted for both**, with its files. This can't be undone. Neither can write to the other.
 - **Their files are erased from your devices**, and are not downloaded again, also not as copies for others.
-- **It makes no difference to posts where one of the two is a mod, an admin or the owner**, because they have to see what goes on, and be seen. That goes by community, and changes when somebody gets or loses such a role. Private messages from them, and by them, can be blocked like any others.
+- **It makes no difference to posts where one of the two is a mod, an admin or the owner**, because they have to see what goes on, and be seen. That goes by community, and changes when somebody gets or loses such a role. Where that is so in all communities the two share, **Ignore** is offered instead.
 - **The other person gets no notification, but they can notice.** Their app has to know, to do its part. Mods and admins are not told.
 - The text of posts is hidden, not erased. The history of a community has to be complete on every device, and it is encrypted there. Someone with a modified app could still read it, or keep the private conversation.
 - Votes in polls still count, but without a name. An option that the other one added loses its text.
-- Whoever you blocked is listed under **Blocked people**, in the menu under your own name and in the one of the private messages. Nothing else shows them. After you unblock them, the posts come back for both, and either one can send a new request.
+- Whoever you blocked is listed under **Blocked and ignored people**, in the menu under your own name and in the one of the private messages. Nothing else shows them. After you unblock them, the posts come back for both, and either one can send a new request.
 
 The other person's part works once their app has version 0.4.1 or newer and has been online. The dialog also leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends nothing there.
+
+## Ignoring somebody
+
+**Ignore** is the lighter level, in the same places as **Block**. The two can't send each other private messages, but still see each other's posts, files and pictures in communities.
+
+- **The conversation is closed, not deleted.** It is out of sight for whoever ignores the other one, and comes back when that ends.
+- **It is offered in place of Block where blocking would hide nothing:** in a community where one of the two is a mod, an admin or the owner, and in a private conversation if that is so in all communities they share.
+- **The other person can't tell that it is about them.** Their app hears only that this person takes no private messages, in the same words and at the same moment as if "Nobody" were chosen for everybody. While somebody is ignored, changing that setting tells them nothing. Two people who compare what they see can still find out.
+- A request that somebody sent before they were ignored stays unanswered for them, and shows up again when it ends.
+- Unblocking somebody also ends ignoring them.
+- Whoever you ignore is listed under **Blocked and ignored people**.
+
+The decision is only sent to the person's own devices, as `ignore` in `lib/letters.js`. All that depends on it goes through `_stance` in `lib/chats.js`, together with the setting. Anything new that shows whether somebody can be reached has to ask there too, tags for example (#60). A version before 0.4.1 on another device of the same person doesn't know `ignore`, and still accepts messages.
 
 ## Deleting a community
 

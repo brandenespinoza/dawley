@@ -42,6 +42,7 @@ const ICONS = {
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
   edit: 'M4 20h4L19 9l-4-4L4 16z',
   chat: 'M4 5h16v11H9l-5 4z',
+  ignore: 'M8.5 5H20v11h-.5M4 5.5V20l5-4h6M4 4l16 16',
   list: 'M4 6h16M4 12h16M4 18h10',
   poll: 'M5 20V11M12 20V4M19 20v-6',
   check: 'M5 12.5l4.5 4.5L19 7.5',

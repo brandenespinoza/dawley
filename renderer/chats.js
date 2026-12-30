@@ -94,8 +94,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   // What the message list calls to read and change this conversation. It has the names that the
   // same things have in a community, see workers/main.js.
   const talk = (key) => ({
-    async messages({ limit }) {
-      const chat = await app.chat({ key, limit })
+    async messages({ limit, toNew }) {
+      const chat = await app.chat({ key, limit, toNew })
       if (key === selected) current = chat
       const own = chat.messages.filter((m) => m.own)
       const newest = own[own.length - 1]
@@ -109,7 +109,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       }))
       const known = client.chats.find((c) => c.key === key)
       const unread = known && chat.status === 'open' ? known.unread : 0
-      return { messages, more: chat.more, room: { kind: 'chat', canPost: chat.canWrite, canReact: chat.status === 'open' && chat.takes, canAttach: chat.status === 'open' && chat.takes, unread } }
+      return { messages, more: chat.more, firstNew: chat.firstNew, room: { kind: 'chat', canPost: chat.canWrite, canReact: chat.status === 'open' && chat.takes, canAttach: chat.status === 'open' && chat.takes, unread } }
     },
     send: ({ text, reply, files }) => app.chatSend({ key, text, reply, files }),
     edit: ({ id, text }) => app.chatEdit({ key, id, text }),
@@ -269,7 +269,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
     return refresh()
   }
 
-  return { get el() { return el || build() }, render, open, showPerson, talk, selected: () => selected }
+  return { get el() { return el || build() }, arrive: view.arrive, render, open, showPerson, talk, selected: () => selected }
 }
 
 const CYBERTIPLINE = 'https://report.cybertip.org'

@@ -92,6 +92,7 @@
     "test:ui:mute": "node test/mute-ui.js",
     "test:ui:private": "node test/private-ui.js",
     "test:ui:rooms": "node test/rooms-ui.js",
+    "test:ui:unread": "node test/unread-ui.js",
     "test:ui:lost": "node test/lost-ui.js"
   },
   "engines": {

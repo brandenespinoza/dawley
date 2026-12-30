@@ -9,6 +9,7 @@ const Client = require('../lib/client')
 const Community = require('../lib/community')
 const identity = require('../lib/identity')
 const rules = require('../lib/rules')
+const checkRules = require('./same-rules')
 
 async function setup(t) {
   const testnet = await createTestnet(4)
@@ -19,6 +20,7 @@ async function setup(t) {
       for (const peer of open) await peer.close()
       await testnet.destroy()
       fs.rmSync(root, { recursive: true, force: true })
+      await checkRules()
     },
     { order: Infinity }
   )
@@ -40,9 +42,9 @@ async function setup(t) {
     return p
   }
 
-  // A whole device, which can be in several communities.
-  async function client(name, opts = {}) {
-    const p = new Client(path.join(root, name), {
+  // A whole device, which can be in several communities. `App` can be the Client of another version.
+  async function client(name, { App = Client, ...opts } = {}) {
+    const p = new App(path.join(root, name), {
       bootstrap: testnet.bootstrap,
       maintainDelay: 300,
       linger: 300,

@@ -153,6 +153,10 @@ async function main() {
     await row('General').click()
     const jump = page.locator('.mention-jump')
     await jump.waitFor()
+    // The room opens at the first new message, which is that one. So she goes past it before she looks.
+    await page.locator('.unread-line').waitFor()
+    await page.locator('.to-newest').click()
+    await page.locator('.to-newest').waitFor({ state: 'hidden' })
     await page.evaluate(() => ((document.hasFocus = () => true), window.dispatchEvent(new Event('focus'))))
     await until(async () => (await row('General').locator('.unread:not(.at)').count()) === 0, 'the room is read')
     assert.equal(await jump.isVisible(), true, 'but not the mention above')

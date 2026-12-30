@@ -13,6 +13,9 @@ files:
   - lib
   - renderer
   - workers
+  # Of the reader for iPhone photos, only the build that the window uses.
+  - '!**/node_modules/libheif-js/libheif{,/**}'
+  - '!**/node_modules/libheif-js/libheif-wasm/!(libheif-bundle.js|LICENSE)'
   # Native modules ship with builds for every platform.
   - '!**/node_modules/**/prebuilds/!(${platform}-*){,/**}'
 # The backend runs in its own process on Bare, which cannot read files inside an asar archive.

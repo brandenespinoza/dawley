@@ -8,6 +8,10 @@ contextBridge.exposeInMainWorld('bridge', {
   pickFiles: () => ipcRenderer.invoke('pick-files'),
   // The bytes of a file that the person picked, dropped or pasted.
   readFile: (path) => ipcRenderer.invoke('read-file', path),
+  // A new file to send, made from what the person chose.
+  tempFile: (name, type, data) => ipcRenderer.invoke('temp-file', name, type, data),
+  // Erases such a file, or a pasted one, once it is not needed. Others are left alone.
+  forgetFile: (path) => ipcRenderer.invoke('forget-file', path),
   saveFile: (args) => ipcRenderer.invoke('save-file', args),
   // A dropped or pasted file: its path if it is on disk, otherwise a temporary copy.
   fileInfo: async (file) => {

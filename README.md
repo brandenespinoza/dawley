@@ -16,7 +16,7 @@ You spend years building a community. Then the rules change. A policy is rewritt
 
 <div align="center">
 
-**[Download for Mac](https://github.com/brandenespinoza/dawley/releases/latest)** · [Why it holds up](#built-for-when-things-go-wrong) · [How to install it](#install) · [What it can't do](#straight-talk)
+**[Download for Mac or Windows](https://github.com/brandenespinoza/dawley/releases/latest)** · [Why it holds up](#built-for-when-things-go-wrong) · [How to install it](#install) · [What it can't do](#straight-talk)
 
 </div>
 
@@ -66,7 +66,7 @@ Take away the server and you have to replace everything it did: finding people, 
 - **One conversation, no referee.** Dawley weaves all those logs into a single timeline that every member's app works out for itself. Lose your connection, keep writing, and your messages fall into place when you're back.
 - **Rules that run everywhere.** Every member's app checks every action against the same rules. If someone hacks their copy to post in a channel or ban an admin, everyone else's app simply ignores it.
 - **Locks that change.** When someone is banned, the community switches to a new key. They can't read anything sent under it.
-- **Updates that can't be swapped.** The Mac app only installs a new version signed with Dawley's release key. Breaking into the download page isn't enough.
+- **Updates that can't be swapped.** The Mac and Windows apps only install a new version signed with Dawley's release key. Breaking into the download page isn't enough.
 
 ## Freedom needs good management
 
@@ -150,6 +150,19 @@ If macOS asks whether Dawley may find devices on your local network, or whether 
 
 **Updates.** Versions after 0.1.2 update themselves: Dawley downloads a new version and offers to restart. To get from 0.1.2 or earlier to a newer version, quit Dawley, drag the new version onto Applications, and choose **Replace**. macOS will probably ask you to allow it again.
 
+### On Windows
+
+One download works on Intel, AMD and Arm PCs, with Windows 10 or 11 (64-bit).
+
+1. **Download** the `.exe` file from the [latest release](https://github.com/brandenespinoza/dawley/releases/latest). If your browser holds it back because few people have downloaded it, choose to keep it.
+2. **Open it.** Windows may say **Windows protected your PC**. Click **More info**, then **Run anyway**.
+3. **Wait a moment.** It installs without any questions, puts Dawley on your desktop and in the Start menu, and opens it.
+4. **Allow `bare`** when the Windows firewall asks about it. `bare` is the part of Dawley that connects to other members.
+
+**Why the warning?** Dawley has no certificate from a company that Microsoft trusts, so Windows can't check who made it. Only go past the warning for a copy that you got from someone you trust. [Microsoft explains the warning here](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). If **Smart App Control** is on, Windows 11 may not let you open Dawley at all.
+
+**Updates.** Dawley downloads a new version by itself and offers to restart. If you uninstall it, your communities stay on your computer in case you come back.
+
 ### On Linux, or from the source code
 
 You need [Node.js](https://nodejs.org) 22 or later. Choose **Code > Download ZIP** at the top of this page, unpack it, open a terminal in that folder, and run:
@@ -159,7 +172,7 @@ npm install   # only the first time
 npm start
 ```
 
-Windows is untested, and there is no phone app yet.
+There is no phone app yet.
 
 ### Start your community in five minutes
 
@@ -183,7 +196,7 @@ When things are uncertain, you need to know exactly what you're relying on. Here
 - **Deleting has limits.** A removed post disappears from everyone's app, but nobody can take back a copy that someone saved. The encrypted original also stays in the stored history, where a member with a modified app could still read it.
 - **Someone who starts over is a new person.** A banned member could come back with a new identity, if somebody gives them an invite code.
 - **Protect your computer.** Your keys are stored on it without extra encryption, so anyone who gets into it could read your communities and act as you.
-- **It's an early version, and Apple hasn't checked it.** Nobody outside the project has reviewed its security either. macOS warns you the first time you open it.
+- **It's an early version, and neither Apple nor Microsoft has checked it.** Nobody outside the project has reviewed its security either. macOS and Windows warn you the first time you open it.
 - **Downloads and updates come from GitHub.** If GitHub removed them, installed copies would keep working, but new versions would have to reach people another way.
 - **It will change.** A new version may not open communities made with an older one.
 

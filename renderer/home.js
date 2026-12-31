@@ -11,7 +11,7 @@ const NEWS = 6 // how many channels to show the last post of, besides those with
 const RECENT = 4
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-// `go` opens things: chat(key), room(community, id), poll(community, poll), reports(community) and
+// `go` opens things: chat(key), room(community, id), message(community, message), reports(community) and
 // community(id). `counts` says how much is new in a community and in private, as { loud, quiet }. `person` and `emblem`
 // draw faces, `drawPerson` fills a panel with the card about somebody.
 export function createHome({ app, attempt, go, counts, person, emblem, drawPerson, preview, storageBar, updateButton, refresh }) {
@@ -110,6 +110,8 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
     const chats = fits(PRIVATE) ? client.chats.filter((c) => !c.mute) : []
     const waiting = [
       ...chats.filter((c) => c.status === 'request').map((c) => ({ kind: 'request', id: c.key, name: c.name, shared: c.shared })),
+      // Also from muted places.
+      ...shown.flatMap((c) => c.mentions.map((m) => ({ kind: 'mention', in: c.id, community: c.community, where: (c.rooms.find((r) => r.id === m.room) || {}).name, ...m }))).sort((a, b) => a.ts - b.ts),
       ...shown.flatMap((c) => (c.reports && c.reports.length ? [{ kind: 'reports', id: c.id, community: c.community, names: [...new Set(c.reports.flatMap((r) => r.by.map((p) => p.name)))], count: c.reports.length }] : [])),
       ...shown.flatMap((c) => c.openPolls.filter((p) => !isOut(c, p.room)).map((p) => ({ kind: 'poll', in: c.id, community: c.community, where: (c.rooms.find((r) => r.id === p.room) || {}).name, ...p }))).sort((a, b) => (a.closes || Infinity) - (b.closes || Infinity) || b.ts - a.ts)
     ]
@@ -131,11 +133,12 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
     }
   }
 
-  const markAllRead = (fresh) =>
+  const markAllRead = (fresh, waiting) =>
     attempt(
       app
         .markAllRead({
           rooms: fresh.filter((r) => r.in !== PRIVATE).map((r) => ({ community: r.in, room: r.id, id: r.last.id })),
+          mentions: waiting.filter((w) => w.kind === 'mention').map((m) => ({ community: m.in, id: m.id })),
           chats: fresh.filter((r) => r.in === PRIVATE).map((r) => ({ key: r.id, id: r.last.id }))
         })
         .then(refresh)
@@ -147,12 +150,13 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
     const title = community ? community.community : filter === PRIVATE ? 'Private messages' : 'Everything'
     const icons = ready().map((c) => [c.id, c.icon])
     const faces = client.chats.map((c) => c.picture)
-    draw(header, [title, filter, fresh], () => {
+    draw(header, [title, filter, fresh, waiting], () => {
       const count = fresh.reduce((n, r) => n + r.unread, 0)
+      const canMark = count > 0 || waiting.some((w) => w.kind === 'mention')
       return [
         h('div', { class: 'room-title' }, h('h1', {}, title), h('p', {}, count ? `${plural(count, 'new message')} in ${plural(fresh.length, 'place')}` : 'No new messages')),
         community && place(h('button', { type: 'button', class: 'button quiet small', onclick: () => attempt(go.community(filter)) }, 'Open community'), 'open'),
-        count > 0 && place(h('button', { type: 'button', class: 'button quiet small', onclick: () => markAllRead(fresh) }, 'Mark all as read'), 'mark')
+        canMark && place(h('button', { type: 'button', class: 'button quiet small', onclick: () => markAllRead(fresh, waiting) }, 'Mark all as read'), 'mark')
       ]
     })
     // The date, because what was said today is shown with its time.
@@ -194,6 +198,14 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
       action: 'Read request',
       run: () => go.chat(id)
     }),
+    mention: (m) => ({
+      face: person(m.name, m.from),
+      title: `${m.name} mentioned you`,
+      where: [m.where, m.community, when(m.ts)].filter(Boolean).join(', '),
+      text: preview(m),
+      action: 'Show message',
+      run: () => go.message(m.in, m)
+    }),
     // What was reported stays out of it: nobody should have to see it unprepared.
     reports: ({ id, community, names, count }) => ({
       face: h('span', { class: 'avatar flag-face' }, icon('flag')),
@@ -209,7 +221,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
       where: [poll.where, poll.community].filter(Boolean).join(', '),
       text: poll.question,
       action: 'Vote',
-      run: () => go.poll(poll.in, poll)
+      run: () => go.message(poll.in, poll)
     })
   }
 

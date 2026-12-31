@@ -6,9 +6,9 @@ import { isPhoto, shrinkPhoto } from './photos.js'
 import { isSound, readSound } from './sound.js'
 
 // `text` is what was already written. `pick` lets the person choose more files, `describe` does the
-// same for what they drop or paste, and `send` sends one message, { text, files }. Resolves with the
+// same for what they drop or paste, `tag` lets them tag people in a caption, and `send` sends one message, { text, files }. Resolves with the
 // text that was not sent.
-export function sendFiles({ files, text, pick, describe, send }) {
+export function sendFiles({ files, text, tag, pick, describe, send }) {
   let items = []
   let split = false // whether every file has a caption, and a message, of its own
   let busy = false
@@ -20,6 +20,7 @@ export function sendFiles({ files, text, pick, describe, send }) {
   const list = h('div', { class: 'sending-files' })
   const error = h('p', { class: 'form-error', role: 'alert' })
   const box = captionBox('Caption', () => submit())
+  tag(box)
   box.value = text
   const more = iconButton('clip', 'Add more files', () => add(async () => ({ files: await pick(), errors: [] })))
   const button = iconButton('send', 'Send', () => submit(), { class: 'icon-button send' })
@@ -102,6 +103,7 @@ export function sendFiles({ files, text, pick, describe, send }) {
       if (next) next.caption.focus()
       else submit()
     })
+    tag(caption)
     const remove = iconButton('close', 'Remove ' + file.name, () => {
       drop([item])
       if (items.length) focus()

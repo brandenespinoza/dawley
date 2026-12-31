@@ -68,13 +68,13 @@ It joins as a member named "Always-on peer", keeps a copy of every message and f
 
 ## Home
 
-The rat at the top left opens Home: what is new and what waits for you, in all communities and in private. The list on the left narrows it to one community or to private messages. "Waiting for you" has message requests, reports that you can act on, and open polls by others that you have not voted in. A poll without an end is left out after two weeks. Below that are the rooms and conversations with new messages, and the last post of each channel. Home stores nothing of its own. It is drawn from what the other screens use (`renderer/home.js`).
+The rat at the top left opens Home: what is new and what waits for you, in all communities and in private. The list on the left narrows it to one community or to private messages. "Waiting for you" has message requests, messages that mention you, reports that you can act on, and open polls by others that you have not voted in. A poll without an end is left out after two weeks. Below that are the rooms and conversations with new messages, and the last post of each channel. Home stores nothing of its own. It is drawn from what the other screens use (`renderer/home.js`).
 
 **What counts as read.** A message counts as read once it has been on screen in the window that you are using, not when its room is opened. New messages that come in while you read further up stay new. Each room has one position, so everything above the furthest message that you saw counts as read too, also what you skipped with the arrow to the newest message. "Mark all as read" covers what Home showed when you clicked it, and nothing that came later.
 
 **Where new messages start.** A room, a channel or a private conversation opens at a line that says "Unread messages", with a little of what you read before above it. The line stays there while the place is open, also when more arrives, and goes when you come back with nothing new. Without anything new, a place opens at its newest message. It also does in two other cases: if all that is new was written before you joined, and if the first new message is more than 1,000 messages back. Comments have no line, because they are not counted as new. The round button with an arrow leads to the newest message, and shows how many are still new.
 
-**Muting.** The bell above a room, a channel or a private conversation mutes it for an hour, for a day, or until you unmute it. For a whole community, use its menu. A muted place sends no notifications and doesn't count in the number on the app's icon, and its own count turns gray. Home leaves it out, unless you pick the muted community in the list. Votes in your own polls there are silent too. Reports still alert the people who can act on them.
+**Muting.** The bell above a room, a channel or a private conversation mutes it for an hour, for a day, or until you unmute it. For a whole community, use its menu. A muted place sends no notifications and doesn't count in the number on the app's icon, and its own count turns gray. Home leaves it out, unless you pick the muted community in the list. Votes in your own polls there are silent too. Reports still alert the people who can act on them. Messages that mention you still show on Home and beside the name of the room, without a notification.
 
 It goes to all your devices, sealed like a private message to yourself, and nobody else is told (`mute` in `lib/letters.js`). A device with a version before 0.4.0 ignores it, and gets it once it is updated.
 
@@ -186,6 +186,22 @@ Admins choose for each channel whether members can comment. The comments are bel
 - The newest 20 show first, and **Show older comments** gets more.
 - A search result, a report or a poll that leads to a comment opens the comments of its post.
 - Up to version 0.4.0, comments opened in a panel at the side, and a comment could answer another one. Those answers still show what they quote. The community rules still accept them, so people with an older version can keep writing.
+
+## Mentions
+
+Typing **@** in a room, a channel, a comment or a caption offers the members to choose from. The name then links to that person's card, and they hear of it:
+
+- **A notification**, unless the room or the community is muted.
+- **A line in "Waiting for you" on Home**, also from muted places, with a button that leads to the message.
+- **An @ beside the name of the room**, and one in the conversation. A click on either leads to the oldest mention.
+
+All of that goes away once the message has been on screen, on all their devices, or after 30 days. Reading further down in the room is not enough, because the mention can be above that. A member can't tag everybody at once, and there are no tags in polls and private messages.
+
+**Names.** The message says who is meant, so a tag shows the name that the person has now, and it works if two people have the same one. The text has the name as well. Versions before 0.4.1 show that, and tell nobody.
+
+**Blocking.** Two people of whom one blocked the other are not in each other's list after **@**. On their screens, the name of the other one in somebody else's message is only text. Where blocking hides nothing, tags work too, see [Blocking somebody](#blocking-somebody). Who takes private messages makes no difference to tags.
+
+`lib/mentions.js` finds the tags in a text. They are sealed with it, so the community's rules know nothing about them. Each device looks for mentions in the newest 2,000 messages of a room when it starts, and after that in what is new.
 
 ## Pictures, files and links of a room
 
@@ -416,6 +432,7 @@ npm run test:ui:previews
 npm run test:ui:available
 npm run test:ui:home
 npm run test:ui:mute
+npm run test:ui:mentions
 npm run test:ui:private
 npm run test:ui:rooms
 npm run test:ui:lost

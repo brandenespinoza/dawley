@@ -52,6 +52,7 @@ const ICONS = {
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z',
   bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0',
   'bell-off': 'M6 9.5V16.5L4.5 18H17M8.5 6.1A6 6 0 0 1 18 11v3.5M10 20.5a2.2 2.2 0 0 0 4 0M4 4l16 16',
+  at: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM15.5 8.5v5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.5 6.9',
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l2.5 2M9.5 2h5'
 }
 
@@ -85,24 +86,25 @@ export function links(text) {
   })
 }
 
-// Turns **bold**, __italic__, ~~struck~~, `code`, ```blocks``` and links into elements.
-export function rich(text) {
+// Turns **bold**, __italic__, ~~struck~~, `code`, ```blocks``` and links into elements. `tags` does the
+// same for the tags in the rest of the text, see mentions.js.
+export function rich(text, tags = (piece) => [piece]) {
   const out = []
   let at = 0
   for (const m of text.matchAll(TOKENS)) {
-    if (m.index > at) out.push(text.slice(at, m.index))
+    if (m.index > at) out.push(...tags(text.slice(at, m.index)))
     at = m.index + m[0].length
     if (m[1]) out.push(h('pre', {}, m[1].replace(/^\n/, '')))
     else if (m[2]) out.push(h('code', {}, m[2]))
-    else if (m[3]) out.push(h('strong', {}, rich(m[3])))
-    else if (m[4]) out.push(h('em', {}, rich(m[4])))
-    else if (m[5]) out.push(h('s', {}, rich(m[5])))
+    else if (m[3]) out.push(h('strong', {}, rich(m[3], tags)))
+    else if (m[4]) out.push(h('em', {}, rich(m[4], tags)))
+    else if (m[5]) out.push(h('s', {}, rich(m[5], tags)))
     else {
       const url = trimLink(m[6])
       out.push(h('a', { href: url, target: '_blank', rel: 'noreferrer' }, url), m[6].slice(url.length))
     }
   }
-  if (at < text.length) out.push(text.slice(at))
+  if (at < text.length) out.push(...tags(text.slice(at)))
   return out
 }
 

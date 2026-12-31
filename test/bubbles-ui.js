@@ -36,11 +36,13 @@ async function main() {
     const row = (text, where = '.conversation') => page.locator(where + ' .message', { hasText: text })
     // How far a bubble is from both sides of the list.
     const gaps = (message) =>
-      message.evaluate((el) => {
+      until(() => message.evaluate((el) => {
+        // The app draws a message again when the next one comes, so this one can be gone from the list.
+        if (!el.isConnected) return null
         const list = el.closest('.messages').getBoundingClientRect()
         const bubble = el.querySelector('.bubble').getBoundingClientRect()
         return { left: bubble.left - list.left, right: list.right - bubble.right }
-      })
+      }), 'a bubble to measure')
     const isRight = async (message) => {
       await message.waitFor()
       const { left, right } = await gaps(message)

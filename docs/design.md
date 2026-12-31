@@ -5,8 +5,9 @@ How Dawley's screens work, so that a new one fits the others. Every screen has t
 1. **One text is changed where it is. Several fields, or something new, open a window.** A pencil turns the text into a field in the same place, with ✕ and ✓ inside. Enter saves, Escape cancels, and Shift and Enter start a new line in a longer text. The field stays open until one of them is chosen, and what arrives meanwhile leaves it alone. How long the text can be shows only near the limit. Use `editable()` in `renderer/editable.js`, and `redraw()` for the list around it.
 2. **A pencil changes a text, a camera changes a picture, and ⋯ has everything else.** An icon means the same everywhere: the envelope is private messages, the speech bubble is comments. All icons come from `renderer/dom.js`, with one line and one color.
 3. **What can't be undone has words, not just an icon, and asks first.** The button repeats what happens, such as "Remove and ban".
-4. **Nothing is only there on hover, or only in a wide window.** On a touch screen, buttons are at least 42 pixels wide and high.
-5. **The title and the button say what happens.** Text only adds what nobody can see or guess, in one short sentence, or two if it can't be undone. Limits and details go to the [technical notes](technical-notes.md).
+4. **What has an order is dragged into it.** The menu under ⋯ has the same as words, such as "Move up", for a keyboard and a finger.
+5. **Nothing is only there on hover, or only in a wide window.** On a touch screen, buttons are at least 42 pixels wide and high.
+6. **The title and the button say what happens.** Text only adds what nobody can see or guess, in one short sentence, or two if it can't be undone. Limits and details go to the [technical notes](technical-notes.md).
 
 ## Windows and panels
 

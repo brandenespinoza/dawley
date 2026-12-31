@@ -45,8 +45,8 @@ test('admins and the owner put rooms into sections', opts, async (t) => {
   t.is(await sectionOf(mod, repairs), 'The building')
   t.is(await sectionOf(mod, general), 'Neighbors')
 
-  await owner.moveSection({ id: neighbors, by: -1 })
-  await owner.moveSection({ id: neighbors, by: -1 }) // it is the first already
+  await owner.moveSection({ id: neighbors, before: building })
+  await owner.moveSection({ id: neighbors, before: building }) // it is there already
   await owner.renameSection({ id: building, name: 'House' })
   await synced(...all)
   t.alike(await names(mod), ['Neighbors', 'House'])
@@ -83,7 +83,7 @@ test('admins who change the community at once do not undo each other', opts, asy
   await ben.setIcon({ picture })
   await ben.setBanner({ picture })
   await ben.addSection({ name: 'From Ben' })
-  await ben.moveSection({ id: two, by: -2 })
+  await ben.moveSection({ id: two, before: old })
   await ben.deleteSection({ id: one })
   await ana.swarm.resume()
   await synced(...all)
@@ -108,6 +108,68 @@ test('admins who change the community at once do not undo each other', opts, asy
   for (const p of all) t.alike(p.errors, [])
 })
 
+test('rooms, channels and sections can be put in order', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, ana, mod] = await community('ana', 'mod')
+  const all = [owner, ana, mod]
+  await owner.setRole({ key: ana.me, role: 'admin' })
+  await owner.setRole({ key: mod.me, role: 'mod' })
+  const lists = async (p) => {
+    const { groups, sections, rooms } = await p.state()
+    return groups.map((g) => {
+      const { name } = sections.find((s) => s.id === g) || { name: g }
+      return [name, ...rooms.filter((r) => (r.section || r.kind) === g).sort((a, b) => a.place - b.place).map((r) => r.name)].join(' ')
+    })
+  }
+  const same = async (expected) => {
+    await synced(...all)
+    for (const p of all) t.alike(await lists(p), expected)
+  }
+  const make = (name, kind = 'room', section = null) => owner.createRoom({ kind, name, section })
+  const house = await owner.addSection({ name: 'House' })
+  const [a, b, c] = [await make('A'), await make('B'), await make('C')]
+  const news = await make('News', 'channel')
+  await owner.send({ room: a, text: 'Hi' })
+  await same(['House', 'channel News', 'room A C B']) // until somebody moves one, the last active is first
+
+  await ana.moveRoom({ id: b, before: a })
+  await owner.send({ room: c, text: 'Hi' })
+  await same(['House', 'channel News', 'room B A C'])
+  const d = await make('D')
+  await owner.send({ room: d, text: 'Hi' })
+  await same(['House', 'channel News', 'room B A C D']) // what is new comes last
+
+  // Into a section and out of it. Rooms and channels mix there, and everything else about them stays.
+  await owner.editRoom({ id: news, name: 'News', about: 'What is new', comments: false })
+  await owner.moveRoom({ id: news, section: house })
+  await owner.moveRoom({ id: a, section: house, before: news })
+  await same(['House A News', 'channel', 'room B C D'])
+  const { about, comments } = (await ana.state()).rooms.find((r) => r.id === news)
+  t.alike([about, comments], ['What is new', false])
+  await ana.moveRoom({ id: a, section: null })
+  await ana.moveRoom({ id: d, before: b })
+  await same(['House News', 'channel', 'room D B C A'])
+
+  // The places without a section move too, and moving them keeps the order of the rooms.
+  await owner.moveSection({ id: 'room', before: house })
+  await same(['room D B C A', 'House News', 'channel'])
+  await owner.moveSection({ id: 'room' })
+  await owner.moveSection({ id: 'channel', before: 'room' })
+  await owner.addSection({ name: 'Later' })
+  await same(['House News', 'Later', 'channel', 'room D B C A'])
+
+  for (const change of [
+    () => mod.moveRoom({ id: a, before: d }),
+    () => mod.moveSection({ id: 'room', before: house }),
+    () => owner.moveRoom({ id: a, section: 'c'.repeat(32) }),
+    () => owner.moveSection({ id: 'c'.repeat(32) })
+  ]) await t.exception(change())
+  await owner.deleteRoom({ id: b })
+  await owner.deleteSection({ id: house })
+  await same(['Later', 'channel News', 'room D C A'])
+  for (const p of all) t.alike(p.errors, [])
+})
+
 test('the community can be changed before it has the new rules', opts, async (t) => {
   const { peer, member } = await setup(t)
   const owner = await peer('owner', { level: 2 })
@@ -118,7 +180,7 @@ test('the community can be changed before it has the new rules', opts, async (t)
   await synced(owner, ana)
   const id = await ana.addSection({ name: 'One' })
   await ana.addSection({ name: 'Two' })
-  await ana.moveSection({ id, by: 1 })
+  await ana.moveSection({ id })
   await ana.setCommunity({ name: 'Harbor Street' })
   await synced(owner, ana)
   for (const p of [owner, ana]) {

@@ -30,7 +30,7 @@ async function main() {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const item = (name) => page.getByRole('menuitem', { name, exact: true })
     const dialog = page.locator('dialog')
-    const titles = () => page.locator('.sidebar .section-title h2').allTextContents()
+    const titles = () => page.locator('.sidebar .section-title h2:visible').allTextContents()
     const newRoom = async (name) => {
       await dialog.getByLabel('Name', { exact: true }).fill(name)
       await dialog.getByRole('button', { name: 'Create' }).click()
@@ -43,7 +43,6 @@ async function main() {
     await start.getByRole('button', { name: 'Create community' }).click()
     await button('Add to Rooms').click()
     await page.getByRole('menuitem', { name: 'New room' }).click()
-    assert.equal(await dialog.getByLabel('Section').count(), 0, 'no sections to choose from yet')
     await newRoom('General')
 
     // Sections.
@@ -62,9 +61,8 @@ async function main() {
     await building.locator('.row', { hasText: 'Announcements' }).waitFor()
     await page.locator('.row', { hasText: 'General' }).click()
     await button('Manage General').click()
-    await item('Room settings').click()
-    await dialog.getByLabel('Section').selectOption('Neighbors')
-    await dialog.getByRole('button', { name: 'Save' }).click()
+    await item('Move room').click()
+    await item('To Neighbors').click()
     await page.locator('section[aria-label="Neighbors"] .row', { hasText: 'General' }).waitFor()
     assert.deepEqual(await titles(), ['The building', 'Neighbors'])
     await button('Manage Neighbors').click()

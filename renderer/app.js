@@ -3,6 +3,7 @@ import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js
 import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { createHome } from './home.js'
 import { createYou } from './you.js'
+import { arrange } from './arrange.js'
 import { editable, editText, redraw } from './editable.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
@@ -579,6 +580,7 @@ function buildLayout() {
     main: messageView(() => (selected ? { room: selected } : null)),
     side: h('aside', { class: 'side', hidden: true })
   }
+  layout.arranging = arrange(layout.sidebar, { moveRoom, moveSection, done: refresh })
   shell.stage.replaceChildren(
     h(
       'div',
@@ -626,26 +628,26 @@ function renderSidebar() {
       ])
     )
   // Without sections of their own there is always a place for channels and one for rooms, so that
-  // admins find out how to add them.
-  const others = (kind, title, empty) => {
-    const rooms = state.rooms.filter((r) => r.kind === kind && !r.section)
-    if (!rooms.length && state.sections.length) return ''
+  // admins find out how to add them. With sections, an empty one only shows while something is dragged there.
+  const other = (kind, rooms) => {
+    const { name, empty } = GROUPS[kind]
+    const isSpare = !rooms.length && state.sections.length > 0
+    if (isSpare && !state.canRunRooms) return ''
     return h(
       'section',
-      {},
-      h('div', { class: 'section-title' }, h('h2', {}, title), adding(title, null)),
+      { 'data-group': kind, class: isSpare ? 'spare' : '' },
+      h('div', { class: 'section-title', 'data-title': kind, draggable: state.canRunRooms && state.sections.length > 0 }, h('h2', {}, name), adding(name, null)),
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, empty)
     )
   }
-  const section = ({ id, name }) => {
-    const rooms = state.rooms.filter((r) => r.section === id).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'channel' ? -1 : 1))
+  const section = ({ id, name }, rooms) => {
     if (!rooms.length && !state.canRunRooms) return ''
     return h(
       'section',
-      { 'aria-label': name, 'data-key': id },
+      { 'aria-label': name, 'data-key': id, 'data-group': id },
       h(
         'div',
-        { class: 'section-title', 'data-key': 'title' },
+        { class: 'section-title', 'data-key': 'title', 'data-title': id, draggable: state.canRunRooms },
         h('h2', {}, name),
         state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => sectionMenu(e, id), { id: 'section-' + id }),
         adding(name, id)
@@ -653,7 +655,39 @@ function renderSidebar() {
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, 'Nothing here yet.')
     )
   }
-  redraw(layout.sidebar, [...state.sections.map(section), others('channel', 'Channels', 'No channels yet.'), others('room', 'Rooms', 'No rooms yet.')])
+  if (layout.arranging.isDragging()) return // it is drawn afterwards
+  redraw(layout.sidebar, state.groups.map((id) => (GROUPS[id] ? other(id, roomsIn(id)) : section(state.sections.find((s) => s.id === id), roomsIn(id)))))
+}
+
+// Where rooms and channels are listed that are in no section.
+const GROUPS = { channel: { name: 'Channels', empty: 'No channels yet.' }, room: { name: 'Rooms', empty: 'No rooms yet.' } }
+const groupOf = (room) => room.section || room.kind
+const roomsIn = (group) => state.rooms.filter((r) => groupOf(r) === group).sort((a, b) => a.place - b.place)
+// Those in the list, from top to bottom.
+const groupsShown = () => state.groups.filter((id) => !GROUPS[id] || roomsIn(id).length > 0 || !state.sections.length)
+
+function moveRoom(id, group, before) {
+  const seen = [...layout.sidebar.querySelectorAll('[data-group] [data-room]')].map((el) => el.dataset.room)
+  return attempt(api.moveRoom({ id, section: GROUPS[group] ? null : group, before, seen }).then(refresh))
+}
+const moveSection = (id, before) => attempt(api.moveSection({ id, before }).then(refresh))
+
+// The same as dragging, for one step up or down. `ids` are those in the list.
+const steps = (ids, id, move) => {
+  const at = ids.indexOf(id)
+  return [
+    at > 0 && { label: 'Move up', run: () => move(ids[at - 1]) },
+    at < ids.length - 1 && { label: 'Move down', run: () => move(ids[at + 2] || null) }
+  ]
+}
+
+function roomMoves(room) {
+  const here = groupOf(room)
+  const to = (group, name) => group !== here && { label: 'To ' + name, run: () => moveRoom(room.id, group) }
+  return [
+    ...steps(roomsIn(here).map((r) => r.id), room.id, (before) => moveRoom(room.id, here, before)),
+    ...state.groups.map((id) => (GROUPS[id] ? id === room.kind && to(id, GROUPS[id].name) : to(id, state.sections.find((s) => s.id === id).name)))
+  ].filter(Boolean)
 }
 
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -676,6 +710,9 @@ function roomRow(room) {
       class: 'row room-row' + (room.id === selected ? ' current' : '') + (room.unread > 0 && !isQuiet(state, room) ? ' new' : ''),
       title: last ? `${last.own ? 'You' : last.name}: ${preview(last)} (${when(last.ts)})` : room.about || 'No messages yet',
       'aria-current': room.id === selected ? 'true' : null,
+      'data-room': room.id,
+      'data-kind': room.kind,
+      draggable: state.canRunRooms,
       onclick: () => select(room.id),
       oncontextmenu: (e) => roomMenu(e, room, roomMuteItems(room))
     },
@@ -1675,15 +1712,13 @@ function renameSection(id, name) {
 }
 
 function sectionMenu(event, id) {
-  const at = state.sections.findIndex((s) => s.id === id)
-  const { name } = state.sections[at]
+  const { name } = state.sections.find((s) => s.id === id)
   menu(event, [
     {
       label: 'Rename section',
       run: () => renameSection(id, name)
     },
-    at > 0 && { label: 'Move up', run: () => attempt(api.moveSection({ id, by: -1 })) },
-    at < state.sections.length - 1 && { label: 'Move down', run: () => attempt(api.moveSection({ id, by: 1 })) },
+    ...steps(groupsShown(), id, (before) => moveSection(id, before)),
     {
       label: 'Delete section',
       danger: true,
@@ -1703,6 +1738,7 @@ const roomMenu = (event, room, first = []) =>
   menu(event, [
     ...first,
     state.canRunRooms && { label: settingsOf(room.kind), run: () => editRoom(room.kind, room) },
+    state.canRunRooms && roomMoves(room).length > 0 && { label: 'Move ' + room.kind, items: roomMoves(room) },
     state.canRunRooms && {
       label: `Delete ${room.kind}`,
       danger: true,
@@ -1750,7 +1786,7 @@ const confirmKeep = (keep, count) =>
 
 const settingsOf = (kind) => (kind === 'channel' ? 'Channel settings' : 'Room settings')
 
-async function editRoom(kind, room, section = room ? room.section : null) {
+async function editRoom(kind, room, section = null) {
   const limit = keepFields(room && room.keep)
   const id = await dialog({
     title: room ? settingsOf(kind) : `New ${kind}`,
@@ -1758,8 +1794,6 @@ async function editRoom(kind, room, section = room ? room.section : null) {
       !room && h('p', {}, kind === 'channel' ? 'Only admins can post.' : 'Everyone can post.'),
       !room && field('Name', { name: 'name', required: true, maxLength: 64 }),
       !room && field('Description (optional)', { name: 'about', maxLength: 300 }),
-      state.sections.length > 0 &&
-        h('label', { class: 'field' }, h('span', {}, 'Section'), h('select', { name: 'section' }, h('option', { value: '' }, 'None'), state.sections.map((s) => h('option', { value: s.id, selected: s.id === section }, s.name)))),
       kind === 'channel' && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'comments', checked: room ? room.comments : true }), 'Let members comment on posts'),
       limit.el
     ].filter(Boolean),
@@ -1767,9 +1801,8 @@ async function editRoom(kind, room, section = room ? room.section : null) {
     submit: async (data) => {
       const { name, about } = room ? state.rooms.find((r) => r.id === room.id) || room : Object.fromEntries(data)
       const args = { kind, name, about, comments: data.has('comments') }
-      if (data.has('section')) args.section = data.get('section') || null
       const keep = limit.read()
-      if (!room) return api.createRoom({ ...args, keep })
+      if (!room) return api.createRoom({ ...args, keep, section })
       if (JSON.stringify(keep) !== JSON.stringify(room.keep || null)) {
         const count = keep ? await api.countOlder({ room: room.id, keep }) : 0
         if (count && !(await confirmKeep(keep, count))) throw new Error('Nothing was changed')
@@ -2614,7 +2647,7 @@ function composer(where, sent) {
     })
   tag(input)
   const context = h('div', { class: 'compose-context', hidden: true })
-  const link = linkDraft({ look: (url) => app.linkPreview({ url }), isOn: () => client.previews && canAttach && !editing })
+  const link = linkDraft({ look: (url) => app.linkPreview({ url }), isOn: () => canAttach && !editing })
   const drawLink = () => link.update(input.value)
   const attach = iconButton('clip', 'Attach files', async () => {
     const { result, error } = await window.bridge.pickFiles()

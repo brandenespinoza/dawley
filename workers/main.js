@@ -15,7 +15,7 @@ const CLIENT = new Set([
   'state', 'create', 'join', 'link', 'recover', 'leave', 'deleteCommunity', 'forget', 'signOut', 'block', 'setProfile',
   'setPicture', 'setBio', 'person', 'recoveryPhrase', 'confirmPhrase', 'chat', 'forward', 'chatSend', 'chatEdit', 'chatRemove',
   'chatReact', 'chatAccept', 'chatDecline', 'chatBlock', 'chatClear', 'chatRead', 'chatFile',
-  'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setPreviews', 'setRequests', 'setTakes', 'setMute', 'markAllRead'
+  'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setRequests', 'setTakes', 'setMute', 'markAllRead'
 ])
 const COMMUNITY = new Set([
   'messages', 'message', 'search', 'markRead', 'markMentions', 'send', 'forward', 'edit', 'remove', 'react', 'createPoll',
@@ -24,7 +24,7 @@ const COMMUNITY = new Set([
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
   'report', 'countReviewers', 'dismissReports', 'cancelLinkCode', 'saveFile', 'readImage', 'readStill', 'readPreview',
-  'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'addSection', 'renameSection', 'moveSection',
+  'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'addSection', 'renameSection', 'moveSection', 'moveRoom',
   'deleteSection'
 ])
 

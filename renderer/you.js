@@ -45,7 +45,7 @@ export function createYou({ app, attempt, appName, drawPerson, face, refresh, lo
     h('li', {}, h('button', { type: 'button', class: 'setting', id: 'you-' + id, onclick: run }, h('span', { class: 'member-text' }, h('strong', {}, title), now && h('small', {}, now)), icon('next')))
 
   function settings() {
-    const { takes, requests, blocked, devices, previews, unsavedPhrase } = client
+    const { takes, requests, blocked, devices, unsavedPhrase } = client
     const now = look.get()
     const people = !takes ? 'Nobody' : requests ? 'Anyone' : 'Only people you already write to'
     const el = h(
@@ -58,27 +58,6 @@ export function createYou({ app, attempt, appName, drawPerson, face, refresh, lo
       h(
         'li',
         {},
-        h(
-          'label',
-          {},
-          h('strong', {}, 'Link previews'),
-          h('input', {
-            type: 'checkbox',
-            role: 'switch',
-            class: 'switch',
-            id: 'you-previews',
-            checked: previews,
-            onclick(event) {
-              // It moves once the change is made.
-              event.preventDefault()
-              attempt(setPreviews(!previews).then(refresh))
-            }
-          })
-        )
-      ),
-      h(
-        'li',
-        {},
         h('strong', { id: 'you-look' }, 'Appearance'),
         h(
           'div',
@@ -87,18 +66,8 @@ export function createYou({ app, attempt, appName, drawPerson, face, refresh, lo
         )
       )
     )
-    return { drawn: [now, takes, requests, blocked.length, devices.length, previews, unsavedPhrase], el }
+    return { drawn: [now, takes, requests, blocked.length, devices.length, unsavedPhrase], el }
   }
-
-  const setPreviews = (on) =>
-    on
-      ? dialog({
-          title: 'Turn on link previews?',
-          body: [h('p', {}, 'This computer opens links you write to make a preview, so those websites see your internet address.')],
-          action: 'Turn on',
-          submit: () => app.setPreviews({ on })
-        })
-      : app.setPreviews({ on })
 
   // ---- Pages of their own ----
 

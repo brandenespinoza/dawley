@@ -1,4 +1,4 @@
-// Previews of links in the real app: while writing, under messages, taken away and turned off.
+// Previews of links in the real app: while writing, under messages, and taken away.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -142,19 +142,6 @@ async function main() {
     await input.press('Enter')
     await message('Never mind').waitFor()
     assert.equal(await message('Never mind').locator('.link-card').count(), 0)
-
-    // Without previews, no website is asked.
-    await page.locator('.me').click()
-    await page.getByRole('switch', { name: 'Link previews' }).click()
-    await page.locator('#you-previews:not(:checked)').waitFor()
-    await shot('3-turned-off')
-    const before = (await asked()).length
-    await input.fill('quiet https://www.example.com/garden-day?new')
-    await input.press('Enter')
-    await message('quiet').waitFor()
-    assert.equal((await asked()).length, before)
-    assert.equal(await message('quiet').locator('.link-card').count(), 0)
-    assert.equal(await page.locator('.link-card').count(), 2, 'the others stay')
 
     assert.deepEqual(problems, [])
     console.log('previews UI: ok')

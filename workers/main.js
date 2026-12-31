@@ -13,12 +13,12 @@ const options = bootstrap ? { bootstrap: bootstrap.split(',') } : {}
 
 const CLIENT = new Set([
   'state', 'create', 'join', 'link', 'recover', 'leave', 'deleteCommunity', 'forget', 'signOut', 'block', 'setProfile',
-  'setPicture', 'setBio', 'person', 'recoveryPhrase', 'confirmPhrase', 'chat', 'chatSend', 'chatEdit', 'chatRemove',
+  'setPicture', 'setBio', 'person', 'recoveryPhrase', 'confirmPhrase', 'chat', 'forward', 'chatSend', 'chatEdit', 'chatRemove',
   'chatReact', 'chatAccept', 'chatDecline', 'chatBlock', 'chatClear', 'chatRead', 'chatFile',
   'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setPreviews', 'setRequests', 'setTakes', 'setMute', 'markAllRead'
 ])
 const COMMUNITY = new Set([
-  'messages', 'message', 'search', 'markRead', 'markMentions', 'send', 'edit', 'remove', 'react', 'createPoll',
+  'messages', 'message', 'search', 'markRead', 'markMentions', 'send', 'forward', 'edit', 'remove', 'react', 'createPoll',
   'vote', 'closePoll', 'addOption', 'deleteOption', 'polls', 'pollVoters', 'pin', 'createRoom',
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setIcon', 'picture', 'setRole',
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',

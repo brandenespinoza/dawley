@@ -70,7 +70,7 @@ test('members lose a deleted community, also those who were offline and only mee
   t.alike((await owner.state()).communities, [])
   await isEnded(ben)
   t.is((await only(ben)).community, 'Test')
-  t.alike(folders(ben), [], 'erased from the disk')
+  await until(() => folders(ben).length === 0, 'erased from the disk')
   await owner.stop()
 
   await ben.stop()
@@ -83,7 +83,7 @@ test('members lose a deleted community, also those who were offline and only mee
   forget() // so that only Ben can tell her
   cara = await client('cara', FAST)
   await isEnded(cara)
-  t.alike(folders(cara), [])
+  await until(() => folders(cara).length === 0, 'erased from the disk')
   t.alike(await said(cara, benKey), ['only for you'], 'private messages stay')
   t.alike(await said(ben, caraKey), ['only for you'])
   for (const p of [owner, ben, cara]) t.alike(p.errors, [])
@@ -175,7 +175,7 @@ test('a member who never meets anybody again can still find out', opts, async (t
 
   ben = await client('ben')
   await isEnded(ben)
-  t.alike(folders(ben), [])
+  await until(() => folders(ben).length === 0, 'erased from the disk')
 
   // The longest chain that still fits.
   const chain = Array.from({ length: 8 }, () => ({ install: '00'.repeat(32), sig: '00'.repeat(64) }))
@@ -216,4 +216,64 @@ test('an always-on peer goes on telling members, also after a restart', opts, as
   ben = await client('ben')
   await isEnded(ben)
   t.pass()
+})
+
+test('a note that comes before its writer is known counts once they are', opts, async (t) => {
+  const { client } = await setup(t)
+  const owner = await client('owner')
+  const ben = await client('ben')
+  await owner.create({ community: 'Test', name: 'Owner' })
+  await join(owner, ben, 'Ben')
+  await synced(at(owner), at(ben))
+  const bens = at(ben)
+  const get = bens._get
+  bens._get = (key) => (key === 'member/' + owner.account.member ? Promise.resolve(null) : get.call(bens, key))
+  bens._heardEnd((await at(owner).end()).note)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  t.is(bens.ended, null)
+  delete bens._get
+  bens._changed()
+  await isEnded(ben)
+  t.alike(ben.errors, [])
+})
+
+test('a member who is online finds out soon, also if the note got lost on its way', opts, async (t) => {
+  const { client } = await setup(t)
+  const owner = await client('owner')
+  const ben = await client('ben')
+  await owner.create({ community: 'Test', name: 'Owner' })
+  await join(owner, ben, 'Ben')
+  await synced(at(owner), at(ben))
+  at(owner).announceEnd = () => {}
+  const listed = new Set()
+  ben.on('update', () => listed.add(ben.entries.length))
+  await owner.deleteCommunity({ id: owner.entries[0].id })
+  await isEnded(ben)
+  await until(() => folders(ben).length === 0, 'it is erased')
+  t.alike([...listed], [1], 'the window always has something to show for it')
+  t.alike([...owner.errors, ...ben.errors], [])
+})
+
+test('files that cannot be deleted yet hold nothing up, and go at the next start', opts, async (t) => {
+  const { client } = await setup(t)
+  let owner = await client('owner')
+  const id = await owner.create({ community: 'Test', name: 'Owner' })
+  const { rm } = fs.promises
+  t.teardown(() => (fs.promises.rm = rm))
+  let tries = 0
+  fs.promises.rm = async () => {
+    tries++
+    throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+  }
+  await owner.deleteCommunity({ id })
+  t.ok(tries > 1, 'it tries again')
+  t.alike((await owner.state()).communities, [])
+  t.alike(folders(owner), [id])
+  await owner.create({ community: 'Next' })
+  await owner.stop()
+  fs.promises.rm = rm
+  owner = await client('owner')
+  t.alike(folders(owner), [owner.entries[0].id])
+  t.is((await only(owner)).community, 'Next')
+  t.alike(owner.errors, [])
 })

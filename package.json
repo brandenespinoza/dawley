@@ -91,6 +91,7 @@
     "test:ui:forward": "node test/forward-ui.js",
     "test:ui:home": "node test/home-ui.js",
     "test:ui:mute": "node test/mute-ui.js",
+    "test:ui:mentions": "node test/mentions-ui.js",
     "test:ui:private": "node test/private-ui.js",
     "test:ui:rooms": "node test/rooms-ui.js",
     "test:ui:unread": "node test/unread-ui.js",

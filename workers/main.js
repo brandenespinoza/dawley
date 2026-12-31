@@ -18,7 +18,7 @@ const CLIENT = new Set([
   'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setPreviews', 'setRequests', 'setTakes', 'setMute', 'markAllRead'
 ])
 const COMMUNITY = new Set([
-  'messages', 'message', 'search', 'markRead', 'send', 'forward', 'edit', 'remove', 'react', 'createPoll',
+  'messages', 'message', 'search', 'markRead', 'markMentions', 'send', 'forward', 'edit', 'remove', 'react', 'createPoll',
   'vote', 'closePoll', 'addOption', 'deleteOption', 'polls', 'pollVoters', 'pin', 'createRoom',
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setIcon', 'picture', 'setRole',
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',

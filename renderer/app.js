@@ -4,6 +4,7 @@ import { createMailbox, deletePrivate, blockPerson, ignorePerson, chooseWriters,
 import { createHome } from './home.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
+import { tagger, offerPeople } from './mentions.js'
 import { linkCard, linkDraft } from './links.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
 import { isSound, readSound, soundCard, soundBar, toggleSound, pauseSound, checkSound, follow, drawPlay } from './sound.js'
@@ -96,7 +97,7 @@ async function runRefresh() {
       state = communities.find((c) => c.id === community) || { status: hasOwnScreen(community) ? community : 'new' }
       faces = new Map(
         hasOwnScreen(community)
-          ? [client.self, ...client.chats].map((p) => [p.key, p.picture])
+          ? [...waitingFaces(), ...[client.self, ...client.chats].map((p) => [p.key, p.picture])]
           : (state.members || []).map((m) => [m.key, m.picture && { community, id: m.picture }])
       )
       // Only the community that was asked for comes with all it takes to show it.
@@ -110,6 +111,9 @@ async function runRefresh() {
     toast(err.message)
   }
 }
+
+// Home shows people from communities who mentioned this person.
+const waitingFaces = () => client.communities.flatMap((c) => (c.mentions || []).map((m) => [m.from, m.picture && { community: c.id, id: m.picture }]))
 
 const hasMailbox = () => client.self !== null && (client.chats.length > 0 || !client.takes || client.communities.some((c) => c.status === 'ready'))
 const hasOwnScreen = (id) => id === MAILBOX || id === HOME
@@ -183,7 +187,9 @@ const reportCount = (n) => `${n} reported ${n === 1 ? 'message' : 'messages'}`
 function countsOf(c) {
   if (!c) return newInChats(client.chats)
   const { loud, quiet } = newInRooms(c)
-  return { loud: loud + reportsIn(c), quiet }
+  // Comments are not counted as new, except for those that mention this person.
+  const comments = (c.mentions || []).filter((m) => m.parent && !isQuiet(c, c.rooms.find((r) => r.id === m.room) || {})).length
+  return { loud: loud + reportsIn(c) + comments, quiet }
 }
 
 const setMute = (place, to) => attempt(app.setMute({ ...place, ...to }))
@@ -208,9 +214,17 @@ function notifyFrom(c, previous) {
     if (known.has(vote.key) || isQuiet(c, c.rooms.find((r) => r.id === vote.room) || {})) continue
     tell(vote.question, `${vote.name} voted for ${vote.choices.join(', ')}`, () => openMessage({ id: vote.poll, room: vote.room, parent: vote.parent }))
   }
+  const mentioned = new Set(previous.mentions.map((m) => m.id))
+  const told = new Set()
+  for (const m of c.mentions) {
+    const room = c.rooms.find((r) => r.id === m.room)
+    if (mentioned.has(m.id) || !room || isQuiet(c, room)) continue
+    told.add(m.id)
+    tell(`${m.name} mentioned you in ${room.name}`, preview(m), () => openMessage(m))
+  }
   for (const room of c.rooms) {
     const old = previous.rooms.find((r) => r.id === room.id)
-    if (!room.last || room.last.own || isQuiet(c, room) || (old && room.unread <= old.unread)) continue
+    if (!room.last || room.last.own || told.has(room.last.id) || isQuiet(c, room) || (old && room.unread <= old.unread)) continue
     tell(room.name, `${room.last.name}: ${preview(room.last)}`, () => select(room.id))
   }
 }
@@ -261,7 +275,7 @@ const getHome = () =>
         chat: (key) => openChat(key),
         community: (id) => show(id),
         room: (id, room) => show(id).then(() => select(room)),
-        poll: (id, { id: poll, room, parent }) => show(id).then(() => openMessage({ id: poll, room, parent })),
+        message: (id, { id: message, room, parent }) => show(id).then(() => openMessage({ id: message, room, parent })),
         reports: (id) => show(id).then(openReports)
       },
       counts: countsOf,
@@ -620,9 +634,14 @@ const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
 const preview = (m) => (m.forwarded || m.forward ? `Forwarded from ${m.forwarded || m.forward.name}: ` : '') + contentOf(m)
 const contentOf = (m) => (m.poll ? 'Poll: ' + m.poll.question : '') || oneLine(plain(m.text)) || oneLine(m.text) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
 
-// One line. What was last said is in the tooltip.
+const mentionsIn = (room) => state.mentions.filter((m) => m.room === room)
+const mentionCount = (n) => (n === 1 ? 'You were mentioned' : `You were mentioned ${n} times`)
+
+// One line. What was last said is in the tooltip. The sign for a mention leads to it. For the keyboard,
+// the button above the composer does the same.
 function roomRow(room) {
   const { last } = room
+  const mentions = mentionsIn(room.id)
   return h(
     'button',
     {
@@ -636,6 +655,7 @@ function roomRow(room) {
     icon(room.kind),
     h('strong', {}, room.name),
     muteMark(room.name, room.mute),
+    mentions.length > 0 && h('span', { class: 'unread at', role: 'img', title: mentionCount(mentions.length), 'aria-label': mentionCount(mentions.length), onclick: (e) => (e.stopPropagation(), attempt(openMessage(mentions[0]))) }, '@'),
     badge(room.unread, isQuiet(state, room))
   )
 }
@@ -2108,8 +2128,10 @@ function commentsView(post, room, outer) {
 function messageView(where) {
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages', tabIndex: 0 })
   const compose = composer(where, () => toNewest())
+  // Leads to what mentions this person here, the oldest first.
+  const jump = h('button', { type: 'button', class: 'mention-jump', hidden: true, onclick: () => attempt(reveal(waiting()[0].id, waiting()[0].parent)) })
   const down = h('button', { type: 'button', class: 'to-newest', hidden: true, onclick: () => (toNewest(), list.focus({ preventScroll: true })) })
-  const el = h('div', { class: 'message-view' }, h('div', { class: 'messages-frame' }, list, down), compose.el)
+  const el = h('div', { class: 'message-view' }, h('div', { class: 'messages-frame' }, list, h('div', { class: 'jumps' }, jump, down)), compose.el)
   const rows = messageRows(list)
   const threads = new Map() // post id -> its comments, while they are open
   let shown = null
@@ -2119,6 +2141,23 @@ function messageView(where) {
   let atLine = false // whether the list is still where it was opened, at that line
   let leading = false // whether it is on its way to a message
   let told = null // the last message that was reported as read
+
+  const seen = new Set() // mentions that were reported as seen
+  const waiting = () => (open && open.at.room && state.mentions ? mentionsIn(open.at.room) : [])
+
+  // The same as below, for each mention by itself, because it can be above what is on screen.
+  function markMentions() {
+    if (leading || !document.hasFocus()) return
+    const { top, bottom } = list.getBoundingClientRect()
+    const ids = waiting().map((m) => m.id).filter((id) => {
+      const el = !seen.has(id) && elementOf(id)
+      const box = el && el.getBoundingClientRect()
+      return box && box.height > 0 && box.bottom - Math.min(box.height, 40) >= top && box.top + Math.min(box.height, 40) <= bottom
+    })
+    if (!ids.length) return
+    for (const id of ids) seen.add(id)
+    api.markMentions({ ids }).catch(() => ids.forEach((id) => seen.delete(id)))
+  }
 
   // A message counts as read once it was on screen, in the window that the person is using.
   function markSeen() {
@@ -2133,11 +2172,11 @@ function messageView(where) {
     told = last.id
     open.talk.markRead({ room: open.room.id, id: last.id }).catch(() => (told = null))
   }
-  let waiting = false
+  let marking = false
   list.addEventListener('scroll', () => {
-    if (waiting) return
-    waiting = true
-    requestAnimationFrame(() => ((waiting = false), markSeen(), drawDown()))
+    if (marking) return
+    marking = true
+    requestAnimationFrame(() => ((marking = false), markSeen(), markMentions(), drawDown()))
   })
   for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown']) list.addEventListener(type, () => (atLine = false), { passive: true })
 
@@ -2204,6 +2243,7 @@ function messageView(where) {
     }
     if (!at) {
       shown = place
+      jump.hidden = true
       rows.draw({ messages: [], blank: community === MAILBOX ? 'No conversation is open.' : state.canRunRooms ? 'Create a room or a channel to get started.' : 'Nothing here yet. An admin can add rooms and channels.' })
       compose.update(null)
       return
@@ -2261,7 +2301,13 @@ function messageView(where) {
     else if (now && typeof before === 'number') list.scrollTop += topOf(now) - before
     else list.scrollTop = list.scrollHeight - fromEnd
     open = { at, talk, room, messages, limit }
+    const mentions = waiting().length
+    jump.hidden = mentions === 0
+    jump.title = mentionCount(mentions)
+    jump.setAttribute('aria-label', mentionCount(mentions) + '. Show it')
+    jump.replaceChildren(icon('at'), ...(mentions > 1 ? [String(mentions)] : []))
     markSeen()
+    markMentions()
     drawDown()
   }
 
@@ -2310,6 +2356,7 @@ function messageView(where) {
     } finally {
       leading = false
       markSeen()
+      markMentions()
     }
   }
 
@@ -2333,6 +2380,9 @@ function messageView(where) {
   return { el, update: () => update(), reveal, arrive }
 }
 
+const isTagged = (m) => !!m.mentions && m.mentions.some((t) => t.key === client.self?.key)
+const tagsOf = (m) => tagger(m.mentions, { me: client.self?.key, open: openPerson })
+
 // Only admins and the owner get these markers. They hold nothing of what the message said.
 function removedRow(m, grouped, room) {
   const { name, role, ts } = m.removed
@@ -2348,7 +2398,7 @@ function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
   const isPost = room.kind === 'channel' && !m.parent
   const isRight = m.own && room.kind !== 'channel'
   const hasFace = !isRight && room.kind !== 'chat'
-  const kind = (grouped ? ' grouped' : '') + (m.own ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '')
+  const kind = (grouped ? ' grouped' : '') + (m.own ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '') + (!m.own && isTagged(m) ? ' tagged' : '')
   const below = under.filter(Boolean)
   return h(
     'article',
@@ -2485,7 +2535,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw, to
           ? pollCard(m, { api, attempt, face, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
           : [
               ...m.files.map((file, index) => attachment(m, file, index, stick)),
-              m.text && h('div', { class: 'said' }, h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text)), endsInText && stamp(m))
+              m.text && h('div', { class: 'said' }, h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text, tagsOf(m))), endsInText && stamp(m))
             ],
       m.preview && linkCard(m.preview, () => loadPreview(m)),
       !endsInText && stamp(m)
@@ -2747,6 +2797,7 @@ function composer(where, sent) {
   let busy = false
   let isPrivate = false
   let canAttach = true // not before somebody accepted a request
+  let picked = [] // whom the person tagged in what they write here, see mentions.js
 
   const input = h('textarea', {
     rows: 1,
@@ -2771,6 +2822,16 @@ function composer(where, sent) {
       }
     }
   })
+  // Somebody who is blocked is no member as far as this person sees.
+  const tag = (field) =>
+    offerPeople(field, {
+      face,
+      find: () => {
+        const at = where()
+        return at && !at.chat && state.members ? { people: state.members.filter((m) => m.key !== state.me.key), picked } : null
+      }
+    })
+  tag(input)
   const context = h('div', { class: 'compose-context', hidden: true })
   const link = linkDraft({ look: (url) => app.linkPreview({ url }), isOn: () => client.previews && canAttach && !editing })
   const drawLink = () => link.update(input.value)
@@ -2828,27 +2889,30 @@ function composer(where, sent) {
     const at = where()
     if (busy || !at || document.querySelector('dialog')) return
     const written = input.value
+    const tags = picked
     input.value = ''
     drawLink()
     let sentAny = false
     const left = await sendFiles({
       files,
       text: written,
+      tag,
       pick: async () => unwrap(await window.bridge.pickFiles()),
       describe,
       async send({ text, files }) {
         const to = reply ? reply.id : undefined
-        await apiOf(at).send({ ...at, text, reply: to, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
+        await apiOf(at).send({ ...at, text, mentions: tags, reply: to, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
         sentAny = true
         if (place === placeOf(at)) clearContext() // only the first one is the reply
       }
     })
     if (place === placeOf(at)) {
       input.value = left
+      if (!left) picked = []
       fit()
       drawLink()
       input.focus()
-    } else if (left) drafts.set(placeOf(at), left)
+    } else if (left) drafts.set(placeOf(at), { text: left, picked: tags })
     if (!sentAny) return
     await refresh()
     sent()
@@ -2868,7 +2932,10 @@ function composer(where, sent) {
   }
 
   function clearContext() {
-    if (editing) input.value = ''
+    if (editing) {
+      input.value = ''
+      picked = []
+    }
     reply = editing = null
     context.hidden = true
     drawTools()
@@ -2884,14 +2951,15 @@ function composer(where, sent) {
     busy = true
     sendButton.disabled = input.readOnly = true
     try {
-      if (editing) await apiOf(at).edit({ id: editing.id, text })
+      if (editing) await apiOf(at).edit({ id: editing.id, text, mentions: picked })
       else {
         const to = reply ? reply.id : undefined
         const preview = await link.take()
-        await apiOf(at).send({ ...at, text, preview, reply: to })
+        await apiOf(at).send({ ...at, text, mentions: picked, preview, reply: to })
       }
       if (place === placeOf(at)) {
         input.value = ''
+        picked = []
         link.reset()
         clearContext()
       } else drafts.delete(placeOf(at))
@@ -2918,6 +2986,7 @@ function composer(where, sent) {
       reply = null
       editing = m
       input.value = m.text
+      picked = (m.mentions || []).map(({ key, name }) => ({ key, name }))
       fit()
       setContext(editLabel(m) === 'Edit' ? 'Edit message' : editLabel(m), m)
     },
@@ -2927,10 +2996,10 @@ function composer(where, sent) {
       drawTools()
       const next = placeOf(at)
       if (next !== place) {
-        if (place) drafts.set(place, editing ? '' : input.value)
+        if (place) drafts.set(place, { text: editing ? '' : input.value, picked })
         clearContext()
         place = next
-        input.value = drafts.get(next) || ''
+        ;({ text: input.value, picked } = drafts.get(next) || { text: '', picked: [] })
         link.reset()
         // Comments are mostly opened to read them, and a keyboard on the screen would cover them.
         if (at && !at.parent) requestAnimationFrame(() => input.focus())

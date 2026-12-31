@@ -943,8 +943,8 @@ async function drawPerson(box, { key, name: known, back, isOpen, settings }, clo
   const inCommunity = state.status === 'ready'
   const member = inCommunity && state.members.find((m) => m.key === key)
   const isMe = client.self !== null && client.self.key === key
-  const name = member ? member.name : inCommunity ? known : about.name
-  const bio = member ? member.bio : inCommunity ? '' : about.bio
+  // Outside of a community, the lists of members can lag behind what this person just wrote about themselves.
+  const { name, bio } = member || (inCommunity ? { name: known, bio: '' } : isMe ? { name: client.name, bio: client.bio } : about)
   const shared = isMe ? [] : about.shared
   const found = shared.map((c) => client.communities.find((o) => o.id === c.id)).filter(Boolean)
   const actions = member ? memberActions(member) : []

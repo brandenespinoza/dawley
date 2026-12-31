@@ -119,11 +119,6 @@ async function main() {
     await until(() => roomOf('Announcements'), 'the new name arrives')
     const channel = await roomOf('Announcements')
     assert.ok(channel.section, 'it stays in its section')
-    await button('Manage Announcements').click()
-    await item('Channel settings').click()
-    assert.equal(await dialog.getByRole('textbox').count(), 0, 'name and description are not here')
-    await dialog.getByRole('button', { name: 'Save' }).click()
-    await dialog.waitFor({ state: 'detached' })
     assert.equal(await page.getByRole('heading', { name: 'Announcements', level: 3 }).count(), 1)
 
     await page.locator('.row', { hasText: 'Everybody' }).click()

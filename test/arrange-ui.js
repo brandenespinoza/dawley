@@ -1,4 +1,4 @@
-// Putting rooms, channels and sections in order, by dragging and with the keyboard, in the real app.
+// Putting rooms, channels and sections in order, by dragging with a mouse and with a finger, in the real app.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -54,8 +54,8 @@ async function main() {
     await ana.join({ invite: code, name: 'Ana Ruiz' })
     await until(async () => (await ana.state()).status === 'ready' && !(await ana.state()).locked, 'Ana joins')
 
-    const row = (name) => page.locator('.room-row', { hasText: name })
-    const title = (name) => page.locator('[data-title]', { hasText: name })
+    const row = (name) => page.locator('.room-row:not(.drag-ghost)', { hasText: name })
+    const title = (name) => page.locator('[data-title]:not(.drag-ghost)', { hasText: name })
     const line = page.locator('.drop-line')
     const shown = () =>
       page.evaluate(() => [...document.querySelectorAll('[data-group]')].filter((el) => el.offsetHeight).map((el) => [el.querySelector('h2').textContent, ...[...el.querySelectorAll('.room-row strong')].map((r) => r.textContent)].join(' ')))
@@ -78,6 +78,7 @@ async function main() {
       await page.mouse.down()
       await page.mouse.move(a.x + 45, a.y + a.height / 2 + 8, { steps: 3 })
       await page.locator('.arranging').waitFor()
+      assert.equal(await page.locator('.drag-ghost').count(), 1)
       const b = await to.boundingBox()
       await page.mouse.move(b.x + 60, b.y + b.height * part, { steps: 5 })
       await page.mouse.move(b.x + 61, b.y + b.height * part) // the first one only enters it
@@ -118,26 +119,37 @@ async function main() {
     await drag(title('Rooms'), title('Neighbors'), HIGH, () => shot('2-section'))
     await expect('Rooms General Repairs', 'Neighbors Garden', 'The building', 'Channels News')
 
-    // The menus have nothing about it. On a keyboard, it goes step by step, also into the next section.
+    // Escape and letting go elsewhere leave everything where it was. The menus have nothing about it.
+    await drag(row('General'), row('Garden'), LOW, () => page.keyboard.press('Escape'))
+    await drag(row('General'), page.locator('.conversation'), 0.5)
     await row('General').click({ button: 'right' })
-    await item('Room settings').waitFor()
-    assert.equal(await item(/Move/).count(), 0)
+    await item('Mute room for 1 hour').waitFor()
+    assert.equal(await item(/Move|settings/).count(), 0)
     await page.keyboard.press('Escape')
-    await row('General').focus()
-    await page.keyboard.press('Alt+ArrowDown')
-    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building', 'Channels News')
-    await page.keyboard.press('Alt+ArrowDown') // it still has the focus
-    await expect('Rooms Repairs', 'Neighbors General Garden', 'The building', 'Channels News')
-    await page.keyboard.press('Alt+ArrowUp')
-    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building', 'Channels News')
-    await row('News').focus()
-    await page.keyboard.press('Alt+ArrowUp')
-    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building News')
-    await button('Manage Neighbors').focus()
-    await page.keyboard.press('Alt+ArrowUp')
-    await expect('Neighbors Garden', 'Rooms Repairs General', 'The building News')
-    await page.keyboard.press('Alt+ArrowDown')
-    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building News')
+    await expect('Rooms General Repairs', 'Neighbors Garden', 'The building', 'Channels News')
+
+    // With a finger: holding it for a moment drags. Moving right away does not, because that scrolls.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    const swipe = async (from, to, part, wait) => {
+      const [a, b] = [await from.boundingBox(), await to.boundingBox()]
+      const [x, y, end] = [a.x + 50, a.y + a.height / 2, b.y + b.height * part]
+      await touch('touchStart', x, y)
+      await page.waitForTimeout(wait)
+      for (const at of [0.2, 0.5, 0.8, 1]) await touch('touchMove', x, y + (end - y) * at)
+      if (wait) await shot('3-touch')
+      await touch('touchEnd')
+    }
+    await swipe(row('General'), row('Garden'), LOW, 0)
+    await page.waitForTimeout(500)
+    await expect('Rooms General Repairs', 'Neighbors Garden', 'The building', 'Channels News')
+    await swipe(row('General'), row('Garden'), LOW, 600)
+    await expect('Rooms Repairs', 'Neighbors Garden General', 'The building', 'Channels News')
+    await swipe(title('The building'), title('Rooms'), HIGH, 600)
+    await expect('The building', 'Rooms Repairs', 'Neighbors Garden General', 'Channels News')
+    assert.equal(await page.locator('.menu, .drag-ghost').count(), 0)
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
 
     // A click still opens a room.
     await row('Garden').click()

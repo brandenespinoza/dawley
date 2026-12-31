@@ -167,7 +167,8 @@ export function closeMenu() {
   openMenu = null
 }
 
-// An item either runs something, or has `items` of its own that take the place of the first ones.
+// An item either runs something, or has `items` of its own that take the place of the first ones. For a
+// choice, `on` says whether it is the one that counts now.
 export function menu(event, items) {
   event.preventDefault()
   event.stopPropagation()
@@ -202,8 +203,8 @@ export function menu(event, items) {
   }
   function draw(list) {
     el.replaceChildren(
-      ...list.filter(Boolean).map(({ label, run, danger, items: choices }) =>
-        h('button', { type: 'button', role: 'menuitem', 'aria-haspopup': choices && 'menu', class: danger ? 'danger-text' : '', onclick: (e) => (choices ? more(e, choices) : (closeMenu(), run())) }, label, choices && icon('next'))
+      ...list.filter(Boolean).map(({ label, run, danger, on, items: choices }) =>
+        h('button', { type: 'button', role: on === undefined ? 'menuitem' : 'menuitemradio', 'aria-checked': on === undefined ? null : String(on), 'aria-haspopup': choices && 'menu', class: danger ? 'danger-text' : '', onclick: (e) => (choices ? more(e, choices) : (closeMenu(), run())) }, label, choices && icon('next'), on && icon('check'))
       )
     )
     const x = pointer ? event.clientX : rect.right - el.offsetWidth

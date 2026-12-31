@@ -177,7 +177,7 @@ Admins and the owner find these switches under **Community settings**, in the me
 Admins and the owner can put rooms and channels into sections with names of their own, such as "The building". The sections and their order are the same for everybody.
 
 - **New section**, in the menu of every **+** in the list of rooms, makes one. The menu beside its name renames or deletes it, and the **+** adds a room or channel to it.
-- **Drag** a room, a channel or the name of a section to put it somewhere else. On a keyboard, Alt and the arrow up or down move whatever has the focus.
+- **Drag** a room, a channel or the name of a section to put it somewhere else. With a finger, hold it for a moment first. There is no other way to move them.
 - What is in no section is under **Channels** and **Rooms**. They move like sections, and start below them. A channel can't go under Rooms, or a room under Channels. Deleting a section moves its rooms and channels there, with everything in them.
 - In a list that nobody has put in order, whatever has the newest message is first. Once somebody drags something in it, its order is the same for everybody and stays, and new rooms go to the end.
 - A section has no rights or settings of its own.
@@ -362,7 +362,7 @@ The app hides unfinished results and quiz answers, but there is no server to kee
 
 ## Deleting old content automatically
 
-Each room and channel can have its own time limit, in days, weeks or months of 30 days. Any admin can set, change or remove it when creating or editing the room or channel, and everyone sees it at the top.
+Each room and channel can have its own time limit, in days, weeks or months of 30 days. Any admin can set, change or remove it under **Auto-delete** in the panel behind the **i** button, and everyone sees it at the top.
 
 - It covers everything: messages, files, polls with their votes, and pinned messages.
 - Unlike in Telegram, it also covers what was posted before the limit was set. The app says how many messages that deletes and asks first.

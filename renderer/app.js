@@ -619,8 +619,8 @@ function renderSidebar() {
     state.canRunRooms &&
     iconButton('plus', 'Add to ' + name, (e) =>
       menu(e, [
-        { label: 'New room', run: () => editRoom('room', null, id) },
-        { label: 'New channel', run: () => editRoom('channel', null, id) },
+        { label: 'New room', run: () => newRoom('room', id) },
+        { label: 'New channel', run: () => newRoom('channel', id) },
         { label: 'New section', run: newSection }
       ])
     )
@@ -633,7 +633,7 @@ function renderSidebar() {
     return h(
       'section',
       { 'data-group': kind, class: isSpare ? 'spare' : '' },
-      h('div', { class: 'section-title', 'data-title': kind, draggable: state.canRunRooms && state.sections.length > 0 }, h('h2', {}, name), adding(name, null)),
+      h('div', { class: 'section-title', 'data-title': kind, 'data-movable': state.canRunRooms && state.sections.length > 0 }, h('h2', {}, name), adding(name, null)),
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, empty)
     )
   }
@@ -644,7 +644,7 @@ function renderSidebar() {
       { 'aria-label': name, 'data-key': id, 'data-group': id },
       h(
         'div',
-        { class: 'section-title', 'data-key': 'title', 'data-title': id, draggable: state.canRunRooms },
+        { class: 'section-title', 'data-key': 'title', 'data-title': id, 'data-movable': state.canRunRooms },
         h('h2', {}, name),
         state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => sectionMenu(e, id), { id: 'section-' + id }),
         adding(name, id)
@@ -653,14 +653,7 @@ function renderSidebar() {
     )
   }
   if (layout.arranging.isDragging()) return // it is drawn afterwards
-  const focused = layout.sidebar.contains(document.activeElement) && document.activeElement
   redraw(layout.sidebar, state.groups.map((id) => (GROUPS[id] ? other(id, roomsIn(id)) : section(state.sections.find((s) => s.id === id), roomsIn(id)))))
-  // What had the focus keeps it, for whoever uses the keyboard.
-  if (!focused || focused.isConnected) return
-  const { room } = focused.dataset
-  const label = focused.getAttribute('aria-label')
-  const now = room ? layout.sidebar.querySelector(`[data-room="${room}"]`) : label && layout.sidebar.querySelector(`button[aria-label="${CSS.escape(label)}"]`)
-  if (now) now.focus({ preventScroll: true })
 }
 
 // Where rooms and channels are listed that are in no section.
@@ -695,9 +688,9 @@ function roomRow(room) {
       'aria-current': room.id === selected ? 'true' : null,
       'data-room': room.id,
       'data-kind': room.kind,
-      draggable: state.canRunRooms,
+      'data-movable': state.canRunRooms,
       onclick: () => select(room.id),
-      oncontextmenu: (e) => roomMenu(e, room, roomMuteItems(room))
+      oncontextmenu: (e) => menu(e, roomMuteItems(room))
     },
     icon(room.kind),
     h('strong', {}, room.name),
@@ -749,12 +742,11 @@ function renderHeader() {
   }
   layout.header.replaceChildren(
     h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
-    room.keep ? h('span', { class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted` }, icon('timer'), duration(room.keep)) : '',
+    room.keep ? h('button', { type: 'button', class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted`, onclick: () => ((side = { kind: 'about', tab: 'pictures' }), refresh()) }, icon('timer'), duration(room.keep)) : '',
     muteButton(room.name, room.mute || state.mute, () => roomMuteItems(room)),
     iconButton('poll', 'Polls in ' + room.name, () => toggleSide({ kind: 'polls' }), { 'aria-expanded': isSide('polls') }),
     iconButton('info', 'About ' + room.name, () => toggleSide({ kind: 'about', tab: 'pictures' }), { 'aria-expanded': isSide('about') }),
-    membersButton(),
-    state.canRunRooms ? iconButton('more', 'Manage ' + room.name, (e) => roomMenu(e, room)) : ''
+    membersButton()
   )
   layout.pinned.hidden = !room.pin
   if (room.pin) {
@@ -852,21 +844,25 @@ function sharedSound(item, from, find) {
   return h('li', { class: 'shared' }, follow(button, () => drawPlay(button, item.id + '/' + index, name)), find)
 }
 
+// Changes something about a room, and leaves the rest as it is by now.
+function changeRoom(id, change) {
+  const now = state.rooms.find((r) => r.id === id)
+  if (!now) throw new Error('It was deleted')
+  return api.editRoom({ id, name: now.name, about: now.about, ...change })
+}
+
 // The name and the description of a room. Whoever runs the rooms can change them here.
 function aboutTexts(room) {
   if (!state.canRunRooms) return [h('h3', {}, room.name), room.about && h('p', {}, room.about)]
-  const save = (change) => {
-    const now = state.rooms.find((r) => r.id === room.id)
-    if (!now) throw new Error('It was deleted')
-    return api.editRoom({ id: now.id, name: now.name, about: now.about, ...change })
-  }
+  const save = (change) => changeRoom(room.id, change)
   return [
     editable('name', h('h3', {}, room.name), { label: 'Name', value: room.name, max: 64, save: (name) => save({ name }), refresh }),
     editable('description', h('p', {}, room.about || 'Add a description'), { label: 'Description', value: room.about, max: 300, multiline: true, optional: true, save: (about) => save({ about }), refresh })
   ]
 }
 
-// What a room is for, who is there, and what was shared in it. Nothing is downloaded for the list.
+// Everything about a room: what it is for, who is there, how long messages stay, and what was shared in it.
+// Whoever runs the rooms changes and deletes it here. Nothing is downloaded for the list.
 async function renderAbout() {
   const room = state.rooms.find((r) => r.id === selected)
   if (!room) {
@@ -877,11 +873,11 @@ async function renderAbout() {
   const { tab } = side
   const items = await api.shared({ room: room.id, kind: tab })
   if (!side || side.kind !== 'about' || side.tab !== tab || selected !== room.id) return
-  const drawn = JSON.stringify([community, room.id, room.kind, room.name, room.about, state.canRunRooms, tab, items, state.members.map((m) => [m.name, m.picture])])
+  const drawn = JSON.stringify([community, room.id, room.kind, room.name, room.about, room.keep, state.canRunRooms, tab, items, state.members.map((m) => [m.name, m.picture])])
   const old = layout.side.querySelector('.about')
   if (old && old.dataset.drawn === drawn) return
   // The keyboard focus and the place in the list stay where they are.
-  const focused = old && old.contains(document.activeElement) && document.activeElement.id
+  const focused = old && layout.side.contains(document.activeElement) && document.activeElement.id
   const scrolled = old && old.dataset.tab === tab && old.dataset.room === room.id ? old.scrollTop : 0
 
   const count = state.members.length
@@ -895,6 +891,7 @@ async function renderAbout() {
       h('small', {}, `${count} member${count === 1 ? '' : 's'}`),
       h('span', { class: 'faces' }, state.members.slice(0, 5).map((m) => face(m.name, m.key)), count > 5 && h('span', { class: 'avatar more-faces' }, `+${count - 5}`))
     ),
+    keepRow(room),
     h(
       'div',
       { class: 'tabs', role: 'group', 'aria-label': 'What to list' },
@@ -902,8 +899,9 @@ async function renderAbout() {
     ),
     sharedItems(tab, items, (item) => item.name)
   )
+  const foot = state.canRunRooms && h('footer', { class: 'side-footer' }, h('button', { type: 'button', class: 'button danger', id: 'delete-room', onclick: () => deleteRoom(room) }, 'Delete ' + room.kind))
   Object.assign(panel.dataset, { drawn, tab, room: room.id, key: 'about/' + room.id })
-  redraw(layout.side, [h('header', { class: 'side-header' }, h('h2', {}, `About this ${room.kind}`), iconButton('close', 'Close', closeSide)), panel])
+  redraw(layout.side, [h('header', { class: 'side-header' }, h('h2', {}, `About this ${room.kind}`), iconButton('close', 'Close', closeSide)), panel, foot].filter(Boolean))
   layout.side.querySelector('.about').scrollTop = scrolled
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
@@ -1715,82 +1713,80 @@ function sectionMenu(event, id) {
   ])
 }
 
-const roomMenu = (event, room, first = []) =>
-  menu(event, [
-    ...first,
-    state.canRunRooms && { label: settingsOf(room.kind), run: () => editRoom(room.kind, room) },
-    state.canRunRooms && {
-      label: `Delete ${room.kind}`,
-      danger: true,
-      run: () =>
-        dialog({
-          title: `Delete ${room.name}?`,
-          body: [h('p', {}, 'All its messages and files are erased for everyone. This can’t be undone.')],
-          action: 'Delete',
-          danger: true,
-          submit: () => api.deleteRoom({ id: room.id })
-        })
-    }
-  ])
+const deleteRoom = (room) =>
+  dialog({
+    title: `Delete ${room.name}?`,
+    body: [h('p', {}, 'All its messages and files are erased for everyone. This can’t be undone.')],
+    action: 'Delete',
+    danger: true,
+    submit: () => api.deleteRoom({ id: room.id })
+  })
 
 const duration = ({ n, unit }) => `${n} ${unit}${n === 1 ? '' : 's'}`
 
-// The part of the form that sets a time limit. `read` returns it as the backend wants it.
-function keepFields(keep) {
-  const on = h('input', { type: 'checkbox', checked: !!keep, onchange: show })
-  const n = h('input', { type: 'number', min: 1, max: 999, step: 1, required: true, value: keep ? keep.n : 1, 'aria-label': 'How many' })
-  const unit = h(
-    'select',
-    { 'aria-label': 'Days, weeks or months' },
-    ['day', 'week', 'month'].map((value) => h('option', { value, selected: value === (keep ? keep.unit : 'month') }, value + 's'))
-  )
-  const row = h('div', { class: 'keep-row' }, 'Older than', n, unit)
-  function show() {
-    row.hidden = n.disabled = !on.checked
-  }
-  show()
-  return {
-    el: h('div', { class: 'keep-fields' }, h('label', { class: 'check' }, on, 'Automatically delete old messages'), row),
-    read: () => (on.checked ? { n: Number(n.value), unit: unit.value } : null)
-  }
+// How long messages stay in a room. Members only see it, and only if there is a limit.
+const LIMITS_OF_ROOMS = [null, { n: 1, unit: 'day' }, { n: 1, unit: 'week' }, { n: 1, unit: 'month' }]
+function keepRow(room) {
+  const { keep } = room
+  const text = h('span', { class: 'member-text' }, h('strong', {}, 'Auto-delete'), h('small', {}, keep ? 'After ' + duration(keep) : 'Off'))
+  if (!state.canRunRooms) return keep && h('div', { class: 'about-keep' }, text)
+  const isNow = (limit) => (limit ? !!keep && duration(keep) === duration(limit) : !keep)
+  const choose = (event) =>
+    menu(event, [
+      ...LIMITS_OF_ROOMS.map((limit) => ({ label: limit ? duration(limit) : 'Off', on: isNow(limit), run: () => attempt(setKeep(room, limit).then(refresh)) })),
+      { label: 'Custom', on: !LIMITS_OF_ROOMS.some(isNow), run: () => customKeep(room) }
+    ])
+  return h('div', { class: 'about-keep' }, h('button', { type: 'button', class: 'setting', id: 'about-keep', 'aria-haspopup': 'menu', onclick: choose }, text, icon('down')))
 }
 
-const confirmKeep = (keep, count) =>
-  dialog({
-    title: `Delete ${count} older message${count === 1 ? '' : 's'}?`,
-    body: [h('p', {}, `Everything older than ${duration(keep)} is erased for everyone now. This can’t be undone.`)],
-    action: 'Delete and save',
-    danger: true,
-    submit: () => true
-  })
+// Tells whether the limit is set. The person can still say no if that erases messages.
+async function setKeep({ id }, keep) {
+  const count = keep ? await api.countOlder({ room: id, keep }) : 0
+  const isSure =
+    !count ||
+    (await dialog({
+      title: `Delete ${count} older message${count === 1 ? '' : 's'}?`,
+      body: [h('p', {}, `Everything older than ${duration(keep)} is erased for everyone now. This can’t be undone.`)],
+      action: 'Delete',
+      danger: true,
+      submit: () => true
+    }))
+  if (isSure) await changeRoom(id, { keep })
+  return !!isSure
+}
 
-const settingsOf = (kind) => (kind === 'channel' ? 'Channel settings' : 'Room settings')
-
-async function editRoom(kind, room, section = null) {
-  const limit = keepFields(room && room.keep)
-  const id = await dialog({
-    title: room ? settingsOf(kind) : `New ${kind}`,
+function customKeep(room) {
+  const { n, unit } = room.keep || { n: 1, unit: 'month' }
+  return dialog({
+    title: 'Auto-delete',
     body: [
-      !room && h('p', {}, kind === 'channel' ? 'Only admins can post.' : 'Everyone can post.'),
-      !room && field('Name', { name: 'name', required: true, maxLength: 64 }),
-      !room && field('Description (optional)', { name: 'about', maxLength: 300 }),
-      limit.el
-    ].filter(Boolean),
-    action: room ? 'Save' : 'Create',
+      h(
+        'div',
+        { class: 'keep-row' },
+        'After',
+        h('input', { type: 'number', name: 'n', min: 1, max: 999, step: 1, required: true, value: n, 'aria-label': 'How many' }),
+        h('select', { name: 'unit', 'aria-label': 'Days, weeks or months' }, ['day', 'week', 'month'].map((value) => h('option', { value, selected: value === unit }, value + 's')))
+      )
+    ],
+    action: 'Save',
     submit: async (data) => {
-      const { name, about } = room ? state.rooms.find((r) => r.id === room.id) || room : Object.fromEntries(data)
-      const args = { kind, name, about }
-      const keep = limit.read()
-      if (!room) return api.createRoom({ ...args, keep, section })
-      if (JSON.stringify(keep) !== JSON.stringify(room.keep || null)) {
-        const count = keep ? await api.countOlder({ room: room.id, keep }) : 0
-        if (count && !(await confirmKeep(keep, count))) throw new Error('Nothing was changed')
-        args.keep = keep
-      }
-      return api.editRoom({ ...args, id: room.id })
+      if (!(await setKeep(room, { n: Number(data.get('n')), unit: data.get('unit') }))) throw new Error('Nothing was changed')
     }
   })
-  if (id && !room) select(id)
+}
+
+async function newRoom(kind, section) {
+  const id = await dialog({
+    title: `New ${kind}`,
+    body: [
+      h('p', {}, kind === 'channel' ? 'Only admins can post.' : 'Everyone can post.'),
+      field('Name', { name: 'name', required: true, maxLength: 64 }),
+      field('Description (optional)', { name: 'about', maxLength: 300 })
+    ],
+    action: 'Create',
+    submit: (data) => api.createRoom({ kind, name: data.get('name'), about: data.get('about'), section })
+  })
+  if (id) select(id)
 }
 
 // ---- Messages ----

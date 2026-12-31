@@ -1,16 +1,21 @@
 // Putting the list of rooms in order by dragging. Rooms and channels go up, down and into another
-// section, and a section goes by its title. On a keyboard, Alt and the arrow up or down move what has the
-// focus by one step.
+// section, and a section goes by its title. With a finger, one holds it for a moment first, because
+// moving right away scrolls the list.
 
 import { h } from './dom.js'
 
+const HOLD = 350 // ms that a finger has to stay
+const SLACK = 5 // px that a press can move and still be a click
+const EDGE = 32 // px from the end of the list where it starts to scroll
+
 // `list` has a `section` with `data-group` for each section, whose title has `data-title`, and in them
-// the rows with `data-room` and `data-kind`. What can be dragged is `draggable`. The places for channels
-// and for rooms without a section are the groups 'channel' and 'room', and take only those.
+// the rows with `data-room` and `data-kind`. What can be dragged has `data-movable`. The places for
+// channels and for rooms without a section are the groups 'channel' and 'room', and take only those.
 // `moveRoom(id, group, before)` and `moveSection(id, before)` get what is to come right after, or null.
 // `isDragging` tells the caller not to draw the list again, because that would end it. `done` comes after.
 export function arrange(list, { moveRoom, moveSection, done }) {
-  let drag = null // { el, room, kind } or { el, section }
+  let press = null // { el, x, y, id, timer }, before it is clear that this is no click
+  let drag = null // { el, room, kind } or { el, section }, with `ghost`, `dx`, `dy`, `x` and `y`
   let target = null // { group, before }
   const line = h('div', { class: 'drop-line', hidden: true })
 
@@ -25,7 +30,6 @@ export function arrange(list, { moveRoom, moveSection, done }) {
     const edge = next ? next.getBoundingClientRect().top - 1 : end
     return { next, top: edge - list.getBoundingClientRect().top + list.scrollTop }
   }
-
   // Whether it would only stay where it is.
   const stays = (els, next) => {
     const at = els.indexOf(drag.el)
@@ -33,106 +37,122 @@ export function arrange(list, { moveRoom, moveSection, done }) {
   }
 
   // Where it would go, or null.
-  function find(e) {
+  function find({ x, y }) {
+    const box = list.getBoundingClientRect()
+    if (x < box.left || x > box.right || y < box.top - EDGE || y > box.bottom + EDGE) return null
     const sections = visible(list.querySelectorAll('[data-group]'))
     if (!sections.length) return null
     const bottom = (el) => el.getBoundingClientRect().bottom + 1
     if (drag.section) {
-      const { next, top } = between(sections, e.clientY, bottom(sections[sections.length - 1]))
+      const { next, top } = between(sections, y, bottom(sections[sections.length - 1]))
       if (stays(sections, next)) return null
       return { before: next ? next.dataset.group : null, top }
     }
-    const section = sections.find((el) => bottom(el) > e.clientY) || sections[sections.length - 1]
+    const section = sections.find((el) => bottom(el) > y) || sections[sections.length - 1]
     const { group } = section.dataset
     if (['channel', 'room'].includes(group) && group !== drag.kind) return null
     const rooms = [...section.querySelectorAll('[data-room]')]
-    const { next, top } = between(rooms, e.clientY, bottom(section))
+    const { next, top } = between(rooms, y, bottom(section))
     if (stays(rooms, next)) return null
     return { group, before: next ? next.dataset.room : null, top }
   }
 
-  function end() {
+  function begin() {
+    const { el, x, y, id } = press
+    release()
+    if (!el.isConnected) return // the list was drawn again
+    window.addEventListener('keydown', giveUp, { capture: true })
+    const { left, top, width } = el.getBoundingClientRect()
+    const ghost = el.cloneNode(true)
+    for (const one of [ghost, ...ghost.querySelectorAll('[id]')]) one.removeAttribute('id')
+    ghost.classList.add('drag-ghost')
+    ghost.setAttribute('aria-hidden', 'true')
+    ghost.style.width = width + 'px'
+    const { room, kind, title } = el.dataset
+    drag = { ...(room ? { el, room, kind } : { el: el.closest('[data-group]'), section: title }), ghost, dx: left - x, dy: top - y, x, y }
+    getSelection().removeAllRanges()
+    list.setPointerCapture(id)
+    list.append(line)
+    list.classList.add('arranging')
+    if (kind) list.dataset.kind = kind
+    drag.el.classList.add('dragged')
+    list.parentElement.append(ghost)
+    requestAnimationFrame(scroll)
+    draw()
+  }
+
+  function draw() {
+    const { ghost, x, y, dx, dy } = drag
+    ghost.style.transform = `translate(${x + dx}px, ${y + dy}px)`
+    target = find(drag)
+    line.hidden = !target
+    if (target) line.style.top = target.top + 'px'
+  }
+
+  // What is out of view comes closer while the pointer is near the end of the list.
+  function scroll() {
     if (!drag) return
+    const { top, bottom } = list.getBoundingClientRect()
+    const by = drag.y < top + EDGE ? -6 : drag.y > bottom - EDGE ? 6 : 0
+    const before = list.scrollTop
+    list.scrollTop += by
+    if (list.scrollTop !== before) draw()
+    requestAnimationFrame(scroll)
+  }
+
+  function giveUp(e) {
+    if (e.key !== 'Escape') return
+    e.stopPropagation()
+    end(null)
+  }
+
+  function release() {
+    if (press) clearTimeout(press.timer)
+    press = null
+  }
+
+  async function end(to) {
+    release()
+    if (!drag) return
+    const { el, room, section, ghost } = drag
     drag = target = null
+    window.removeEventListener('keydown', giveUp, { capture: true })
+    ghost.remove()
     line.remove()
+    el.classList.remove('dragged')
     list.classList.remove('arranging')
     delete list.dataset.kind
+    // Letting go is not a click on what is there.
+    const stop = (e) => (e.stopPropagation(), e.preventDefault())
+    window.addEventListener('click', stop, { capture: true, once: true })
+    setTimeout(() => window.removeEventListener('click', stop, { capture: true }))
+    if (to) await (section ? moveSection(section, to.before) : moveRoom(room, to.group, to.before))
     done()
   }
 
-  list.addEventListener('dragstart', (e) => {
-    const el = e.target.closest('[data-room], [data-title]')
-    if (!el) return
-    if (el.querySelector('form.editing')) return e.preventDefault() // selecting text there is not dragging
-    drag = el.dataset.room ? { el, room: el.dataset.room, kind: el.dataset.kind } : { el: el.closest('[data-group]'), section: el.dataset.title }
-    e.dataTransfer.effectAllowed = 'move'
-    // Changing the list right away would end it.
-    setTimeout(() => {
-      if (!drag) return
-      line.hidden = !target
-      list.append(line)
-      list.classList.add('arranging')
-      if (drag.kind) list.dataset.kind = drag.kind
-    })
+  list.addEventListener('pointerdown', (e) => {
+    if (drag || !e.isPrimary || e.button !== 0) return
+    const el = e.target.closest('[data-movable]')
+    const inside = e.target.closest('button, input, textarea')
+    if (!el || (inside && inside !== el)) return
+    release()
+    press = { el, x: e.clientX, y: e.clientY, id: e.pointerId, byHand: e.pointerType === 'touch' }
+    if (press.byHand) press.timer = setTimeout(begin, HOLD)
   })
-  list.addEventListener('dragover', (e) => {
-    if (!drag) return
-    e.stopPropagation() // the page takes any drop, to keep files from replacing it
-    target = find(e)
-    line.hidden = !target
-    if (!target) return
-    e.preventDefault()
-    e.dataTransfer.dropEffect = 'move'
-    line.style.top = target.top + 'px'
-  })
-  list.addEventListener('dragleave', (e) => {
-    if (list.contains(e.relatedTarget)) return
-    line.hidden = true
-    target = null
-  })
-  list.addEventListener('drop', (e) => {
-    if (!drag || !target) return
-    e.preventDefault()
-    const { group, before } = target
-    if (drag.section) moveSection(drag.section, before)
-    else moveRoom(drag.room, group, before)
-  })
-  list.addEventListener('dragend', end)
-
-  // One step up or down. A room at the edge of its section goes on into the next one that takes it.
-  async function step(el, up) {
-    const sections = [...list.querySelectorAll('[data-group]')]
-    const section = el.closest('[data-group]')
-    const next = (els, one) => els[els.indexOf(one) + (up ? -1 : 2)]
-    const isAtEdge = (els, one) => one === els.at(up ? 0 : -1)
-    const { room, kind, title } = el.dataset
-    if (!room) {
-      const shown = visible(sections)
-      if (!isAtEdge(shown, section)) await moveSection(title, next(shown, section)?.dataset.group || null)
-      return
+  list.addEventListener('pointermove', (e) => {
+    if (!e.buttons) release() // it was let go elsewhere
+    if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLACK) {
+      if (press.byHand) release()
+      else begin()
     }
-    const roomsOf = (group) => [...group.querySelectorAll('[data-room]')]
-    const rooms = roomsOf(section)
-    if (!isAtEdge(rooms, el)) return moveRoom(room, section.dataset.group, next(rooms, el)?.dataset.room || null)
-    const at = sections.indexOf(section)
-    const others = up ? sections.slice(0, at).reverse() : sections.slice(at + 1)
-    const to = others.find(({ dataset: { group } }) => group === kind || !['channel', 'room'].includes(group))
-    if (to) await moveRoom(room, to.dataset.group, up ? null : roomsOf(to)[0]?.dataset.room || null)
-  }
-
-  let stepping = false
-  list.addEventListener('keydown', async (e) => {
-    if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key) || e.target.matches('input, textarea')) return
-    const el = e.target.closest('[data-room], [data-title]')
-    if (!el || !el.draggable) return
-    e.preventDefault()
-    if (stepping) return
-    stepping = true
-    try {
-      await step(el, e.key === 'ArrowUp')
-    } finally {
-      stepping = false
-    }
+    if (!drag || !e.isPrimary) return
+    Object.assign(drag, { x: e.clientX, y: e.clientY })
+    draw()
   })
+  list.addEventListener('pointerup', (e) => e.isPrimary && end(target))
+  for (const type of ['pointercancel', 'lostpointercapture']) list.addEventListener(type, () => end(null))
+  list.addEventListener('touchmove', (e) => drag && e.preventDefault(), { passive: false }) // or it would scroll
+  // Holding a finger down also asks for the menu.
+  list.addEventListener('contextmenu', (e) => drag && (e.preventDefault(), e.stopPropagation()), { capture: true })
   return { isDragging: () => drag !== null }
 }

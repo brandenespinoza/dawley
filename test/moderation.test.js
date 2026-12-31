@@ -1,7 +1,7 @@
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
-const { setup, until, texts, forge, synced, oldChannel, comment, comments } = require('./helpers')
+const { setup, until, texts, forge, synced, oldChannel, comment, comments, pollsIn } = require('./helpers')
 const { range } = require('../lib/rules')
 const box = require('../lib/crypto')
 
@@ -154,11 +154,11 @@ test('removing a person can remove everything they posted', opts, async (t) => {
     t.alike(await texts(p, room), ['fine'])
     t.alike(await texts(p, other), [])
     t.alike(await comments(p, post), ['removed'])
-    t.alike(await p.polls({ room }), [])
+    t.alike(await pollsIn(p, room), [])
   }
   t.alike(await removals(owner, room), [['', 'admin admin'], ['', 'mod mod'], ['fine', null]])
   t.alike(await owner._list('vote/'), [])
-  t.alike(await owner.polls({ room }), [])
+  t.alike(await pollsIn(owner, room), [])
   for (const p of rest) t.alike(p.errors, [])
 })
 

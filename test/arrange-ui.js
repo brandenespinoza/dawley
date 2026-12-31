@@ -71,15 +71,22 @@ async function main() {
       await until(async () => (await theirs()).join() === lists.join(), 'for Ana: ' + lists.join())
       await page.waitForTimeout(400) // it is drawn once more
     }
+    // A drawing in between takes the element away while it is measured, then there is no box.
+    const box = async (el) => {
+      for (;;) {
+        const found = await el.boundingBox()
+        if (found) return found
+      }
+    }
     // Takes something to the upper or lower part of something else. `before` runs while it hangs there.
     const drag = async (from, to, part, before = () => {}) => {
-      const a = await from.boundingBox()
+      const a = await box(from)
       await page.mouse.move(a.x + 40, a.y + a.height / 2)
       await page.mouse.down()
       await page.mouse.move(a.x + 45, a.y + a.height / 2 + 8, { steps: 3 })
       await page.locator('.arranging').waitFor()
       assert.equal(await page.locator('.drag-ghost').count(), 1)
-      const b = await to.boundingBox()
+      const b = await box(to)
       await page.mouse.move(b.x + 60, b.y + b.height * part, { steps: 5 })
       await page.mouse.move(b.x + 61, b.y + b.height * part) // the first one only enters it
       await before()

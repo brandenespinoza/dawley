@@ -107,9 +107,6 @@ async function main() {
     await ana.getByRole('menuitem', { name: 'End poll' }).click()
     await form(ana).getByRole('button', { name: 'End poll' }).click()
     await theirs.getByText('Final results').waitFor()
-    await owner.getByRole('button', { name: 'Polls in General' }).click()
-    await owner.locator('.side', { hasText: 'Ended' }).locator('.row', { hasText: 'Where should we meet?' }).click()
-    await owner.locator('.message.flash').waitFor()
 
     // A quiz in a channel, with a picture, an explanation and a wrong answer.
     await owner.locator('.row', { hasText: 'News' }).first().click()

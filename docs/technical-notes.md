@@ -206,7 +206,7 @@ All of that goes away once the message has been on screen, on all their devices,
 
 ## Pictures, files and links of a room
 
-The **i** button above a room or channel shows its name and what it is for, which admins can change right there, who is there, and everything that was shared in it: pictures, files and links, newest first. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Clicking a sound plays it. Other files can be saved from the list, and links open in the browser.
+The **i** button above a room or channel shows its name and what it is for, which admins can change right there, and everything that was shared in it: pictures, files and links, newest first. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Clicking a sound plays it. Other files can be saved from the list, and links open in the browser.
 
 Opening the list downloads nothing. A picture that is not on this computer yet shows as its name. Files in polls are not listed, because one of them can give away the answer to a quiz. Private messages have no such list yet.
 
@@ -354,7 +354,7 @@ Anyone who can post somewhere can make a poll there, with the chart button besid
 - Options added by others, if the creator allows it. People can take back their own option until somebody else votes for it.
 - Quizzes with one or more correct answers and an explanation.
 - A time limit of up to 31 days, and results that stay hidden until the end. The creator always sees them, and can end the poll early.
-- A list of each room's polls, and a notification to the creator for each vote.
+- A notification to the creator for each vote.
 
 A person has one vote, however many devices they use. Polls cannot be edited after posting. Telegram's anonymous polls, locations, limits by country and statistics graphs are not included, and an option added later cannot have a picture.
 

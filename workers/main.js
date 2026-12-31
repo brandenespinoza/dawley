@@ -19,7 +19,7 @@ const CLIENT = new Set([
 ])
 const COMMUNITY = new Set([
   'messages', 'message', 'search', 'markRead', 'markMentions', 'send', 'forward', 'edit', 'remove', 'react', 'createPoll',
-  'vote', 'closePoll', 'addOption', 'deleteOption', 'polls', 'pollVoters', 'pin', 'createRoom',
+  'vote', 'closePoll', 'addOption', 'deleteOption', 'pollVoters', 'pin', 'createRoom',
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setIcon', 'picture', 'setRole',
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',

@@ -42,7 +42,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'you' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab } or { kind: 'person', key, name, back }
+// null, { kind: 'members' }, { kind: 'you' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab } or { kind: 'person', key, name, back }
 let side = null
 const drafts = new Map()
 const pictures = new Map() // message id/index -> where the content of its picture, video or sound is
@@ -566,6 +566,7 @@ function buildLayout() {
     sidebar: h('div', { class: 'sidebar-body' }),
     banner: h('div', { class: 'banner', hidden: true }),
     title: h('button', { type: 'button', class: 'community-name', onclick: communityMenu }),
+    members: h('button', { type: 'button', class: 'members-button', onclick: () => toggleSide({ kind: 'members' }) }),
     foot: h('button', { type: 'button', class: 'me', onclick: toggleYou }),
     reports: h('button', { type: 'button', class: 'report-notice', hidden: true, onclick: () => openReports() }),
     update: updateButton({ class: 'update-notice', hidden: newVersion === null }),
@@ -582,7 +583,7 @@ function buildLayout() {
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.banner, layout.title, h('label', { class: 'search' }, icon('search'), layout.search)), layout.sidebar, layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.banner, h('div', { class: 'community' }, layout.title, layout.members), h('label', { class: 'search' }, icon('search'), layout.search)), layout.sidebar, layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )
@@ -603,6 +604,8 @@ function renderSidebar() {
     if (state.banner) fillPicture(layout.banner, bannerId(), loadBanner)
   }
   layout.title.replaceChildren(h('span', {}, state.community), muteMark(state.community, state.mute), icon('down'))
+  layout.members.textContent = `${state.members.length} member${state.members.length === 1 ? '' : 's'}`
+  layout.members.setAttribute('aria-expanded', isSide('members'))
   layout.phrase.hidden = !client.unsavedPhrase
   const reports = reportsIn(state)
   layout.reports.hidden = reports === 0
@@ -736,7 +739,7 @@ async function select(id) {
 function renderHeader() {
   const room = state.rooms.find((r) => r.id === selected)
   if (!room) {
-    layout.header.replaceChildren(h('h1', {}, state.community), membersButton())
+    layout.header.replaceChildren(h('h1', {}, state.community))
     layout.pinned.hidden = true
     return
   }
@@ -744,9 +747,7 @@ function renderHeader() {
     h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
     room.keep ? h('button', { type: 'button', class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted`, onclick: () => ((side = { kind: 'about', tab: 'pictures' }), refresh()) }, icon('timer'), duration(room.keep)) : '',
     muteButton(room.name, room.mute || state.mute, () => roomMuteItems(room)),
-    iconButton('poll', 'Polls in ' + room.name, () => toggleSide({ kind: 'polls' }), { 'aria-expanded': isSide('polls') }),
-    iconButton('info', 'About ' + room.name, () => toggleSide({ kind: 'about', tab: 'pictures' }), { 'aria-expanded': isSide('about') }),
-    membersButton()
+    iconButton('info', 'About ' + room.name, () => toggleSide({ kind: 'about', tab: 'pictures' }), { 'aria-expanded': isSide('about') })
   )
   layout.pinned.hidden = !room.pin
   if (room.pin) {
@@ -757,9 +758,6 @@ function renderHeader() {
     )
   }
 }
-
-const membersButton = () =>
-  h('button', { type: 'button', class: 'members-button', 'aria-expanded': isSide('members'), onclick: () => toggleSide({ kind: 'members' }) }, icon('people'), `${state.members.length} member${state.members.length === 1 ? '' : 's'}`)
 
 const closeSide = () => ((side = null), refresh())
 
@@ -780,7 +778,6 @@ async function renderSide() {
   layout.side.hidden = !side
   if (!side) return layout.side.replaceChildren()
   if (side.kind === 'members') return renderMembers()
-  if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'about') return renderAbout()
   if (side.kind === 'person') return drawPerson(layout.side, side, closeSide)
   if (side.kind === 'you') return getYou().draw(layout.side, client, closeSide)
@@ -861,7 +858,7 @@ function aboutTexts(room) {
   ]
 }
 
-// Everything about a room: what it is for, who is there, how long messages stay, and what was shared in it.
+// Everything about a room: what it is for, how long messages stay, and what was shared in it.
 // Whoever runs the rooms changes and deletes it here. Nothing is downloaded for the list.
 async function renderAbout() {
   const room = state.rooms.find((r) => r.id === selected)
@@ -873,24 +870,17 @@ async function renderAbout() {
   const { tab } = side
   const items = await api.shared({ room: room.id, kind: tab })
   if (!side || side.kind !== 'about' || side.tab !== tab || selected !== room.id) return
-  const drawn = JSON.stringify([community, room.id, room.kind, room.name, room.about, room.keep, state.canRunRooms, tab, items, state.members.map((m) => [m.name, m.picture])])
+  const drawn = JSON.stringify([community, room.id, room.kind, room.name, room.about, room.keep, state.canRunRooms, tab, items])
   const old = layout.side.querySelector('.about')
   if (old && old.dataset.drawn === drawn) return
   // The keyboard focus and the place in the list stay where they are.
   const focused = old && layout.side.contains(document.activeElement) && document.activeElement.id
   const scrolled = old && old.dataset.tab === tab && old.dataset.room === room.id ? old.scrollTop : 0
 
-  const count = state.members.length
   const panel = h(
     'div',
     { class: 'about' },
     ...aboutTexts(room),
-    h(
-      'button',
-      { type: 'button', class: 'about-members', id: 'about-members', onclick: () => ((side = { kind: 'members' }), refresh()) },
-      h('small', {}, `${count} member${count === 1 ? '' : 's'}`),
-      h('span', { class: 'faces' }, state.members.slice(0, 5).map((m) => face(m.name, m.key)), count > 5 && h('span', { class: 'avatar more-faces' }, `+${count - 5}`))
-    ),
     keepRow(room),
     h(
       'div',
@@ -1026,36 +1016,6 @@ async function drawPerson(box, { key, name: known, back, isOpen, settings }, clo
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
   if (theirs) await drawShared(theirs, key)
-}
-
-async function renderPolls() {
-  const polls = selected ? await api.polls({ room: selected }) : []
-  if (!side || side.kind !== 'polls') return
-  const group = (title, list) =>
-    list.length > 0 &&
-    h(
-      'section',
-      {},
-      h('div', { class: 'section-title' }, h('h2', {}, title)),
-      list.map((m) =>
-        h(
-          'button',
-          { type: 'button', class: 'row', onclick: () => attempt(openMessage(m)) },
-          h('span', { class: 'row-top' }, h('strong', {}, m.poll.question), h('time', {}, when(m.ts))),
-          h('span', { class: 'row-preview' }, `${m.name} · ${m.poll.voters} vote${m.poll.voters === 1 ? '' : 's'}${m.poll.voted ? ' · You voted' : ''}`)
-        )
-      )
-    )
-  layout.side.replaceChildren(
-    h('header', { class: 'side-header' }, h('h2', {}, 'Polls'), iconButton('close', 'Close polls', closeSide)),
-    h(
-      'div',
-      { class: 'poll-list' },
-      polls.length === 0 && h('p', { class: 'empty' }, 'No polls here yet.'),
-      group('Open', polls.filter((m) => !m.poll.closed)),
-      group('Ended', polls.filter((m) => m.poll.closed))
-    )
-  )
 }
 
 function renderMembers() {

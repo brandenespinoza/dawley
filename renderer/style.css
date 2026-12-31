@@ -199,6 +199,11 @@ button.home-card:hover { border-color: var(--edge); }
 .community-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 38px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; text-align: left; }
 .community-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .community-name:hover { background: var(--hover); }
+.community { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.community .community-name { width: 100%; }
+.members-button { min-height: 26px; margin-top: -3px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-size: 13.5px; }
+.members-button:hover, .members-button[aria-expanded='true'] { background: var(--fill); }
+@media (hover: none) { .members-button { min-height: 42px; } }
 .search { position: relative; display: block; }
 .search svg { position: absolute; top: 12px; left: 13px; width: 17px; height: 17px; color: var(--soft); pointer-events: none; }
 .search input { padding-right: 8px; padding-left: 38px; }
@@ -273,8 +278,6 @@ button.home-card:hover { border-color: var(--edge); }
 .keep-row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .keep-row input[type='number'] { width: 84px; }
 .keep-row select { width: auto; }
-.members-button { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 11px; background: none; font-weight: 500; white-space: nowrap; }
-.members-button:hover, .members-button[aria-expanded='true'] { background: var(--fill); }
 .pinned { display: flex; align-items: center; gap: 8px; padding: 4px 16px 4px 24px; border-bottom: 1px solid var(--line); color: var(--accent-text); }
 .pinned-text { flex: 1; min-width: 0; padding: 5px 0; border: 0; background: none; color: var(--ink); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -657,10 +660,6 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .about > .editable { margin-bottom: 4px; }
 .about > p, .about .description p { color: var(--soft); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .about > p, .about > .description { margin-bottom: 12px; }
-.about-members { display: grid; gap: 8px; width: 100%; padding: 0 0 16px; border: 0; background: none; text-align: left; }
-.faces { display: flex; gap: 5px; }
-.faces .avatar { width: 34px; height: 34px; }
-.more-faces { background: var(--fill); color: var(--ink); }
 .tabs { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 2px; padding: 3px; border-radius: 12px; background: var(--fill); }
 .tabs button { min-height: 34px; padding: 0 4px; border: 0; border-radius: 9px; background: none; color: var(--soft); font-size: 13.5px; font-weight: 600; }
 .tabs button:hover { color: var(--ink); }

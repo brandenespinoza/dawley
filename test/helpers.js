@@ -152,6 +152,7 @@ async function until(check, what = 'condition', ms = 30000) {
   throw new Error('Timed out waiting for: ' + what + (last ? ' (' + last.message + ')' : ''))
 }
 
+const pollsIn = async (peer, room) => (await peer.messages({ room })).messages.filter((m) => m.poll)
 const texts = async (peer, room) =>
   (await peer.messages({ room })).messages.map((m) => m.text)
 
@@ -294,4 +295,4 @@ async function comments(p, post) {
   return out
 }
 
-module.exports = { oldChannel, comment, comments, copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced, met }
+module.exports = { pollsIn, oldChannel, comment, comments, copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced, met }

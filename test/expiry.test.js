@@ -1,7 +1,7 @@
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
-const { setup, until, texts, forge, synced, oldChannel, comment, comments } = require('./helpers')
+const { setup, until, texts, forge, synced, oldChannel, comment, comments, pollsIn } = require('./helpers')
 const { keys, range } = require('../lib/rules')
 const box = require('../lib/crypto')
 
@@ -86,7 +86,7 @@ test('content expires on time without an admin, and never comes back', opts, asy
   await synced(ana, relay)
   t.alike(await texts(ana, room), ['second'], 'hidden on time')
   t.is(await ana.message(first), null)
-  t.alike(await ana.polls({ room }), [])
+  t.alike(await pollsIn(ana, room), [])
   t.is((await ana.state()).rooms[0].last.text, 'second')
   await t.exception(ana.readImage({ id: first, index: 0 }), /no longer there/)
   await t.exception(ana.vote({ id: poll, choices: ['0'] }), /no longer there/)

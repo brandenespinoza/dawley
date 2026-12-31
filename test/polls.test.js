@@ -1,7 +1,7 @@
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
-const { setup, until, forge, synced } = require('./helpers')
+const { setup, until, forge, synced, pollsIn } = require('./helpers')
 const box = require('../lib/crypto')
 
 const opts = { timeout: 120000 }
@@ -56,12 +56,12 @@ test('polls: one vote each, which can be changed or taken back', opts, async (t)
   t.is((await pollOf(owner, id)).voters, 1, 'a closed poll takes no forged votes')
   await t.exception(ana.edit({ id, text: 'x' }), /cannot be edited/)
   t.is((await owner.search({ text: 'soup' })).length, 1)
-  t.is((await owner.polls({ room })).length, 1)
+  t.is((await pollsIn(owner, room)).length, 1)
   t.is((await owner.state()).rooms[0].last.poll.question, 'Lunch?')
 
   await ana.remove({ id })
   await synced(owner, ana, ben, phone)
-  t.is((await owner.polls({ room })).length, 0)
+  t.is((await pollsIn(owner, room)).length, 0)
   t.is((await owner._list('vote/')).length, 0, 'votes go with the poll')
   t.alike([owner, ana, ben, phone].flatMap((p) => p.errors), [])
 })
@@ -192,7 +192,7 @@ test('time limits, and input from a modified app', opts, async (t) => {
   }
   await synced(owner, ana)
   t.alike(await count(owner, id), { Yes: 1, No: 0 })
-  t.is((await owner.polls({ room })).length, 2, 'only the odd but countable poll got in')
+  t.is((await pollsIn(owner, room)).length, 2, 'only the odd but countable poll got in')
   t.is((await pollOf(owner, odd)).options[2].text, 'Unreadable option')
   await owner.search({ text: 'x' })
 

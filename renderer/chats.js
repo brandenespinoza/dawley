@@ -15,10 +15,8 @@ export async function blockPerson(app, { key, name }, on) {
   return dialog({
     title: `Block ${name}?`,
     body: [
-      h('p', {}, 'You no longer see each other in any community: no posts, files or pictures. If one of you becomes a mod, an admin or the owner of one, you see each other there.'),
-      h('p', {}, 'Your private conversation and its files are deleted for both of you. This cannot be undone. If you unblock them, only the posts come back. You can do that under Blocked people, in the menu under your name.'),
-      h('p', {}, 'They get no notification, but they can notice. No mod or admin is told.'),
-      ...outsideHelp()
+      h('p', {}, 'You won’t see each other in any community. Your private conversation is deleted for both of you, and this can’t be undone.'),
+      h('button', { type: 'button', class: 'button quiet small', onclick: getHelp }, 'Get outside help')
     ],
     action: 'Block',
     danger: true,
@@ -34,10 +32,9 @@ export function chooseWriters(app, { takes, requests }) {
     title: 'Who can message you privately?',
     body: [
       // From before 0.4.1. Neither choice is the same, so the person has to pick one.
-      takes && !requests && h('p', {}, 'You turned off message requests in an earlier version. That stays so until you choose here.'),
-      choice('anyone', 'Anyone', 'People in your communities. The first message is a request, and you decide whether to accept it.', takes && requests),
-      choice('nobody', 'Nobody', 'This turns private messages off, for you too. Your conversations are hidden, not deleted, and come back when you change this. Others see that you don’t accept private messages.', !takes),
-      h('p', {}, 'This is for all your communities and devices.')
+      takes && !requests && h('p', {}, 'New people can’t write to you now. That stays so until you choose here.'),
+      choice('anyone', 'Anyone', 'New people send a request first.', takes && requests),
+      choice('nobody', 'Nobody', 'Your conversations are hidden until you change this.', !takes)
     ].filter(Boolean),
     action: 'Save',
     submit: async (data) => {
@@ -48,36 +45,13 @@ export function chooseWriters(app, { takes, requests }) {
   })
 }
 
-const getHelp = () => dialog({ title: 'Get outside help', body: outsideHelp() })
-
-// Everybody whom this person blocked. Nothing else shows them any more.
-export function showBlocked(app, blocked, attempt) {
-  const none = () => h('p', {}, 'You have not blocked anybody.')
-  const list = h('ul', { class: 'members' }, blocked.map(({ key, name }) => {
-    const button = h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unblock ' + name, onclick: () => unblock() }, 'Unblock')
-    const row = h('li', {}, h('span', { class: 'member-text' }, h('strong', {}, name)), button)
-    const unblock = async () => {
-      button.disabled = true
-      await attempt(blockPerson(app, { key, name }, false).then(() => {
-        row.remove()
-        if (!list.children.length) list.replaceWith(none())
-      }))
-      button.disabled = false
-    }
-    return row
-  }))
-  return dialog({
-    title: 'Blocked people',
-    body: blocked.length
-      ? [h('p', {}, 'After you unblock somebody, you see each other’s posts again. Private messages start anew.'), list, h('button', { type: 'button', class: 'button quiet small', onclick: getHelp }, 'Get outside help')]
-      : [none()]
-  })
-}
+export const getHelp = () => dialog({ title: 'Get outside help', body: outsideHelp() })
 
 // `app` takes requests, `messageView` makes the message list, `person` shows a picture, `preview`
 // shortens a message, and `refresh` draws everything again.
-// `drawPerson` fills a panel with the card about somebody.
-export function createMailbox({ app, attempt, messageView, person, drawPerson, preview, refresh }) {
+// `drawPerson` fills a panel with the card about somebody, and `you` with the one about this person.
+// `showMembers` opens the member list of a community.
+export function createMailbox({ app, attempt, messageView, person, drawPerson, you, showMembers, preview, refresh }) {
   let el = null
   let selected = null // the person whose conversation is open
   let current = null // that conversation, without its messages
@@ -88,7 +62,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   const header = h('header', { class: 'room-header' })
   const panel = h('div', { class: 'chat-panel' })
   const side = h('aside', { class: 'side', hidden: true })
-  let about = null // the person whose card is open
+  let about = null // the person whose card is open, or YOU
+  const me = h('button', { type: 'button', class: 'me', onclick: () => (you.reset(), showPerson(about === YOU ? null : YOU)) })
   const view = messageView(() => (selected ? { chat: selected } : null))
 
   // What the message list calls to read and change this conversation. It has the names that the
@@ -125,8 +100,9 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       h(
         'nav',
         { class: 'sidebar', 'aria-label': 'Conversations' },
-        h('div', { class: 'sidebar-top chat-top' }, h('h1', {}, 'Messages'), iconButton('more', 'Message settings', settingsMenu)),
-        list
+        h('div', { class: 'sidebar-top chat-top' }, h('h1', {}, 'Messages')),
+        list,
+        me
       ),
       h('main', { class: 'conversation' }, header, view.el, panel),
       side
@@ -135,12 +111,6 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   }
 
   const choose = () => attempt(chooseWriters(app, client).then(refresh))
-
-  const settingsMenu = (event) =>
-    menu(event, [
-      { label: 'Who can message you privately', run: choose },
-      { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) }
-    ])
 
   async function render(next) {
     client = next
@@ -154,10 +124,19 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
     drawHeader()
     await view.update()
     drawPanel()
-    if (about !== selected && !(client.self && about === client.self.key)) about = null
+    me.replaceChildren(...you.face(client.self))
+    me.setAttribute('aria-expanded', String(about === YOU))
+    if (about !== selected && about !== YOU && !(client.self && about === client.self.key)) about = null
     side.hidden = !about
-    if (about) await drawPerson(side, { key: about, isOpen: true }, closeAbout)
+    if (about === YOU) await you.draw(side, client, closeAbout)
+    else if (about) await drawPerson(side, { key: about, isOpen: true }, closeAbout)
     else side.replaceChildren()
+  }
+
+  const findSomebody = (event) => {
+    const places = client.communities.filter((c) => c.status === 'ready')
+    if (places.length === 1) return showMembers(places[0].id)
+    menu(event, places.map((c) => ({ label: c.community, run: () => showMembers(c.id) })))
   }
 
   const closeAbout = () => ((about = null), refresh())
@@ -174,8 +153,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
       ...[
         section('Requests', chats.filter((c) => c.status === 'request')),
         section('Conversations', chats.filter((c) => ['open', 'asked'].includes(c.status))),
-        !client.takes && h('p', { class: 'empty' }, 'Private messages are turned off.'),
-        client.takes && chats.length === 0 && h('p', { class: 'empty' }, 'To write to somebody, open the member list of a community and choose Message.'),
+        client.takes && chats.length === 0 && h('p', { class: 'empty' }, 'No messages yet.'),
+        client.takes && chats.length === 0 && h('button', { type: 'button', class: 'button quiet small first-message', onclick: findSomebody }, 'Write to somebody'),
         client.takes && !client.requests && h('p', { class: 'empty' }, 'New people can’t ask to message you.')
       ].filter(Boolean)
     )
@@ -228,16 +207,16 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
 
   const button = (label, run, kind = '') => h('button', { type: 'button', class: 'button ' + kind, onclick: run }, label)
   const act = (promise) => attempt(promise.then(refresh))
-  const OFF = () => [h('p', {}, 'You turned off private messages. Nobody can write to you, and your conversations are hidden until you turn them on again.'), h('div', { class: 'chat-actions' }, button('Change', choose))]
+  const OFF = () => [h('p', {}, 'Private messages are off.'), h('div', { class: 'chat-actions' }, button('Change', choose))]
   const CLOSED = () => [h('p', {}, `${current.name} doesn’t accept private messages.`)]
   const PANELS = {
     request: () => [
-      h('p', {}, `${current.name} wants to message you. They are told if you accept, but not if you decline.`),
+      h('p', {}, `${current.name} wants to message you. They aren’t told if you decline.`),
       h('div', { class: 'chat-actions' }, button('Accept', () => act(app.chatAccept({ key: selected }))), button('Decline', () => act(app.chatDecline({ key: selected })), 'quiet'), current.canBlock && button('Block', () => block(true), 'danger'))
     ],
-    asked: () => [h('p', {}, current.canWrite ? `${current.name} has not accepted your request. You can send another message.` : `${current.name} has not accepted your request yet. You can write more once they do.`)],
-    blocked: () => [h('p', {}, `You blocked ${current.name}. The conversation is deleted for both of you.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', getHelp, 'quiet'))],
-    none: () => [h('p', {}, current.canWrite ? `Your first message is a request. You can write more once ${current.name} accepts.` : current.apart ? 'You cannot message this person.' : 'You can only write first to people in your communities.')],
+    asked: () => [h('p', {}, current.canWrite ? `${current.name} hasn’t accepted your request.` : `${current.name} hasn’t accepted your request yet. You can write more once they do.`)],
+    blocked: () => [h('p', {}, `You blocked ${current.name}.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', getHelp, 'quiet'))],
+    none: () => [h('p', {}, current.canWrite ? 'Your first message is a request.' : current.apart ? 'You cannot message this person.' : 'You can only write first to people in your communities.')],
     open: () => [!current.hasKeeper && h('p', {}, 'New messages arrive when you are both online.')]
   }
 
@@ -250,9 +229,8 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
     return dialog({
       title: `Delete your conversation with ${name}?`,
       body: [
-        h('p', {}, 'It disappears from all your devices. This cannot be undone.'),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'both' }), `Also delete what I wrote from ${name}’s devices`),
-        h('p', {}, 'That happens once their devices are online. Copies they made stay with them.')
+        h('p', {}, 'It’s erased from all your devices. This can’t be undone.'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'both' }), `Also delete what I wrote from ${name}’s devices`)
       ],
       action: 'Delete',
       danger: true,
@@ -272,13 +250,14 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, p
   return { get el() { return el || build() }, arrive: view.arrive, render, open, showPerson, talk, selected: () => selected }
 }
 
+const YOU = 'you' // no key looks like this
 const CYBERTIPLINE = 'https://report.cybertip.org'
 const STATUS = { waiting: 'Waiting to be sent', sent: 'Sent', delivered: 'Delivered', files: 'Delivered, but not all files yet. They follow while you are both online' }
 
 export const deletePrivate = (run) =>
   dialog({
     title: 'Delete this message?',
-    body: [h('p', {}, 'It disappears for both of you, on their side once their devices are online. Copies they made stay with them. This cannot be undone.')],
+    body: [h('p', {}, 'It’s erased for both of you. This can’t be undone.')],
     action: 'Delete',
     danger: true,
     submit: run

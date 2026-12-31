@@ -13,16 +13,16 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 // `go` opens things: chat(key), room(community, id), message(community, message), reports(community) and
 // community(id). `counts` says how much is new in a community and in private, as { loud, quiet }. `person` and `emblem`
-// draw faces, `drawPerson` fills a panel with the card about somebody.
-export function createHome({ app, attempt, go, counts, person, emblem, drawPerson, preview, storageBar, updateButton, refresh }) {
+// draw faces, `you` draws the panel about this person.
+export function createHome({ app, attempt, go, counts, person, emblem, you, preview, storageBar, updateButton, refresh }) {
   let client = null
   let filter = ALL // or PRIVATE, or the id of a community
-  let about = false // whether the card about this person is open
+  let about = false // whether the panel about this person is open
 
   const list = h('div', { class: 'sidebar-body home-list' })
   const update = updateButton({ class: 'update-notice', hidden: true })
   const store = h('section', { class: 'home-store' })
-  const me = h('button', { type: 'button', class: 'me', onclick: () => ((about = !about), refresh()) })
+  const me = h('button', { type: 'button', class: 'me', onclick: () => (you.reset(), (about = !about), refresh()) })
   const header = h('header', { class: 'room-header' })
   const body = h('div', { class: 'home-body', tabIndex: 0, role: 'region', 'aria-label': 'What is new' })
   const side = h('aside', { class: 'side', hidden: true })
@@ -44,11 +44,12 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
     update.hidden = !version
     drawList(communities)
     drawStore(communities.filter((c) => fits(c.id)))
-    if (client.self) draw(me, [client.self, client.bio], () => [person(client.self.name, client.self.key), h('span', { class: 'me-text' }, h('strong', {}, client.self.name), h('small', {}, 'Your profile'))])
+    if (client.self) draw(me, [client.self], () => you.face(client.self))
+    me.setAttribute('aria-expanded', String(about))
     drawMain(collect(communities))
     side.hidden = !about || !client.self
     if (side.hidden) side.replaceChildren()
-    else await drawPerson(side, { key: client.self.key }, () => ((about = false), refresh()))
+    else await you.draw(side, client, () => ((about = false), refresh()))
   }
 
   // Leaves an element alone while what it shows is the same, and keeps the keyboard focus in it.
@@ -72,7 +73,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
         place(h('button', { type: 'button', class: 'row room-row' + (filter === id ? ' current' : '') + (count.loud ? ' new' : ''), 'aria-current': filter === id ? 'true' : null, onclick: () => pick(id) }, picture, h('strong', {}, name), badge(count.loud || count.quiet, !count.loud)), id)
       return [
         row(ALL, 'Everything', icon('list'), { loud: 0, quiet: 0 }),
-        client.takes && row(PRIVATE, 'Private messages', icon('chat'), counts(null)),
+        client.takes && row(PRIVATE, 'Private messages', icon('letter'), counts(null)),
         communities.length > 0 && h('div', { class: 'section-title' }, h('h2', {}, 'Communities')),
         ...communities.map((c) => row(c.id, c.community, emblem(c, c.community), counts(c)))
       ]
@@ -161,7 +162,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, drawPerso
     })
     // The date, because what was said today is shown with its time.
     draw(body, [filter, all, icons, faces, new Date().toDateString()], () => [
-      calm && h('div', { class: 'done' }, logo(), h('strong', {}, 'You’re all caught up'), h('p', {}, filter === ALL ? 'Nothing is waiting for you, in your communities or in private.' : 'Nothing is waiting for you here.'), muted && h('p', {}, 'New messages in muted places are not shown here.')),
+      calm && h('div', { class: 'done' }, logo(), h('strong', {}, 'You’re all caught up'), muted && h('p', {}, 'Muted places are not shown here.')),
       waiting.length > 0 && h('h2', {}, 'Waiting for you'),
       waiting.length > 0 && h('div', { class: 'home-cards' }, waiting.map(card)),
       rows.length > 0 && h('h2', {}, calm ? 'Recent conversations' : 'New messages'),

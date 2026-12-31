@@ -37,9 +37,8 @@
 .poll-option-edit input[type='text'] { flex: 1; min-width: 0; }
 .poll-options-edit:not(.quiz) .poll-correct { display: none; }
 .poll-correct { width: 17px; height: 17px; flex: none; margin: 0; accent-color: var(--accent); }
-.poll-file { display: flex; align-items: center; justify-self: start; gap: 5px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 10px; background: none; color: var(--soft); font-size: 13px; }
+.poll-file { display: flex; align-items: center; justify-self: start; gap: 5px; max-width: 100%; padding: 5px 12px; border: 0; border-radius: 9px; background: var(--fill); font-size: 13.5px; font-weight: 600; }
 .poll-option-edit .poll-file { max-width: 110px; }
-.poll-file:hover { background: var(--hover); color: var(--ink); }
 .poll-file svg { width: 16px; height: 16px; }
 .poll-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .check.off { opacity: 0.55; }
@@ -53,5 +52,5 @@ dialog textarea { resize: vertical; }
 .poll-votes li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
 .poll-votes li span:not(.avatar) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .poll-votes .avatar { width: 28px; height: 28px; font-size: 11px; }
-.poll-list { flex: 1; overflow-y: auto; padding: 8px; }
+.poll-list { flex: 1; overflow-y: auto; padding: 8px 10px; }
 .poll-list .row-preview { white-space: normal; }

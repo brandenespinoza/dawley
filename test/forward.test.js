@@ -1,7 +1,7 @@
 const fs = require('fs')
 const path = require('path')
 const test = require('brittle')
-const { setup, until, texts, forge, synced } = require('./helpers')
+const { setup, until, texts, forge, synced, met } = require('./helpers')
 const { LEVEL, keys } = require('../lib/rules')
 
 const opts = { timeout: 180000 }
@@ -332,6 +332,7 @@ async function people(t) {
   await newRules(at(ana))
   await synced(at(ana), at(ben), at(dora))
   for (const p of [cat, dora]) {
+    await met(p, ben)
     await until(() => ben.chatSend({ key: p.account.member, text: 'hi' }).then(() => true), 'Ben can write')
     await until(() => p.chat({ key: ben.account.member }).status === 'request', 'it arrives')
     await p.chatAccept({ key: ben.account.member })
@@ -390,6 +391,7 @@ test('forwards in private messages end when nobody could remove them any more', 
   await synced(at(ana), at(ben), at(dora))
   await ben.forward({ community: ben.entries[0].id, id, chat: cat.account.member })
   await until(() => said(cat, ben).includes('one'))
+  await met(cat, dora)
   await until(() => dora.chatSend({ key: cat.account.member, text: 'hi' }).then(() => true), 'Dora can write')
   await until(() => cat.chat({ key: dora.account.member }).status === 'request')
   await cat.chatAccept({ key: dora.account.member })

@@ -3,7 +3,7 @@
 const fs = require('fs')
 const path = require('path')
 const test = require('brittle')
-const { setup, until, texts, synced } = require('./helpers')
+const { setup, until, texts, synced, met } = require('./helpers')
 const Client = require('../lib/client')
 const rules = require('../lib/rules')
 const { LEVEL } = rules
@@ -258,6 +258,7 @@ test(`${name} gets a forward in a private message once it is updated`, { ...opts
   const other = await ana.join({ invite: await at(ben).createInvite({ label: 'ana' }) })
   await until(async () => (await ana.state()).communities.find((c) => c.id === other).status === 'ready')
   const [a, b] = [ana.account.member, ben.account.member]
+  await met(ben, ana)
   await until(() => ana.chatSend({ key: b, text: 'hi' }).then(() => true), 'ana can write')
   await until(() => ben.chat({ key: a }).status === 'request')
   await ben.chatAccept({ key: a })

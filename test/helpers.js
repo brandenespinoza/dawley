@@ -265,4 +265,8 @@ async function copyFiles(app, files) {
   await app.evaluate(({ clipboard, ClipboardItem }, urls) => clipboard.write([new ClipboardItem({ 'text/uri-list': urls })]), urls)
 }
 
-module.exports = { copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced }
+// Until `p` knows that `other` is in a community with them. A first message that comes before that is not
+// taken, and not sent again over the same connection.
+const met = (p, other) => until(() => p.chats._shared(other.account.member).length > 0, 'they have met')
+
+module.exports = { copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced, met }

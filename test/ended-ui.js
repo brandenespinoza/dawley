@@ -49,6 +49,11 @@ async function main() {
     await page.locator('.community-name').click()
     await page.getByRole('menuitem', { name: 'Leave or delete community' }).click()
   }
+  // The page behind a dialog can change a moment before the dialog closes, and until then, typing goes nowhere.
+  const isOut = async (page) => {
+    await page.getByRole('heading', { name: 'Start a community' }).waitFor()
+    await page.locator('dialog').waitFor({ state: 'detached' })
+  }
   const create = async (page, name, person) => {
     const form = page.locator('form').nth(1)
     await form.getByLabel('Community name').fill(name)
@@ -72,7 +77,7 @@ async function main() {
     await ana.locator('dialog input').fill('Mistake')
     await shot(ana, '1-alone')
     await ana.getByRole('button', { name: 'Delete for everyone' }).click()
-    await ana.getByRole('heading', { name: 'Start a community' }).waitFor()
+    await isOut(ana)
 
     // Handed over.
     await create(ana, 'Book Circle')
@@ -90,7 +95,7 @@ async function main() {
     await narrow(ana, 'handing over')
     await shot(ana, '3-hand-over')
     await ana.getByRole('button', { name: 'Hand over and leave' }).click()
-    await ana.getByRole('heading', { name: 'Start a community' }).waitFor()
+    await isOut(ana)
     await until(async () => (await cara.state()).communities[0].isOwner, 'Cara is the owner')
 
     // Deleted by somebody else.
@@ -104,7 +109,7 @@ async function main() {
     await shot(ana, '4-deleted')
     await tile(ana, 'Book Circle').waitFor()
     await ana.getByRole('button', { name: 'OK', exact: true }).click()
-    await ana.getByRole('heading', { name: 'Start a community' }).waitFor()
+    await isOut(ana)
     assert.equal(await tile(ana, 'Book Circle').count(), 0)
 
     assert.deepEqual(problems, [])

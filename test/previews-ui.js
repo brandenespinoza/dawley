@@ -68,10 +68,13 @@ async function main() {
     await app.evaluate(({ ipcMain }, pages) => {
       const real = ipcMain._invokeHandlers.get('call')
       global.asked = []
+      // The first page only answers once the test has seen that the app waits for it.
+      const first = new Promise((resolve) => (global.answer = resolve))
       ipcMain.removeHandler('call')
       ipcMain.handle('call', async (event, method, args, community) => {
         if (method !== 'linkPreview') return real(event, method, args, community)
         global.asked.push(args.url)
+        await first
         await new Promise((resolve) => setTimeout(resolve, 300))
         return { result: pages[args.url] && { url: args.url, ...pages[args.url] } }
       })
@@ -86,6 +89,7 @@ async function main() {
     // The preview shows while writing, and then under the message.
     await input.fill('Who is coming on Saturday? https://www.example.com/garden-day')
     await draft.getByText('Getting a preview of example.com').waitFor()
+    await app.evaluate(() => global.answer())
     await loaded(draft.locator('.link-card'))
     await shot('1-writing')
     await input.press('Enter')

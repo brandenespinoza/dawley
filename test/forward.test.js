@@ -369,12 +369,15 @@ test('a forward in a private message, for people in the community and outside', 
   for (const p of [cat, dora]) await until(() => said(p, ben).join() === 'hi', 'it goes with the original')
   await until(() => cat.chats.parcels.chunks.size === 0, 'and so does the file')
 
-  // Dora blocks Ana, so Ana's words do not reach her through Ben either.
-  const more = await at(ana).send({ room, text: 'more' })
-  await synced(at(ana), at(ben), at(dora))
-  await ben.forward({ community, id: more, chat: dora.account.member })
+  // Dora blocks Cat, so Cat's words do not reach her through Ben either.
+  const others = [at(ben, 1), at(cat), at(dora, 1)]
+  const place = await at(ben, 1).createRoom({ kind: 'room', name: 'General' })
+  await synced(...others)
+  const more = await at(cat).send({ room: place, text: 'more' })
+  await synced(...others)
+  await ben.forward({ community: ben.entries[1].id, id: more, chat: dora.account.member })
   await until(() => said(dora, ben).includes('more'))
-  await dora.chatBlock({ key: ana.account.member, on: true })
+  await dora.chatBlock({ key: cat.account.member, on: true })
   t.alike(said(dora, ben), ['hi'])
   for (const p of [ana, ben, cat, dora]) t.alike(p.errors, [])
 })

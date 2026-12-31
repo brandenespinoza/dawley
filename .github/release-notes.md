@@ -1,22 +1,24 @@
-# v{version} The one where the rat learns to shush
+# v{version} The one where the rat takes a bubble bath
 
-December 30, 2026
+December 31, 2026
 
 ## 🎉 What's new
 
-- **🔕 Mute.** Click the bell above a room, channel or private conversation to mute it for an hour, a day, or until you change your mind. To mute a whole community, right-click its icon. Muted places send no notifications, turn their count gray and stay out of Home. It follows you to your other devices, and nobody is told, so your secret is safe. Reports still get through to the people who handle them.
-- **✏️ Captions.** Choose, drop or paste files and a window shows them, with room for a caption. Write one for all of them, or pick **Caption each** to give every file its own message. You can add or change a caption later, for when the good joke arrives ten minutes late.
-- **📋 Paste files right into the chat.** Copy a picture or file, paste it, done. Your Downloads folder can stay out of this.
-- **📚 The whole story, offline.** Dawley now fetches a community's full message history in the background. New members can scroll back and write even without a connection, which removes the last excuse for not reading the rules.
+- **🫧 Chat bubbles.** Your messages are on the right in soft ruby, everyone else's on the left. You can finally see at a glance that you're the one who won't stop talking.
+- **👋 Mentions.** Type **@** and pick a person. They get a notification, a line on Home and an **@** beside the room. Muted places stay silent, but still show it on Home. "I didn't see it" has left the building.
+- **↪️ Forwarding.** Pass a message on to another room or channel of the community, or to a private conversation. It always names who wrote it, and goes when the original is removed.
+- **📍 Unread messages.** Rooms open where you stopped reading, with a line above what's new. The round arrow takes you to the end, no questions asked.
+- **💬 Comments under their post.** Channel comments now sit folded below the post. Click the number to open the can of worms.
+- **📷 Smaller photos, iPhones included.** Dawley shrinks large photos before sending and turns HEIC into something everyone can open. It also leaves out where a photo was taken. To send an untouched original, put it in a ZIP file.
+- **🚫 Block.** You and the person you block disappear for each other everywhere, and your private conversation is deleted for both. It isn't available if you share a community where one of you is a mod, an admin or the owner, because somebody has to keep an eye on things.
+- **📪 Private messages, or not.** Under your name, choose who can message you privately: **Anyone** or **Nobody**.
+- **💥 Delete a community.** Owners can hand theirs over and leave, or delete it for every member. There is no undo, so sleep on it.
 
 ## 🐛 Bug fixes
 
-*All of these affected both Mac and Windows. Equal rights for rats.*
+*Mac and Windows alike.*
 
-- **Messages in the wrong order.** If Dawley closed at a bad moment, some messages could show up in another place on that computer, or go missing there. That's fixed, and Dawley repairs what it left behind.
-- **Stuck at the start.** In rare cases, closing at a bad moment could also keep a community from opening again. Now it opens.
-- **Lost newcomers.** Someone who was let in by a person being banned at that same moment could lose their place. Now they stay, and so do their messages.
-- **Lost messages, the sequel.** If a moderator removed someone while losing the role themselves, messages written right after could become unreadable. New ones are now safe.
+- **Messages you delete are really out of sight.** The "REMOVED BY USER" marker that admins saw is gone. Replies say "Deleted Message", and your typo takes its secret to the grave.
 
 ## ✨ How to upgrade
 
@@ -29,7 +31,8 @@ This is still an early test version, so [tell us](https://github.com/brandenespi
 
 ## 👻 Deprecated
 
-- **Sending a photo and then explaining it in the next message.**
+- **Report in private messages.** Nobody was there to receive it. Block does the job. Reports in communities still go to your mods.
+- **Scrolling up to find where you left off.**
 
 SHA-256 for Mac: `{sha256}`  
 SHA-256 for Windows: `{sha256-windows}`

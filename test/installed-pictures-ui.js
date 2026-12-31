@@ -12,6 +12,7 @@ const opt = (n) => {
   return i < 0 ? null : process.argv[i + 1]
 }
 const { _electron } = require('playwright-core')
+const { addRoom } = require('./helpers')
 const PHOTO = Buffer.from(
   '/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCADIASwDASIAAhEBAxEB/8QAFwABAQEBAAAAAAAAAAAAAAAAAAQDBf/EABcQAQADAAAAAAAAAAAAAAAAAAACAzP/xAAXAQEBAQEAAAAAAAAAAAAAAAAABQYE/8QAGhEBAAIDAQAAAAAAAAAAAAAAAAEFM3HB0f/aAAwDAQACEQMRAD8A54DjaQAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKquyklXq3DO+Qi2GWNegCkngAAAAAAAAAAAAAAALgGPaoAAAAAAAAAAAAAAABndlJKC9W4Z3yEWwyxr0AUk8AAAAAAAAAAAAAAAB//Z',
   'base64'
@@ -95,14 +96,11 @@ const apps = {},
     await f.getByRole('button', { name: 'Create community' }).click()
   }
   const room = async (p) => {
-    // Up to 0.4.1, there was a button for each.
-    const [direct, add] = [button(p, 'New room'), button(p, 'Add to Rooms')]
-    await direct.or(add).waitFor()
-    if (await direct.count()) await direct.click()
-    else {
-      await add.click()
-      await item(p, 'New room').click()
-    }
+    // Up to 0.4.1, there was a button for each, and a window.
+    const old = button(p, 'New room')
+    await old.or(button(p, 'Add a room or channel')).waitFor()
+    if (!(await old.count())) return addRoom(p, 'General')
+    await old.click()
     await dialog(p).getByLabel('Name', { exact: true }).fill('General')
     await dialog(p).getByRole('button', { name: 'Create' }).click()
     await dialog(p).waitFor({ state: 'detached' })

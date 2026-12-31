@@ -8,7 +8,7 @@ const path = require('path')
 const createTestnet = require('hyperdht/testnet')
 const Client = require('../lib/client')
 const { LEVEL } = require('../lib/rules')
-const { inviteFrom, until } = require('./helpers')
+const { inviteFrom, until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -51,10 +51,7 @@ async function main() {
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
     for (const name of ['Repairs', 'General']) {
-      await button('Add to Rooms').click()
-      await page.getByRole('menuitem', { name: 'New room' }).click()
-      await dialog.getByLabel('Name', { exact: true }).fill(name)
-      await dialog.getByRole('button', { name: 'Create' }).click()
+      await addRoom(page, name)
       await page.locator('.room-title h1', { hasText: name }).waitFor()
     }
     await page.locator('.members-button').click()

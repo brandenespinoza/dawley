@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, person, until } = require('./helpers')
+const { inviteFrom, person, until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -28,7 +28,6 @@ async function main() {
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
     const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
     const button = (name) => page.getByRole('button', { name, exact: true })
-    const dialog = page.locator('dialog')
     const write = async (text, where = '.conversation') => {
       await page.locator(where + ' .composer textarea').fill(text)
       await page.keyboard.press('Enter')
@@ -54,10 +53,7 @@ async function main() {
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    await button('Add to Rooms').click()
-    await page.getByRole('menuitem', { name: 'New room' }).click()
-    await dialog.getByLabel('Name', { exact: true }).fill('General')
-    await dialog.getByRole('button', { name: 'Create' }).click()
+    await addRoom(page, 'General')
     await page.locator('.room-title h1', { hasText: 'General' }).waitFor()
     await page.locator('.members-button').click()
     const code = await inviteFrom(app, page, 'Neighbors')
@@ -121,10 +117,7 @@ async function main() {
     assert.deepEqual(await overflow(), [])
 
     // A channel is one column without bubbles, and a person's own posts look like all others.
-    await button('Add to Channels').click()
-    await page.getByRole('menuitem', { name: 'New channel' }).click()
-    await dialog.getByLabel('Name', { exact: true }).fill('Announcements')
-    await dialog.getByRole('button', { name: 'Create' }).click()
+    await addRoom(page, 'Announcements', 'channel')
     await page.locator('.room-title h1', { hasText: 'Announcements' }).waitFor()
     await write('The water is off on Monday')
     const post = row('The water is off')

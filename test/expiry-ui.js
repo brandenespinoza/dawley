@@ -7,6 +7,7 @@ const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
 const Client = require('../lib/client')
+const { addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -94,11 +95,7 @@ async function main() {
     assert.equal(await page.locator('.message').count(), 1)
 
     // A new channel. Its panel deletes it.
-    await page.getByRole('button', { name: 'Add to Channels' }).click()
-    await page.getByRole('menuitem', { name: 'New channel' }).click()
-    const create = page.locator('dialog', { hasText: 'New channel' })
-    await create.getByLabel('Name', { exact: true }).fill('News')
-    await create.getByRole('button', { name: 'Create' }).click()
+    await addRoom(page, 'News', 'channel')
     await page.getByRole('heading', { name: 'About this channel' }).waitFor()
     await choose('1 month')
     await page.locator('.keep', { hasText: '1 month' }).waitFor()

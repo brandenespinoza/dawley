@@ -209,14 +209,21 @@ button.home-card:hover { border-color: var(--edge); }
 .search input { padding-right: 8px; padding-left: 38px; }
 .sidebar-body.arranging { cursor: grabbing; }
 .sidebar-body [data-movable] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.sidebar-body .dragged { opacity: 0.4; }
-.sidebar > .drag-ghost { position: fixed; z-index: 5; top: 0; left: 0; margin: 0; border-radius: 11px; background: var(--raised); box-shadow: 0 6px 20px rgb(20 12 8 / 25%); opacity: 0.9; pointer-events: none; }
-.section-title.drag-ghost .icon-button { visibility: hidden; }
-.sidebar-body .spare { display: none; }
-.sidebar-body.arranging[data-kind='channel'] .spare[data-group='channel'], .sidebar-body.arranging[data-kind='room'] .spare[data-group='room'] { display: block; }
-/* Where something that is dragged will land */
-.drop-line { position: absolute; z-index: 1; left: 14px; right: 14px; height: 3px; margin-top: -2px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+/* While a row is dragged, the others make way, so the gap is where it will be. */
+.arranging .room-row { transition: transform 0.15s; }
+.sidebar-body .room-row.dragged { position: relative; z-index: 1; background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(20 12 8 / 25%); transition: none; }
+.sidebar-list { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .sidebar-body { position: relative; flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+.sidebar-list .sidebar-body { flex: 0 1 auto; padding-top: 6px; padding-bottom: 0; }
+/* It comes right after the last row, and stays in view when the rows need to scroll. */
+.add-room { flex: none; padding: 0 12px 12px; }
+.add-room strong { color: var(--soft); }
+.adding { position: relative; display: grid; gap: 5px; padding-top: 6px; }
+.adding small { padding: 0 11px; color: var(--soft); }
+.kinds { position: absolute; top: 11px; left: 5px; display: flex; }
+.kinds .icon-button { width: 29px; height: 30px; border-radius: 9px; }
+.kinds .icon-button[aria-pressed='true'] { background: var(--tint); color: var(--accent-text); }
+.kinds svg { width: 16px; height: 16px; }
 .section-title { display: flex; align-items: center; min-height: 34px; margin-top: 8px; padding-left: 10px; }
 .section-title h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--soft); }
 .empty { padding: 2px 10px 8px; font-size: 13.5px; color: var(--soft); }
@@ -606,6 +613,7 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .editing { position: relative; display: block; flex: 1; width: 100%; min-width: 0; }
 .editing :is(input, textarea):is(*, :not([type='checkbox'])) { display: block; width: 100%; min-height: 40px; margin: 0; padding: 7px 72px 7px 11px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 14.5px; font-weight: inherit; line-height: 1.45; resize: none; }
 .editing.counting input:not([type='checkbox']) { padding-right: 132px; }
+@media (hover: hover) { .adding .editing input:not([type='checkbox']) { padding-left: 70px; } }
 .editing.long textarea { max-height: 240px; padding: 9px 11px 38px; overflow-y: auto; }
 .editing-actions { position: absolute; right: 5px; bottom: 5px; display: flex; align-items: center; gap: 0; border-radius: 9px; background: var(--surface); }
 .editing-actions small { padding: 0 4px; font-variant-numeric: tabular-nums; }
@@ -613,13 +621,17 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .editing-actions svg { width: 17px; height: 17px; }
 .person .editing :is(input, textarea) { text-align: center; }
 .person .name .editing input:not([type='checkbox']), .about .name .editing input:not([type='checkbox']) { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
-.section-title .editing { margin: 2px 0 2px -10px; }
 .member-text .editable strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: none) {
   .editable > .icon-button, .editing-actions .icon-button { width: 42px; height: 42px; }
   .editing :is(input, textarea):is(*, :not([type='checkbox'])) { min-height: 52px; padding-right: 96px; }
   .editing.counting input:not([type='checkbox']) { padding-right: 156px; }
   .editing.long textarea { padding: 9px 11px 50px; }
+  /* There is no room for four big buttons beside the name. */
+  .adding { grid-template-columns: auto 1fr; align-items: center; }
+  .adding > :first-child { grid-column: 1 / -1; }
+  .kinds { position: static; }
+  .kinds .icon-button { width: 42px; height: 42px; }
 }
 
 /* The settings of this person, below their card */
@@ -683,7 +695,7 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .shared-main strong { font-size: 14px; }
 .shared-main small { color: var(--soft); }
 @media (forced-colors: active) {
-  .tabs button[aria-pressed='true'] { outline: 2px solid Highlight; }
+  :is(.tabs button, .kinds button)[aria-pressed='true'] { outline: 2px solid Highlight; }
 }
 
 /* A picture or a video on its own. It is dark in both themes, so that nothing competes with it. */

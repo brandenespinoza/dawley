@@ -49,8 +49,7 @@ async function main() {
   const all = [home, imani, walt, june, bob]
   await home.setRole({ key: imani.me, role: 'admin' })
   await home.setRole({ key: walt.me, role: 'mod' })
-  const building = await home.addSection({ name: 'The building' })
-  const news = await home.createRoom({ kind: 'channel', name: 'Announcements', about: 'News from the owner', section: building })
+  const news = await home.createRoom({ kind: 'channel', name: 'Announcements', about: 'News from the owner' })
   const general = await home.createRoom({ kind: 'room', name: 'General', about: 'Talk about anything' })
   await home.createRoom({ kind: 'room', name: 'Repairs' })
   await synced(...all)

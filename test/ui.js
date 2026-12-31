@@ -7,7 +7,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom } = require('./helpers')
+const { inviteFrom, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -50,10 +50,7 @@ async function main() {
     await owner.getByRole('button', { name: 'Create community' }).click()
 
     for (const [kind, name] of [['channel', 'Announcements'], ['room', 'General']]) {
-      await owner.getByRole('button', { name: `Add to ${kind === 'room' ? 'Rooms' : 'Channels'}` }).click()
-      await owner.getByRole('menuitem', { name: 'New ' + kind }).click()
-      await owner.locator('dialog').getByLabel('Name', { exact: true }).fill(name)
-      await owner.locator('dialog').getByRole('button', { name: 'Create' }).click()
+      await addRoom(owner, name, kind)
       await owner.locator('.room-title h1', { hasText: name }).waitFor()
     }
     await say(owner, 'Welcome! Say hello **here** or read https://docs.pears.com.')
@@ -84,7 +81,7 @@ async function main() {
     await ana.getByRole('button', { name: 'Join' }).click()
     await ana.locator('.row', { hasText: 'General' }).click()
     await say(ana, 'Hi all, glad to be here')
-    assert.equal(await ana.getByRole('button', { name: 'Add to Rooms' }).count(), 0)
+    assert.equal(await ana.getByRole('button', { name: 'Add a room or channel' }).count(), 0)
 
     // Save the recovery phrase, after getting the check wrong once.
     await ana.getByRole('button', { name: 'Save your recovery phrase' }).click()

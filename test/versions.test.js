@@ -65,12 +65,16 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
   await at(owner).setRole({ key: own(ana), role: 'admin' })
   await at(owner).setRole({ key: own(ben), role: 'mod' })
   await agree(...all)
-  const section = await at(ana).addSection({ name: 'Town' })
+  // Versions before 0.4.2 list rooms in sections. For them, that stays when a newer one changes the room.
+  const [older, newer] = at(ana).addSection ? [ana, owner] : [owner, ana]
+  const section = at(older).addSection ? await at(older).addSection({ name: 'Town' }) : null
   await agree(...all)
-  const room = await at(owner).createRoom({ kind: 'room', name: 'General', section })
+  const room = await at(older).createRoom({ kind: 'room', name: 'Lobby', section })
   const news = await at(ana).createRoom({ kind: 'channel', name: 'News', about: 'What is new' })
   await at(owner).setIcon({ picture: image('icon', 50000) })
   await agree(...all)
+  await at(newer).editRoom({ id: room, name: 'General' })
+  await at(newer).moveRoom({ id: news, before: room })
   await at(ana).setCommunity({ name: 'Village' })
   await at(ana).setBanner({ picture: image('banner') })
   await ana.setPicture({ picture: image('ana') })
@@ -80,8 +84,10 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
     const s = await p.state()
     const [ofAna, ofBen, ofCleo] = await Promise.all([ana, ben, cleo].map((x) => member(p, own(x))))
     return (
-      s.community === 'Village' && s.sections[0].name === 'Town' && s.rooms.length === 2 &&
-      s.rooms.find((r) => r.id === room).section === section &&
+      s.community === 'Village' && s.rooms.length === 2 && s.rooms.find((r) => r.id === room).name === 'General' &&
+      (s.sections
+        ? s.sections[0].name === 'Town' && s.rooms.find((r) => r.id === room).section === section
+        : s.rooms.find((r) => r.id === news).place === 0) &&
       s.rooms.find((r) => r.id === news).about === 'What is new' &&
       (await data(p, s.icon)) === image('icon', 50000).data && (await data(p, s.banner)) === image('banner').data &&
       ofAna.role === 'admin' && (await data(p, ofAna.picture)) === image('ana').data &&

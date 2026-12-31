@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, person, until } = require('./helpers')
+const { inviteFrom, person, until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -30,24 +30,14 @@ async function main() {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const item = (name) => page.getByRole('menuitem', { name, exact: true })
     const field = (name) => page.getByRole('textbox', { name, exact: true })
-    const dialog = page.locator('dialog')
     const press = (key) => page.keyboard.press(key)
     const type = (text) => page.keyboard.type(text)
-    const add = async (where, what, name) => {
-      await button('Add to ' + where).click()
-      await item('New ' + what).click()
-      await dialog.getByLabel('Name', { exact: true }).fill(name)
-      return () => dialog.getByRole('button', { name: 'Create' }).click().then(() => dialog.waitFor({ state: 'detached' }))
-    }
-
     const start = page.locator('form', { hasText: 'Create community' })
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    await (await add('Rooms', 'room', 'General'))()
-    await (await add('Rooms', 'section', 'The building'))()
-    const create = await add('The building', 'channel', 'News')
-    await create()
+    await addRoom(page, 'General')
+    await addRoom(page, 'News', 'channel')
     await page.locator('.members-button').click()
     const code = await inviteFrom(app, page, 'Website')
     ana = await person(path.join(dir, 'ana'), { bootstrap: testnet.bootstrap, maintainDelay: 300 })
@@ -83,12 +73,17 @@ async function main() {
     await button('Edit label of Our website').waitFor()
     await button('Copy Code 1').waitFor()
 
-    await button('Manage The building').click()
-    await item('Rename section').click()
-    await meanwhile(field('Name of the section'), 'The ', 'house')
-    await shot('2-section')
-    await press('Enter')
-    await page.locator('.section-title', { hasText: 'The house' }).waitFor()
+    // A new room gets its name where it will be. Until then nothing is made, and a redraw keeps the field.
+    await button('Add a room or channel').click()
+    await page.getByText('Everyone can post.').waitFor()
+    await meanwhile(field('Name'), 'Book', 'worms')
+    await button('Channel').click()
+    await page.getByText('Only admins can post.').waitFor()
+    assert.equal(await field('Name').evaluate((el) => el === document.activeElement), true)
+    await shot('2-adding')
+    await press('Escape')
+    await button('Add a room or channel').waitFor()
+    assert.equal((await ana.state()).rooms.length, 2)
 
     await button('About General').click()
     await button('Edit name').click()
@@ -117,8 +112,6 @@ async function main() {
     await type('Announcements')
     await press('Enter')
     await until(() => roomOf('Announcements'), 'the new name arrives')
-    const channel = await roomOf('Announcements')
-    assert.ok(channel.section, 'it stays in its section')
     assert.equal(await page.getByRole('heading', { name: 'Announcements', level: 3 }).count(), 1)
 
     await page.locator('.row', { hasText: 'Everybody' }).click()
@@ -178,7 +171,9 @@ async function main() {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
     await until(() => page.evaluate(() => matchMedia('(hover: none)').matches), 'nothing hovers')
-    for (const el of await page.locator('.editable .icon-button').all()) {
+    await button('Maple Street').first().click()
+    await button('Add a room or channel').click()
+    for (const el of await page.locator('.editable .icon-button, .adding .icon-button').all()) {
       const { width, height } = await el.boundingBox()
       assert.ok(width >= 42 && height >= 42, `${width} x ${height}`)
     }

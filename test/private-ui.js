@@ -271,7 +271,7 @@ async function main() {
 
     // The communities still work as before.
     await ann.getByRole('button', { name: 'Maple Street' }).first().click()
-    await ann.getByRole('button', { name: 'Add to Rooms' }).waitFor()
+    await ann.getByRole('button', { name: 'Add a room or channel' }).waitFor()
 
     assert.deepEqual(problems, [])
     console.log('ok: two people can write to each other in private')

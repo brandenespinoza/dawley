@@ -1,4 +1,4 @@
-// Putting rooms, channels and sections in order, by dragging with a mouse and with a finger, in the real app.
+// Putting rooms and channels in order, by dragging with a mouse and with a finger, in the real app.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, person, until } = require('./helpers')
+const { inviteFrom, person, until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -27,26 +27,13 @@ async function main() {
     page.on('pageerror', (err) => problems.push(err.message))
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
     const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
-    const button = (name) => page.getByRole('button', { name, exact: true })
     const item = (name) => page.getByRole('menuitem', { name, exact: typeof name === 'string' })
-    const dialog = page.locator('dialog')
     const start = page.locator('form', { hasText: 'Create community' })
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    const add = async (where, what, name) => {
-      await button('Add to ' + where).click()
-      await item('New ' + what).click()
-      await dialog.getByLabel('Name', { exact: true }).fill(name)
-      assert.equal(await dialog.getByLabel('Section').count(), 0)
-      await dialog.getByRole('button', { name: 'Create' }).click()
-      await dialog.waitFor({ state: 'detached' })
-      await page.locator('.sidebar', { hasText: name }).waitFor()
-    }
-    for (const name of ['General', 'Repairs', 'Garden']) await add('Rooms', 'room', name)
-    await add('Rooms', 'section', 'The building')
-    await add('The building', 'channel', 'News')
-    await add('Rooms', 'section', 'Neighbors')
+    for (const name of ['General', 'Repairs', 'Garden']) await addRoom(page, name)
+    await addRoom(page, 'News', 'channel')
     await page.locator('.members-button').click()
     const code = await inviteFrom(app, page, 'Website')
     ana = await person(path.join(dir, 'ana'), { bootstrap: testnet.bootstrap, maintainDelay: 300 })
@@ -54,22 +41,20 @@ async function main() {
     await ana.join({ invite: code, name: 'Ana Ruiz' })
     await until(async () => (await ana.state()).status === 'ready' && !(await ana.state()).locked, 'Ana joins')
 
-    const row = (name) => page.locator('.room-row:not(.drag-ghost)', { hasText: name })
-    const title = (name) => page.locator('[data-title]:not(.drag-ghost)', { hasText: name })
-    const line = page.locator('.drop-line')
+    const row = (name) => page.locator('.room-row', { hasText: name })
+    // What it looks like, also while something is dragged.
     const shown = () =>
-      page.evaluate(() => [...document.querySelectorAll('[data-group]')].filter((el) => el.offsetHeight).map((el) => [el.querySelector('h2').textContent, ...[...el.querySelectorAll('.room-row strong')].map((r) => r.textContent)].join(' ')))
-    const theirs = async () => {
-      const { groups, sections, rooms } = await ana.state()
-      const names = { channel: 'Channels', room: 'Rooms' }
-      return groups
-        .map((g) => [names[g] || sections.find((s) => s.id === g).name, ...rooms.filter((r) => (r.section || r.kind) === g).sort((a, b) => a.place - b.place).map((r) => r.name)].join(' '))
-        .filter((l) => !Object.values(names).includes(l))
-    }
-    const expect = async (...lists) => {
-      await until(async () => (await shown()).join() === lists.join(), 'here: ' + lists.join()).catch(async (err) => assert.fail(`${err.message}, not ${await shown()}`))
-      await until(async () => (await theirs()).join() === lists.join(), 'for Ana: ' + lists.join())
+      page.evaluate(() => {
+        const top = (el) => el.getBoundingClientRect().top
+        return [...document.querySelectorAll('.sidebar [data-room]')].sort((a, b) => top(a) - top(b)).map((el) => el.querySelector('strong').textContent).join(' ')
+      })
+    const theirs = async () => (await ana.state()).rooms.sort((a, b) => a.place - b.place).map((r) => r.name).join(' ')
+    const looks = (list) => until(async () => (await shown()) === list, 'here: ' + list).catch(async (err) => assert.fail(`${err.message}, not ${await shown()}`))
+    const expect = async (list) => {
+      await looks(list)
+      await until(async () => (await theirs()) === list, 'for Ana: ' + list)
       await page.waitForTimeout(400) // it is drawn once more
+      await looks(list)
     }
     // A drawing in between takes the element away while it is measured, then there is no box.
     const box = async (el) => {
@@ -78,91 +63,91 @@ async function main() {
         if (found) return found
       }
     }
-    // Takes something to the upper or lower part of something else. `before` runs while it hangs there.
-    const drag = async (from, to, part, before = () => {}) => {
-      const a = await box(from)
+    // Takes a row to the middle of another one. `before` runs while it hangs there.
+    const drag = async (from, to, before = () => {}) => {
+      const [a, b] = [await box(row(from)), await box(row(to))]
       await page.mouse.move(a.x + 40, a.y + a.height / 2)
       await page.mouse.down()
       await page.mouse.move(a.x + 45, a.y + a.height / 2 + 8, { steps: 3 })
       await page.locator('.arranging').waitFor()
-      assert.equal(await page.locator('.drag-ghost').count(), 1)
-      const b = await box(to)
-      await page.mouse.move(b.x + 60, b.y + b.height * part, { steps: 5 })
-      await page.mouse.move(b.x + 61, b.y + b.height * part) // the first one only enters it
+      await page.mouse.move(b.x + 60, b.y + b.height / 2, { steps: 5 })
       await before()
       await page.mouse.up()
-      await page.locator('.arranging').waitFor({ state: 'detached' })
+      await page.locator('.dragged').waitFor({ state: 'detached' })
     }
-    const LOW = 0.9
-    const HIGH = 0.1
 
-    await expect('The building News', 'Neighbors', 'Rooms Garden Repairs General')
-    // Up in its own list. A message that arrives meanwhile does not end it, and what one sees counts.
-    await drag(row('General'), row('Garden'), HIGH, async () => {
-      await line.waitFor()
-      await ana.send({ room: (await ana.state()).rooms.find((r) => r.name === 'Repairs').id, text: 'Meanwhile' })
+    await expect('General Repairs Garden News')
+    // The list shows the result before one lets go. A message that arrives meanwhile does not end it.
+    await drag('News', 'Repairs', async () => {
+      await looks('General News Repairs Garden')
+      await ana.send({ room: (await ana.state()).rooms.find((r) => r.name === 'Garden').id, text: 'Meanwhile' })
       await page.locator('.rail .unread').first().waitFor()
+      await looks('General News Repairs Garden')
       await shot('1-dragging')
     })
-    await expect('The building News', 'Neighbors', 'Rooms General Garden Repairs')
-    // Into a section, one with something in it and an empty one, and back.
-    await drag(row('Repairs'), row('News'), HIGH)
-    await expect('The building Repairs News', 'Neighbors', 'Rooms General Garden')
-    await drag(row('Garden'), title('Neighbors'), LOW)
-    await expect('The building Repairs News', 'Neighbors Garden', 'Rooms General')
-    await drag(row('Repairs'), row('General'), LOW)
-    await expect('The building News', 'Neighbors Garden', 'Rooms General Repairs')
-    // A channel does not go to the rooms, but to a place that shows while it is dragged.
-    await drag(row('News'), row('General'), LOW, () => line.waitFor({ state: 'hidden' }))
-    await expect('The building News', 'Neighbors Garden', 'Rooms General Repairs')
-    await drag(row('News'), title('Channels'), LOW)
-    await expect('The building', 'Neighbors Garden', 'Channels News', 'Rooms General Repairs')
-    // Let go where it was, it stays.
-    await drag(row('General'), row('General'), HIGH, () => line.waitFor({ state: 'hidden' }))
-    await expect('The building', 'Neighbors Garden', 'Channels News', 'Rooms General Repairs')
-    // Sections, also the one for rooms that are in none.
-    await drag(title('Neighbors'), title('The building'), HIGH)
-    await expect('Neighbors Garden', 'The building', 'Channels News', 'Rooms General Repairs')
-    await drag(title('Rooms'), title('Neighbors'), HIGH, () => shot('2-section'))
-    await expect('Rooms General Repairs', 'Neighbors Garden', 'The building', 'Channels News')
-
-    // Escape and letting go elsewhere leave everything where it was. The menus have nothing about it.
-    await drag(row('General'), row('Garden'), LOW, () => page.keyboard.press('Escape'))
-    await drag(row('General'), page.locator('.conversation'), 0.5)
+    await expect('General News Repairs Garden')
+    await row('Garden').locator('.unread').waitFor()
+    await drag('General', 'Garden')
+    await expect('News Repairs Garden General')
+    // Back where it was, nothing changes. Escape also leaves everything as it was.
+    await drag('Repairs', 'Repairs')
+    await drag('News', 'Garden', () => page.keyboard.press('Escape'))
+    await expect('News Repairs Garden General')
+    // Beside or below the list, it goes to the nearest place, which is the one that shows.
+    await row('News').hover()
+    await page.mouse.down()
+    await page.mouse.move(700, 600, { steps: 5 })
+    await looks('Repairs Garden General News')
+    await page.mouse.up()
+    await expect('Repairs Garden General News')
+    // The menus have nothing about it.
     await row('General').click({ button: 'right' })
     await item('Mute room for 1 hour').waitFor()
     assert.equal(await item(/Move|settings/).count(), 0)
     await page.keyboard.press('Escape')
-    await expect('Rooms General Repairs', 'Neighbors Garden', 'The building', 'Channels News')
 
     // With a finger: holding it for a moment drags. Moving right away does not, because that scrolls.
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
-    const swipe = async (from, to, part, wait) => {
-      const [a, b] = [await from.boundingBox(), await to.boundingBox()]
-      const [x, y, end] = [a.x + 50, a.y + a.height / 2, b.y + b.height * part]
+    const swipe = async (from, to, wait) => {
+      const [a, b] = [await box(row(from)), await box(row(to))]
+      const [x, y, end] = [a.x + 50, a.y + a.height / 2, b.y + b.height / 2]
       await touch('touchStart', x, y)
       await page.waitForTimeout(wait)
       for (const at of [0.2, 0.5, 0.8, 1]) await touch('touchMove', x, y + (end - y) * at)
-      if (wait) await shot('3-touch')
+      if (wait) await shot('2-touch')
       await touch('touchEnd')
     }
-    await swipe(row('General'), row('Garden'), LOW, 0)
+    await swipe('Repairs', 'General', 0)
     await page.waitForTimeout(500)
-    await expect('Rooms General Repairs', 'Neighbors Garden', 'The building', 'Channels News')
-    await swipe(row('General'), row('Garden'), LOW, 600)
-    await expect('Rooms Repairs', 'Neighbors Garden General', 'The building', 'Channels News')
-    await swipe(title('The building'), title('Rooms'), HIGH, 600)
-    await expect('The building', 'Rooms Repairs', 'Neighbors Garden General', 'Channels News')
-    assert.equal(await page.locator('.menu, .drag-ghost').count(), 0)
+    await expect('Repairs Garden General News')
+    await swipe('Repairs', 'General', 600)
+    await expect('Garden General Repairs News')
+    assert.equal(await page.locator('.menu, .dragged').count(), 0)
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+
+    // In a long list, adding stays in view and the new one is scrolled to.
+    for (let i = 1; i <= 14; i++) await addRoom(page, 'Extra ' + i)
+    const inside = async (el) => (await box(el)).y + (await box(el)).height <= (await box(page.locator('.me'))).y
+    assert.ok(await inside(page.locator('#add-room')))
+    assert.ok(await inside(row('Extra 14')))
+    await shot('3-long')
+    // Near the edge the list scrolls on.
+    const last = await box(row('Extra 14'))
+    const { y } = await box(page.locator('.sidebar .search'))
+    await page.mouse.move(last.x + 40, last.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(last.x + 40, y, { steps: 5 })
+    await until(async () => (await shown()).startsWith('Extra 14 Garden'), 'it scrolls to the top')
+    await page.mouse.up()
+    await until(async () => (await theirs()).startsWith('Extra 14 Garden'), 'for Ana')
 
     // A click still opens a room.
     await row('Garden').click()
     await page.locator('.room-title h1', { hasText: 'Garden' }).waitFor()
     assert.deepEqual(problems, [])
-    console.log('ok: rooms and sections can be put in order')
+    console.log('ok: rooms and channels can be put in order')
   } finally {
     if (app) await app.close().catch(() => {})
     if (ana) await ana.close()

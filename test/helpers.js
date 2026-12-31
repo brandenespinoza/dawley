@@ -153,6 +153,15 @@ async function until(check, what = 'condition', ms = 30000) {
 }
 
 const pollsIn = async (peer, room) => (await peer.messages({ room })).messages.filter((m) => m.poll)
+// In the app's window, as an admin.
+async function addRoom(page, name, kind = 'room') {
+  await page.getByRole('button', { name: 'Add a room or channel' }).click()
+  const box = page.locator('.adding')
+  if (kind === 'channel') await box.getByRole('button', { name: 'Channel' }).click()
+  await box.getByLabel('Name', { exact: true }).fill(name)
+  await box.getByRole('button', { name: 'Save' }).click()
+  await box.waitFor({ state: 'detached' }) // typing goes nowhere before that
+}
 const texts = async (peer, room) =>
   (await peer.messages({ room })).messages.map((m) => m.text)
 
@@ -295,4 +304,4 @@ async function comments(p, post) {
   return out
 }
 
-module.exports = { pollsIn, oldChannel, comment, comments, copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced, met }
+module.exports = { addRoom, pollsIn, oldChannel, comment, comments, copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced, met }

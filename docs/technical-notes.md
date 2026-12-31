@@ -137,7 +137,7 @@ Up to three of those computers get a copy, because any of them can go offline. T
 | See that a message was removed, and by whom | yes | yes | | |
 | Pin in rooms | yes | yes | yes | |
 | Post and pin in channels | yes | yes | | |
-| Create, edit and delete rooms, channels and sections of them | yes | yes | | |
+| Create, edit, move and delete rooms and channels | yes | yes | | |
 | Assign and unassign admins and mods, remove mods and admins | yes | yes | | |
 | Transfer ownership, delete the community | yes | | | |
 
@@ -172,15 +172,13 @@ Admins and the owner find these switches under **Community settings**, in the me
 - The switches are independent, and the owner's codes are never affected.
 - What counts is the role that someone has at that moment. If a member becomes an admin, their codes are an admin's codes from then on. If Admin Invite Codes is off by then, they stop working.
 
-## Sections of rooms
+## The list of rooms and channels
 
-Admins and the owner can put rooms and channels into sections with names of their own, such as "The building". The sections and their order are the same for everybody.
+Rooms and channels are in one list, in the same order for everybody. Their icons tell them apart.
 
-- **New section**, in the menu of every **+** in the list of rooms, makes one. The menu beside its name renames or deletes it, and the **+** adds a room or channel to it.
-- **Drag** a room, a channel or the name of a section to put it somewhere else. With a finger, hold it for a moment first. There is no other way to move them.
-- What is in no section is under **Channels** and **Rooms**. They move like sections, and start below them. A channel can't go under Rooms, or a room under Channels. Deleting a section moves its rooms and channels there, with everything in them.
-- In a list that nobody has put in order, whatever has the newest message is first. Once somebody drags something in it, its order is the same for everybody and stays, and new rooms go to the end.
-- A section has no rights or settings of its own.
+- The owner and admins **drag** a room or a channel to another place in it. The others make way, so the list shows what it will be before one lets go. With a finger, hold it for a moment first. Escape puts it back. There is no other way to move them.
+- **+ Add** below the last one makes a room or a channel. It comes last, and new messages don't move anything.
+- Up to version 0.4.1 there were sections with names of their own. Newer versions don't show them, and everything that was in them is in the list. Somebody with an older version still sees them.
 
 ## Channels
 
@@ -407,13 +405,13 @@ The limits of deleting by hand apply here too, see below.
 - A blocked device is let in if the network does not answer, or if whoever lets it in has version 0.1.3 or older. Those versions also can't use a phrase that has blocked a device, so recover with the newest one.
 - Each community has its own connections, so being in very many of them takes more memory and network traffic. This has been tested with a handful.
 - One of the owner's devices puts the shared history in its final order. If it is lost for good, everything keeps working, but joining a community with a long history takes longer.
-- The name, icon, banner, each section and the order of the list are saved separately, so admins who change different ones at the same time don't undo each other. If two change the same one, the change that is ordered last stays, and nobody is told. A section that somebody deleted stays deleted.
+- The name, icon, banner and the order of the list are saved separately, so admins who change different ones at the same time don't undo each other. If two change the same one, the change that is ordered last stays, and nobody is told.
 - Files can be up to 20 MB each, ten to a message. A photo can be up to 100 MB if it is under 20 MB once it is smaller.
 - MP4, MOV, M4V and WebM videos play in the app. Which formats inside them work depends on the computer: HEVC, which many iPhones record in, plays on a Mac but not in the Linux build. What does not play can still be saved.
 - A video in a community shows its opening picture before anybody downloads the video. The sender's app makes it, at most 64 KB large, and stores it as one more chunk right after those of the file, so it is erased and passed on with the file. In private messages, each app makes it from the video once that has arrived. Videos sent with version 0.2.1 or earlier show it once they are played.
 - MP3, M4A, AAC, WAV, FLAC, Ogg, Opus and WebM sounds play in the chat, one at a time, and go on while another room or conversation is open. A sound is downloaded only once somebody plays it. In a community, the sender's app reads the title, artist and length and sends them with the message, sealed like the text, and stores the cover like the opening picture of a video. In private messages, each app reads them from the file once that has arrived. Ogg, Opus, WebM, WAV and AAC files show no cover, and the last three no title but the name of the file. Version 0.2.1 and earlier show sounds as files to save.
 - Version 0.2.1 and earlier show links without their previews.
-- Version 0.4.1 and earlier ignore the order that rooms and channels were dragged into. If an admin moves a section with such a version, that order is lost.
+- Version 0.4.1 and earlier have sections instead of one list. They ignore the order that rooms and channels were dragged into. If an admin moves a section with such a version, that order is lost.
 - The Mac and Windows have installers. Neither is verified by Apple or Microsoft, see [Mac installer](mac-installer.md) and [Windows installer](windows-installer.md). Installed copies update themselves, see [Updates](updates.md). On Linux the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.

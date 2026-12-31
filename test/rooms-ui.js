@@ -1,4 +1,4 @@
-// The banner, sections of rooms, profile cards, and the lists of what was shared in a room, in the real app.
+// The banner, profile cards, and the lists of what was shared in a room, in the real app.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, person, until } = require('./helpers')
+const { inviteFrom, person, until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -30,44 +30,13 @@ async function main() {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const item = (name) => page.getByRole('menuitem', { name, exact: true })
     const dialog = page.locator('dialog')
-    const titles = () => page.locator('.sidebar .section-title h2:visible').allTextContents()
-    const newRoom = async (name) => {
-      await dialog.getByLabel('Name', { exact: true }).fill(name)
-      await dialog.getByRole('button', { name: 'Create' }).click()
-      await page.locator('.room-title h1', { hasText: name }).waitFor()
-    }
 
     const start = page.locator('form', { hasText: 'Create community' })
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    await button('Add to Rooms').click()
-    await page.getByRole('menuitem', { name: 'New room' }).click()
-    await newRoom('General')
-
-    // Sections.
-    for (const name of ['The building', 'Neighbors']) {
-      await button('Add to Rooms').click()
-      await item('New section').click()
-      await dialog.getByLabel('Name').fill(name)
-      await dialog.getByRole('button', { name: 'Create' }).click()
-      await page.locator('.section-title', { hasText: name }).waitFor()
-    }
-    assert.deepEqual(await titles(), ['The building', 'Neighbors', 'Rooms'])
-    await button('Add to The building').click()
-    await item('New channel').click()
-    await newRoom('Announcements')
-    const building = page.locator('section[aria-label="The building"]')
-    await building.locator('.row', { hasText: 'Announcements' }).waitFor()
-    await page.locator('.row', { hasText: 'General' }).dragTo(page.locator('.section-title', { hasText: 'Neighbors' }))
-    await page.locator('section[aria-label="Neighbors"] .row', { hasText: 'General' }).waitFor()
-    assert.deepEqual(await titles(), ['The building', 'Neighbors'])
-    await page.locator('[data-title]', { hasText: 'Neighbors' }).dragTo(page.locator('[data-title]', { hasText: 'The building' }), { sourcePosition: { x: 20, y: 10 }, targetPosition: { x: 20, y: 4 } })
-    await until(async () => (await titles())[0] === 'Neighbors', 'the section moves')
-    await button('Manage The building').click()
-    await item('Delete section').click()
-    await dialog.getByRole('button', { name: 'Delete' }).click()
-    await until(async () => (await titles()).join() === 'Neighbors,Channels', 'the section is gone, its channel is not')
+    await addRoom(page, 'General')
+    await addRoom(page, 'Announcements', 'channel')
 
     // The banner.
     await page.locator('.community-name').click()
@@ -234,7 +203,7 @@ async function main() {
     await until(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource === 'system'), 'the computer decides again')
 
     assert.deepEqual(problems, [])
-    console.log('The banner, sections, lists and profile cards work.')
+    console.log('The banner, lists and profile cards work.')
   } finally {
     if (ana) await ana.close()
     if (app) await app.close()

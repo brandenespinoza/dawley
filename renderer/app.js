@@ -566,6 +566,7 @@ function buildLayout() {
     sidebar: h('div', { class: 'sidebar-body' }),
     banner: h('div', { class: 'banner', hidden: true }),
     title: h('button', { type: 'button', class: 'community-name', onclick: communityMenu }),
+    add: h('div', { class: 'add-room' }),
     members: h('button', { type: 'button', class: 'members-button', onclick: () => toggleSide({ kind: 'members' }) }),
     foot: h('button', { type: 'button', class: 'me', onclick: toggleYou }),
     reports: h('button', { type: 'button', class: 'report-notice', hidden: true, onclick: () => openReports() }),
@@ -578,12 +579,12 @@ function buildLayout() {
     main: messageView(() => (selected ? { room: selected } : null)),
     side: h('aside', { class: 'side', hidden: true })
   }
-  layout.arranging = arrange(layout.sidebar, { moveRoom, moveSection, done: refresh })
+  layout.arranging = arrange(layout.sidebar, { move: (id, before) => attempt(api.moveRoom({ id, before })), done: refresh })
   shell.stage.replaceChildren(
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.banner, h('div', { class: 'community' }, layout.title, layout.members), h('label', { class: 'search' }, icon('search'), layout.search)), layout.sidebar, layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.banner, h('div', { class: 'community' }, layout.title, layout.members), h('label', { class: 'search' }, icon('search'), layout.search)), h('div', { class: 'sidebar-list' }, layout.sidebar, layout.add), layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )
@@ -617,57 +618,14 @@ function renderSidebar() {
     h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', {}, `${ROLES[state.me.role]} · ${link}`))
   )
   layout.foot.setAttribute('aria-expanded', isSide('you'))
-  if (layout.search.value.trim()) return
-  const adding = (name, id) =>
-    state.canRunRooms &&
-    iconButton('plus', 'Add to ' + name, (e) =>
-      menu(e, [
-        { label: 'New room', run: () => newRoom('room', id) },
-        { label: 'New channel', run: () => newRoom('channel', id) },
-        { label: 'New section', run: newSection }
-      ])
-    )
-  // Without sections of their own there is always a place for channels and one for rooms, so that
-  // admins find out how to add them. With sections, an empty one only shows while something is dragged there.
-  const other = (kind, rooms) => {
-    const { name, empty } = GROUPS[kind]
-    const isSpare = !rooms.length && state.sections.length > 0
-    if (isSpare && !state.canRunRooms) return ''
-    return h(
-      'section',
-      { 'data-group': kind, class: isSpare ? 'spare' : '' },
-      h('div', { class: 'section-title', 'data-title': kind, 'data-movable': state.canRunRooms && state.sections.length > 0 }, h('h2', {}, name), adding(name, null)),
-      rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, empty)
-    )
-  }
-  const section = ({ id, name }, rooms) => {
-    if (!rooms.length && !state.canRunRooms) return ''
-    return h(
-      'section',
-      { 'aria-label': name, 'data-key': id, 'data-group': id },
-      h(
-        'div',
-        { class: 'section-title', 'data-key': 'title', 'data-title': id, 'data-movable': state.canRunRooms },
-        h('h2', {}, name),
-        state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => sectionMenu(e, id), { id: 'section-' + id }),
-        adding(name, id)
-      ),
-      rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, 'Nothing here yet.')
-    )
-  }
-  if (layout.arranging.isDragging()) return // it is drawn afterwards
-  redraw(layout.sidebar, state.groups.map((id) => (GROUPS[id] ? other(id, roomsIn(id)) : section(state.sections.find((s) => s.id === id), roomsIn(id)))))
+  const text = layout.search.value.trim()
+  layout.add.hidden = !state.canRunRooms || !!text
+  if (layout.add.dataset.community !== community) offerRoom()
+  if (text) return
+  if (layout.arranging.isBusy()) return // it is drawn afterwards
+  const rooms = [...state.rooms].sort((a, b) => a.place - b.place)
+  redraw(layout.sidebar, rooms.length ? rooms.map(roomRow) : [h('p', { class: 'empty' }, 'No rooms yet.')])
 }
-
-// Where rooms and channels are listed that are in no section.
-const GROUPS = { channel: { name: 'Channels', empty: 'No channels yet.' }, room: { name: 'Rooms', empty: 'No rooms yet.' } }
-const groupOf = (room) => room.section || room.kind
-const roomsIn = (group) => state.rooms.filter((r) => groupOf(r) === group).sort((a, b) => a.place - b.place)
-function moveRoom(id, group, before) {
-  const seen = [...layout.sidebar.querySelectorAll('[data-group] [data-room]')].map((el) => el.dataset.room)
-  return attempt(api.moveRoom({ id, section: GROUPS[group] ? null : group, before, seen }).then(refresh))
-}
-const moveSection = (id, before) => attempt(api.moveSection({ id, before }).then(refresh))
 
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
 // Text that is nothing but formatting marks is shown as typed.
@@ -690,7 +648,6 @@ function roomRow(room) {
       title: last ? `${last.own ? 'You' : last.name}: ${preview(last)} (${when(last.ts)})` : room.about || 'No messages yet',
       'aria-current': room.id === selected ? 'true' : null,
       'data-room': room.id,
-      'data-kind': room.kind,
       'data-movable': state.canRunRooms,
       onclick: () => select(room.id),
       oncontextmenu: (e) => menu(e, roomMuteItems(room))
@@ -1635,44 +1592,6 @@ const dropPicture = () =>
     submit: () => app.setPicture({ picture: null })
   })
 
-const newSection = () =>
-  dialog({
-    title: 'New section',
-    body: [field('Name', { name: 'name', required: true, maxLength: 64 })],
-    action: 'Create',
-    submit: (data) => api.addSection({ name: data.get('name') })
-  })
-
-function renameSection(id, name) {
-  const button = document.getElementById('section-' + id)
-  if (!button) return
-  const box = button.parentElement
-  const was = [...box.childNodes]
-  editText(box, { label: 'Name of the section', value: name, max: 64, save: (value) => api.renameSection({ id, name: value }), back: () => box.replaceChildren(...was), refresh, focus: button.id })
-}
-
-function sectionMenu(event, id) {
-  const { name } = state.sections.find((s) => s.id === id)
-  menu(event, [
-    {
-      label: 'Rename section',
-      run: () => renameSection(id, name)
-    },
-    {
-      label: 'Delete section',
-      danger: true,
-      run: () =>
-        dialog({
-          title: `Delete the section ${name}?`,
-          body: [h('p', {}, 'Its rooms and channels stay.')],
-          action: 'Delete',
-          danger: true,
-          submit: () => api.deleteSection({ id })
-        })
-    }
-  ])
-}
-
 const deleteRoom = (room) =>
   dialog({
     title: `Delete ${room.name}?`,
@@ -1735,18 +1654,39 @@ function customKeep(room) {
   })
 }
 
-async function newRoom(kind, section) {
-  const id = await dialog({
-    title: `New ${kind}`,
-    body: [
-      h('p', {}, kind === 'channel' ? 'Only admins can post.' : 'Everyone can post.'),
-      field('Name', { name: 'name', required: true, maxLength: 64 }),
-      field('Description (optional)', { name: 'about', maxLength: 300 })
-    ],
-    action: 'Create',
-    submit: (data) => api.createRoom({ kind, name: data.get('name'), about: data.get('about'), section })
+// Below the list, for whoever can add to it. It turns into a field, right where the new one will be.
+function offerRoom() {
+  layout.add.dataset.community = community
+  layout.add.replaceChildren(h('button', { type: 'button', class: 'row room-row', id: 'add-room', 'aria-label': 'Add a room or channel', onclick: addRoom }, icon('plus'), h('strong', {}, 'Add')))
+}
+
+const KINDS = { room: ['Room', 'Everyone can post.'], channel: ['Channel', 'Only admins can post.'] }
+function addRoom() {
+  let kind = 'room'
+  let id = null
+  const box = h('div')
+  const note = h('small', { 'aria-live': 'polite' })
+  const kinds = h('div', { class: 'kinds', role: 'group', 'aria-label': 'Kind' })
+  const choose = (one) => {
+    kind = one
+    note.textContent = KINDS[kind][1]
+    kinds.replaceChildren(...Object.entries(KINDS).map(([k, [name]]) => iconButton(k, name, () => (choose(k), box.querySelector('input').focus()), { 'aria-pressed': String(k === kind) })))
+  }
+  choose(kind)
+  layout.add.replaceChildren(h('div', { class: 'adding' }, box, kinds, note))
+  editText(box, {
+    label: 'Name',
+    value: '',
+    max: 64,
+    save: async (name) => (selected = id = await api.createRoom({ kind, name })),
+    back: offerRoom,
+    refresh: async () => {
+      await refresh()
+      const row = id && layout.sidebar.querySelector(`[data-room="${id}"]`)
+      if (row) row.scrollIntoView({ block: 'nearest' })
+    },
+    focus: 'add-room'
   })
-  if (id) select(id)
 }
 
 // ---- Messages ----

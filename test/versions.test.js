@@ -3,7 +3,7 @@
 const fs = require('fs')
 const path = require('path')
 const test = require('brittle')
-const { setup, until, texts, synced } = require('./helpers')
+const { setup, until, texts, synced, met } = require('./helpers')
 const Client = require('../lib/client')
 const rules = require('../lib/rules')
 const { LEVEL } = rules
@@ -15,6 +15,8 @@ const name = old ? old.version : 'the last published version'
 const opts = { timeout: 180000, skip: !old }
 const Old = old && require(path.join(old.dir, 'lib', 'client.js'))
 const newRules = old && LEVEL > require(path.join(old.dir, 'lib', 'rules.js')).LEVEL
+
+const oldForwards = old && !require(path.join(old.dir, 'lib', 'client.js')).prototype.forward
 
 const FAST = { postTimes: { deposit: 300, retry: [200, 400, 800], refused: 1000 } }
 const image = (text, size = 100) => ({ type: 'image/webp', data: Buffer.alloc(size, text).toString('base64') })
@@ -243,6 +245,34 @@ test(`${name} joins a community of this version`, opts, async (t) => {
   const { room } = await use(t, { owner, ana, ben, cleo, photo })
   await part(t, { by: ana, banned: ben, left: cleo, rest: [owner, ana], room })
   noErrors(t, owner, ana, cleo)
+})
+
+test(`${name} gets a forward in a private message once it is updated`, { ...opts, skip: opts.skip || !oldForwards }, async (t) => {
+  const { start, update } = await world(t)
+  const ana = await start('ana', Client)
+  await ana.create({ community: 'Test', name: 'ana' })
+  await ready(ana)
+  let ben = await start('ben', Old)
+  await ben.create({ community: 'Other', name: 'ben' })
+  await ready(ben)
+  const other = await ana.join({ invite: await at(ben).createInvite({ label: 'ana' }) })
+  await until(async () => (await ana.state()).communities.find((c) => c.id === other).status === 'ready')
+  const [a, b] = [ana.account.member, ben.account.member]
+  await met(ben, ana)
+  await until(() => ana.chatSend({ key: b, text: 'hi' }).then(() => true), 'ana can write')
+  await until(() => ben.chat({ key: a }).status === 'request')
+  await ben.chatAccept({ key: a })
+  await until(() => ana.chat({ key: b }).status === 'open')
+  const room = await at(ana).createRoom({ kind: 'room', name: 'General' })
+  const id = await at(ana).send({ room, text: 'passed on' })
+  await ana.forward({ community: ana.entries[0].id, id, chat: b })
+  await ana.chatSend({ key: b, text: 'and more' })
+  await until(() => ben.chat({ key: a }).messages.some((m) => m.text === 'and more'), 'the rest arrives')
+  t.absent(ben.chat({ key: a }).messages.some((m) => m.text === 'passed on'), 'it is not shown as words of ana')
+  noErrors(t, ben)
+  ben = await update(ben, 'ben')
+  await until(() => ben.chat({ key: a }).messages.some((m) => m.forward && m.text === 'passed on'), 'it arrives after the update')
+  noErrors(t, ana, ben)
 })
 
 test('the comparison notices when two versions read an operation differently', { timeout: 120000 }, async (t) => {

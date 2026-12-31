@@ -88,6 +88,7 @@
     "test:ui:photos": "node test/photos-ui.js",
     "test:ui:sound": "node test/sound-ui.js",
     "test:ui:available": "node test/available-ui.js",
+    "test:ui:forward": "node test/forward-ui.js",
     "test:ui:home": "node test/home-ui.js",
     "test:ui:mute": "node test/mute-ui.js",
     "test:ui:mentions": "node test/mentions-ui.js",

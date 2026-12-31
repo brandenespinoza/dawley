@@ -631,7 +631,8 @@ function renderSidebar() {
 
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
 // Text that is nothing but formatting marks is shown as typed.
-const preview = (m) => (m.poll ? 'Poll: ' + m.poll.question : '') || oneLine(plain(m.text)) || oneLine(m.text) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
+const preview = (m) => (m.forwarded || m.forward ? `Forwarded from ${m.forwarded || m.forward.name}: ` : '') + contentOf(m)
+const contentOf = (m) => (m.poll ? 'Poll: ' + m.poll.question : '') || oneLine(plain(m.text)) || oneLine(m.text) || (m.files ? (m.files === 1 ? 'Attached a file' : `Attached ${m.files} files`) : 'Locked message')
 
 const mentionsIn = (room) => state.mentions.filter((m) => m.room === room)
 const mentionCount = (n) => (n === 1 ? 'You were mentioned' : `You were mentioned ${n} times`)
@@ -1926,7 +1927,7 @@ const roomMenu = (event, room, first = []) =>
       run: () =>
         dialog({
           title: `Delete ${room.name}?`,
-          body: [h('p', {}, 'It disappears for everyone, with all its messages and files. This cannot be undone.')],
+          body: [h('p', {}, 'It disappears for everyone, with all its messages and files, and what was forwarded from it. This cannot be undone.')],
           action: 'Delete',
           danger: true,
           submit: () => api.deleteRoom({ id: room.id })
@@ -2416,17 +2417,66 @@ const byline = (m) => h('div', { class: 'byline' }, nameButton(m.name, m.from), 
 
 const stamp = (m) => h('small', { class: 'stamp' }, m.edited && h('span', { class: 'edited' }, 'edited '), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts)))
 
-const deleteMessage = (m) =>
-  dialog({
+// Above a forwarded message: who wrote it. It leads to the original if this person can see that.
+function forwardedFrom(m) {
+  const { name, original } = m.forward
+  const text = [icon('forward'), h('span', {}, 'Forwarded from ', h('strong', {}, name))]
+  if (!original) return h('div', { class: 'forwarded' }, text)
+  return h('button', { type: 'button', class: 'forwarded', title: 'Show the original', onclick: () => attempt(m.chat ? openElsewhere(original) : openMessage(original)) }, text)
+}
+
+// The original of a forward in a private message, in the community that it is in.
+async function openElsewhere({ community: place, id }) {
+  const found = unwrap(await window.bridge.call('message', id, place))
+  if (!found || found.removed) return toast('The original is no longer there')
+  await show(place)
+  await openMessage(found)
+}
+
+// Lets the person choose where a message goes: a room or channel here, or somebody they talk to in private.
+async function forwardMessage(m) {
+  const from = community
+  const places = m.canForwardHere ? state.rooms.filter((r) => r.canPost && r.id !== m.room) : []
+  const chats = client.takes ? client.chats.filter((c) => c.status === 'open') : []
+  const choice = (value, mark, name) => h('label', { class: 'choice target' }, h('input', { type: 'radio', name: 'target', value, required: true }), mark, h('span', {}, name))
+  const group = (title, choices) => choices.length > 0 && h('fieldset', { class: 'targets' }, h('legend', {}, title), choices)
+  const writer = m.forward ? m.forward.name : m.own ? 'you' : m.name
+  const any = places.length + chats.length > 0
+  const done = await dialog({
+    title: 'Forward to',
+    body: [
+      group('Rooms and channels', places.map((r) => choice('room/' + r.id, icon(r.kind), r.name))),
+      group('Private messages', chats.map((c) => choice('chat/' + c.key, face(c.name, c.key), c.name))),
+      !m.canForwardHere && h('p', {}, 'Forwarding to rooms and channels works once the owner of the community has updated the app.'),
+      any
+        ? h('p', {}, `It shows that ${writer} wrote it, and disappears when the original is removed.`)
+        : m.canForwardHere && h('p', {}, 'There is nowhere to forward this to yet. It can go to another room or channel where you can post, or to somebody you have a private conversation with.')
+    ].filter(Boolean),
+    action: any ? 'Forward' : undefined,
+    submit: async (data) => {
+      const [kind, to] = data.get('target').split('/')
+      if (kind === 'chat') await app.forward({ community: from, id: m.id, chat: to })
+      else unwrap(await window.bridge.call('forward', { id: m.id, room: to }, from))
+      return [...places, ...chats].find((p) => (p.id || p.key) === to).name
+    }
+  })
+  if (done) toast('Forwarded to ' + done)
+}
+
+function deleteMessage(m) {
+  const isUnseen = m.own || (m.forward && m.forward.from === state.me.key) // nobody is told
+  return dialog({
     title: m.parent ? 'Remove this comment?' : 'Remove this post?',
     body: [
       m.comments > 0 && h('p', {}, 'Its comments are removed too.'),
-      h('p', {}, `It is erased for everyone${m.files.length ? ', with its files' : ''}. ${m.own ? '' : 'Admins and the owner see that you removed it, but not what it said. '}Someone who already copied it still has their copy. This cannot be undone.`)
+      h('p', {}, `It is erased for everyone${m.files.length && !m.forward ? ', with its files' : ''}. ${m.forward ? 'The original stays. ' : 'Forwards of it disappear too. '}${isUnseen ? '' : 'Admins and the owner see that you removed it, but not what it said. '}Someone who already copied it still has their copy. This cannot be undone.`),
+      m.forward && m.forward.canDelete && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'original' }), `Also remove the original by ${m.forward.name}, and all other forwards of it`)
     ].filter(Boolean),
     action: 'Remove',
     danger: true,
-    submit: () => api.remove({ id: m.id })
+    submit: (data) => api.remove({ id: m.id, original: data.has('original') })
   })
+}
 
 const hasComments = (m, room) => room.kind === 'channel' && !m.parent && !m.removed && (room.comments || m.comments > 0 || m.removedComments > 0)
 
@@ -2449,8 +2499,9 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw, to
   const actions = [
     canReply && { label: 'Reply', run: () => compose.reply(m) },
     !m.locked && m.text && { label: 'Copy text', run: () => window.bridge.copy(m.text) },
+    m.canForward && { label: 'Forward', run: () => forwardMessage(m) },
     m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
-    m.own && !m.locked && !m.poll && canWrite && { label: editLabel(m), run: () => compose.edit(m) },
+    m.own && !m.locked && !m.poll && !m.forward && canWrite && { label: editLabel(m), run: () => compose.edit(m) },
     !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
     m.canReport && { label: 'Report', danger: true, run: () => report(m) },
     m.canDelete && {
@@ -2473,6 +2524,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw, to
     room,
     oncontextmenu: (e) => !String(getSelection()) && openMenu(e),
     content: [
+      m.forward && forwardedFrom(m),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
       m.replyGone && h('div', { class: 'quote' }, m.replyHidden ? 'Reply to a hidden message' : m.replyReported ? 'Reply to a message you reported' : 'Deleted Message'),
       m.locked
@@ -2509,7 +2561,7 @@ function viewFile(m, index, file, { load = () => loadContent(m, index), find } =
   openViewer({
     file,
     caption: m.poll ? '' : m.text,
-    about: `${m.name}, ${when(m.ts) === time(m.ts) ? '' : when(m.ts) + ', '}${time(m.ts)}`,
+    about: `${m.forward ? `${m.forward.name}, forwarded by ${m.name}` : m.name}, ${when(m.ts) === time(m.ts) ? '' : when(m.ts) + ', '}${time(m.ts)}`,
     load,
     save: (tell) => saveFile(m, index, file, tell),
     gone: goneCheck(m, index),

@@ -77,6 +77,7 @@ async function round(seed) {
   const gone = new Set() // people and devices that were shut out, whose last messages may be lost
   const errors = []
   let room
+  let copies // the room that messages are forwarded to
   let writing = 0
   let recovered = false
 
@@ -239,6 +240,14 @@ async function round(seed) {
       erased.add(text)
       await attempt(actor.peer.remove({ id: message.id }))
     }],
+    [8, 'forward', async () => {
+      const actor = random.pick(active())
+      const { messages } = await actor.peer.messages({ room: random.pick([room, copies]), limit: 10000 })
+      const message = random.pick(messages.filter((m) => m.canForwardHere))
+      if (!message) return
+      note(`${actor.name} forwards "${message.text}"`)
+      await attempt(actor.peer.forward({ id: message.id, room: copies }))
+    }],
     [2, 'transfer', async () => {
       const owner = await ownerDevice()
       const target = random.pick(online())
@@ -325,6 +334,7 @@ async function round(seed) {
     first.person = first.peer.account.member
     devices.push(first)
     room = await first.peer.createRoom({ kind: 'room', name: 'General' })
+    copies = await first.peer.createRoom({ kind: 'room', name: 'Copies' })
     for (let i = 1; i < args.members; i++) await join('m' + i, first)
     note('everybody joined')
 
@@ -384,6 +394,10 @@ async function round(seed) {
     const double = [...count].filter(([, n]) => n > 1)
     if (lost.length) throw new Error('Lost: ' + lost.map(([text]) => text).join(', '))
     if (double.length) throw new Error('Twice: ' + double.map(([text]) => text).join(', '))
+    const forwards = (await peer.messages({ room: copies, limit: 100000 })).messages.filter((m) => !m.removed)
+    const left = forwards.filter((m) => !m.forward || !m.forward.original)
+    if (left.length) throw new Error('Without an original: ' + left.map((m) => m.text).join(', '))
+    note(`${forwards.length} forwards`)
   }
 
   if (failure && failure.message.startsWith('Stuck')) {

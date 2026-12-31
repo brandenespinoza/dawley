@@ -36,12 +36,13 @@ Dawley runs on your members' own computers. They find each other, connect direct
 
 | | Feature | What it does |
 | --- | --- | --- |
-| 💬 | **Rooms** | Everybody talks. Replies, reactions, edits, pins, search. |
-| 📣 | **Channels** | Only admins and the owner post. Members react and comment. |
+| 💬 | **Rooms** | Everybody talks. Replies, reactions, mentions, forwards, edits, pins, search. |
+| 📣 | **Channels** | Only admins and the owner post. Members react, and comment right below. |
 | 📊 | **Polls and quizzes** | Up to 12 answers, deadlines, and everyone can see who voted for burpees. |
-| 🖼️ | **Pictures, video, audio, links** | They open and play right in the chat. |
+| 🖼️ | **Pictures, video, audio, links** | They open and play right in the chat. Big photos shrink before they're sent, iPhone ones included. |
 | 🗂️ | **Sections and file lists** | Find that one study from last month without scrolling to last month. |
-| 🔒 | **Private messages** | One to one, encrypted, and only after the other person says yes. |
+| 🔒 | **Private messages** | One to one, encrypted, and only after the other person says yes. You can also turn them off. |
+| ✋ | **Block** | You two never existed to each other. Doesn't work on your mods, nice try. |
 | 🏠 | **Home** | Everything new in all your communities. Click the rat. |
 | 🎨 | **Your own look** | Icon, banner, profiles, light and dark mode. |
 | 👥 | **Several communities** | Run one, join others, be the same person in all of them. |
@@ -63,7 +64,7 @@ You are. No suits doesn't mean no rules, because a group without moderators belo
 | Unban people | ✅ | ✅ | | |
 | Manage rooms, post in channels | ✅ | ✅ | | |
 | Appoint admins and mods | ✅ | ✅ | | |
-| Hand over the crown | ✅ | | | |
+| Hand over the crown, or burn down the castle | ✅ | | | |
 
 Nobody can demote the owner. Anyone can report a post, and it goes to your team, not to a headquarters. You also choose who can invite people. [All the permissions](docs/technical-notes.md#roles).
 

@@ -1,7 +1,7 @@
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
-const { setup, until, texts, synced } = require('./helpers')
+const { setup, until, texts, synced, oldChannel, comment } = require('./helpers')
 const { range } = require('../lib/rules')
 const box = require('../lib/crypto')
 
@@ -13,14 +13,14 @@ test('deleting a room or channel erases its files everywhere', { timeout: 120000
   fs.writeFileSync(file, box.randomBytes(100000)) // two chunks
   const files = [{ path: file, name: 'photo.png', type: 'image/png' }]
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
-  const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
+  const channel = await oldChannel(owner)
   const kept = await owner.createRoom({ kind: 'room', name: 'Kept' })
   await synced(owner, ana, ben, relay)
 
   await ana.send({ room, files }) // Ana's chunks 0 and 1
   const post = await owner.send({ room: channel, text: 'post', files }) // the owner's 0 and 1
   await synced(owner, ana, ben, relay)
-  await ana.send({ room: channel, parent: post, files }) // Ana's 2 and 3
+  await comment(ana, { room: channel, parent: post, text: '', files }) // Ana's 2 and 3
   const poll = { question: 'Q?', options: [{ text: 'A', file: files[0] }] }
   await owner.createPoll({ room: channel, ...poll }) // the owner's 2 and 3
   await ana.send({ room: kept, text: 'stays', files }) // Ana's 4 and 5

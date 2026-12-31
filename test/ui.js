@@ -125,16 +125,16 @@ async function main() {
     await owner.keyboard.press('Enter')
     await ana.locator('.picture img').waitFor()
 
-    // A channel post with a comment that a new moderator deletes.
+    // A channel post, which members can only react to.
     await owner.locator('.row', { hasText: 'Announcements' }).click()
     await say(owner, 'Version one is out')
     await ana.locator('.row', { hasText: 'Announcements' }).click()
     await ana.getByText('Only admins post in this channel.').waitFor()
-    await ana.getByRole('button', { name: 'Comment', exact: true }).click()
-    await say(ana, 'Congratulations', '.comments')
-    await shot(ana, '3-comments')
-    await owner.getByRole('button', { name: '1 comment' }).click()
-    await owner.locator('.comments .text', { hasText: 'Congratulations' }).waitFor()
+    await ana.locator('.message', { hasText: 'Version one' }).hover()
+    await ana.getByRole('button', { name: 'React' }).click()
+    await ana.getByRole('menuitem').first().click()
+    await shot(ana, '3-channel')
+    await owner.locator('.message', { hasText: 'Version one' }).locator('.reaction').waitFor()
 
     await owner.getByRole('button', { name: /member/ }).click()
     await owner.getByRole('button', { name: 'Manage Ana Ruiz' }).click()

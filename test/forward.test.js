@@ -1,7 +1,8 @@
 const fs = require('fs')
 const path = require('path')
 const test = require('brittle')
-const { setup, until, texts, forge, synced, met } = require('./helpers')
+const box = require('../lib/crypto')
+const { setup, until, texts, forge, synced, met, oldChannel, comment: commentOn } = require('./helpers')
 const { LEVEL, keys } = require('../lib/rules')
 
 const opts = { timeout: 180000 }
@@ -14,7 +15,7 @@ const has = async (p, id) => (await p.message(id)) !== null
 
 async function rooms(owner, ...names) {
   const out = []
-  for (const name of names) out.push(await owner.createRoom({ kind: name === 'News' ? 'channel' : 'room', name }))
+  for (const name of names) out.push(name === 'News' ? await oldChannel(owner) : await owner.createRoom({ kind: 'room', name }))
   return out
 }
 
@@ -138,16 +139,16 @@ test('forwards go with a comment, with a purge and with a ban', opts, async (t) 
   const post = await owner.send({ room: news, text: 'post' })
   const everyone = [owner, ana, ben, cat]
   await synced(...everyone)
-  const comment = await ana.send({ room: news, parent: post, text: 'comment' })
+  const comment = await commentOn(ana, { room: news, parent: post, text: 'comment' })
   const said = await cat.send({ room: general, text: 'by cat' })
   const kept = await ana.send({ room: general, text: 'by ana' })
   await synced(...everyone)
-  await ben.forward({ id: comment, room: repairs })
+  await forge(ben, { t: 'forward', id: box.randomId(), of: comment, room: repairs, ts: Date.now() })
   await ben.forward({ id: said, room: repairs })
   await ben.forward({ id: kept, room: repairs })
   await synced(...everyone)
   t.alike((await texts(ana, repairs)).sort(), ['by ana', 'by cat', 'comment'])
-  t.is((await shown(ana, repairs)).find((m) => m.text === 'comment').forward.original.parent, post)
+  t.is((await shown(ana, repairs)).find((m) => m.text === 'comment').forward.original, null)
 
   await owner.remove({ id: post })
   await synced(...everyone)
@@ -173,10 +174,10 @@ test('deleting a room or channel deletes what was forwarded from it', opts, asyn
   const kept = await ana.send({ room: repairs, text: 'kept' })
   const post = await owner.send({ room: news, text: 'post' })
   await synced(...everyone)
-  const comment = await ana.send({ room: news, parent: post, text: 'comment' })
+  const comment = await commentOn(ana, { room: news, parent: post, text: 'comment' })
   await synced(...everyone)
   const copy = await ben.forward({ id, room: repairs })
-  await ben.forward({ id: comment, room: repairs })
+  await forge(ben, { t: 'forward', id: box.randomId(), of: comment, room: repairs, ts: Date.now() })
   await ben.forward({ id: kept, room: general })
   await synced(...everyone)
   t.alike((await texts(owner, repairs)).sort(), ['comment', 'kept', 'one'])

@@ -1,7 +1,7 @@
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
-const { setup, until, texts, synced } = require('./helpers')
+const { setup, until, texts, synced, oldChannel, comment, comments } = require('./helpers')
 const box = require('../lib/crypto')
 
 const opts = { timeout: 120000 }
@@ -18,7 +18,7 @@ test('leaving can erase everything a person put into the community', opts, async
   fs.writeFileSync(file, box.randomBytes(1000))
   const files = [{ path: file, name: 'photo.png', type: 'image/png' }]
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
-  const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
+  const channel = await oldChannel(owner)
   const post = await owner.send({ room: channel, text: 'post' })
   const hello = await owner.send({ room, text: 'hello' })
   const lunch = { room, multiple: true, open: true, options: [{ text: 'Soup' }, { text: 'Rice' }] }
@@ -27,12 +27,12 @@ test('leaving can erase everything a person put into the community', opts, async
   await synced(...all)
 
   await ana.send({ room, text: 'photo', files })
-  await ana.send({ room: channel, parent: post, text: 'comment' })
+  await comment(ana, { room: channel, parent: post, text: 'comment' })
   const own = await ana.send({ room: channel, text: 'ana posts' })
   const mine = await ana.createPoll({ room, question: 'Mine?', options: [{ text: 'A' }] })
   const theirs = await ben.createPoll({ room, question: 'Lunch?', open: true, multiple: true, options: [{ text: 'Soup' }, { text: 'Rice' }] })
   await synced(...all)
-  await ben.send({ room: channel, parent: own, text: 'under it' })
+  await comment(ben, { room: channel, parent: own, text: 'under it' })
   await ben.vote({ id: mine, choices: ['0'] })
   const option = await ana.addOption({ id: theirs, text: 'Cake' })
   await synced(...all)
@@ -85,8 +85,7 @@ test('leaving can erase everything a person put into the community', opts, async
     t.is(messages.length - hers.length, 4)
     t.alike(messages[0].reactions.map((r) => [r.emoji, r.count]), [['👍', 1]])
     t.alike(await texts(p, channel), ['post'])
-    t.alike(await texts(p, channel, own), [])
-    t.is((await p.messages({ room: channel })).messages[0].comments, 0)
+    for (const id of [own, post]) t.absent((await comments(p, id)).some((text) => text !== 'removed'))
     await until(async () => !(await has(p, ana, 0)), 'files are erased')
   }
   t.alike([await results(ended), await results(timed)], before, 'ended polls keep their results')

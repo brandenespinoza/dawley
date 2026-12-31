@@ -1,4 +1,4 @@
-// Reports a post and a comment in the real app, first as a member and then as the owner who
+// Reports two posts in the real app, first as a member and then as the owner who
 // reviews them. Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -61,15 +61,15 @@ async function main() {
     await until(async () => (await owner._meta()).level === LEVEL)
     const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
     const room = await owner.createRoom({ kind: 'room', name: 'General' })
-    const post = await owner.send({ room: channel, text: 'The meetup is on Friday' })
+    await owner.send({ room: channel, text: 'The meetup is on Friday' })
     await synced(owner, ana, ...peers)
     await dana.send({ room, text: 'Who is bringing snacks?' })
     await max.send({ room, text: 'Cheap watches, 90% off today' })
-    await max.send({ room: channel, parent: post, text: 'Buy my course instead' })
+    await max.send({ room, text: 'Buy my course instead' })
     await synced(owner, ana, ...peers)
     for (const c of Object.values(clients)) await c.close()
 
-    // A member reports a post and a comment.
+    // A member reports two posts.
     await launch('ana')
     await page.locator('.row', { hasText: 'General' }).click()
     await row('Cheap watches').hover()
@@ -88,10 +88,10 @@ async function main() {
     await act('The meetup is on Friday', 'Report')
     await page.locator('dialog').getByText('so nobody is told').waitFor()
     await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click()
-    await page.getByRole('button', { name: '1 comment' }).click()
+    await page.locator('.row', { hasText: 'General' }).click()
     await act('Buy my course', 'Report')
-    await page.locator('dialog', { hasText: 'Report this comment?' }).getByRole('button', { name: 'Report' }).click()
-    await page.getByText('No comments yet.').waitFor()
+    await page.locator('dialog', { hasText: 'Report this post?' }).getByRole('button', { name: 'Report' }).click()
+    await row('Buy my course').waitFor({ state: 'detached' })
     await until(async () => (await max._reports()).length === 2, 'the reports are out')
     await app.close()
 
@@ -102,9 +102,9 @@ async function main() {
     const about = (text) => page.locator('.reports li', { hasText: text })
     await about('Buy my course').getByText('Reported by Ana Ruiz').waitFor()
     await shot('3-reports')
-    // A comment shows below its post, beside the reports.
+    // It shows in its room, beside the reports.
     await about('Buy my course').getByRole('button', { name: 'Show' }).click()
-    await page.locator('.comments .message.flash', { hasText: 'Buy my course' }).waitFor()
+    await page.locator('.conversation .message.flash', { hasText: 'Buy my course' }).waitFor()
     await about('Buy my course').waitFor()
     await about('Cheap watches').getByRole('button', { name: 'Show' }).click()
     await page.locator('.conversation .message.flash', { hasText: 'Cheap watches' }).waitFor()
@@ -115,8 +115,7 @@ async function main() {
     await page.locator('dialog').getByRole('button', { name: 'Dismiss' }).click()
     await page.getByText('No reports.').waitFor()
     assert.equal(await page.locator('.report-notice').isVisible(), false)
-    await until(async () => (await texts(max, room)).join() === 'Who is bringing snacks?', 'the post is gone')
-    assert.deepEqual(await texts(max, channel, post), ['Buy my course instead'])
+    await until(async () => (await texts(max, room)).sort().join() === 'Buy my course instead,Who is bringing snacks?', 'the post is gone')
 
     // While another window has the focus, a new report shows as a notification without the text.
     await page.evaluate(() => {

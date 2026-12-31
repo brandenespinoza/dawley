@@ -47,7 +47,7 @@ async function main() {
     await dan.join({ invite: await inviteTo(street), name: 'Dan Bell' })
     const eve = await person('eve')
     await eve.join({ invite: await inviteTo(street), name: 'Eve Moss' })
-    const news = await cat.get(street).createRoom({ kind: 'channel', name: 'Announcements', comments: true })
+    const news = await cat.get(street).createRoom({ kind: 'channel', name: 'Announcements' })
     const general = await cat.get(street).createRoom({ kind: 'room', name: 'General' })
     const beds = await cat.get(garden).createRoom({ kind: 'room', name: 'Garden beds' })
 

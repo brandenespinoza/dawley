@@ -1,4 +1,4 @@
-// Tagging people in a real app window: choosing them while writing, in captions and comments, what the
+// Tagging people in a real app window: choosing them while writing, in captions and channels, what the
 // tagged person sees, on Home too, and blocked people. Screenshots go to the folder given as the
 // first argument.
 const { _electron } = require('playwright-core')
@@ -32,9 +32,9 @@ async function main() {
     const street = await cat.create({ community: 'Maple Street', name: 'Cat Ortiz' })
     const here = cat.get(street)
     const invite = await here.createInvite({ label: 'Test' })
-    const news = await here.createRoom({ kind: 'channel', name: 'Announcements', comments: true })
+    const news = await here.createRoom({ kind: 'channel', name: 'Announcements' })
     const general = await here.createRoom({ kind: 'room', name: 'General' })
-    const post = await here.send({ room: news, text: 'The street party is on Saturday' })
+    await here.send({ room: news, text: 'The street party is on Saturday' })
     const bob = await person('bob')
     const his = await bob.join({ invite, name: 'Bob Tran' })
     await until(async () => (await bob.state()).communities[0].status === 'ready', 'bob joins')
@@ -118,7 +118,7 @@ async function main() {
     await page.keyboard.press('Enter')
     await page.locator('.message', { hasText: 'For @Bob Tran' }).locator('.tag').waitFor()
 
-    // Ann is mentioned, high up in a room that has moved on, and in a comment.
+    // Ann is mentioned, high up in a room that has moved on, and in a channel.
     const notes = () => page.evaluate(() => window.notes)
     await page.evaluate(() => {
       window.notes = []
@@ -139,7 +139,7 @@ async function main() {
       const c = result.communities[0]
       await window.bridge.call('setMute', { community: c.id, room: c.rooms.find((r) => r.name === 'Announcements').id, on: true })
     })
-    await bob.get(his).send({ room: news, parent: post, text: '@Ann Lee has the key to the shed', ...tagAnn })
+    await here.send({ room: news, text: '@Ann Lee has the key to the shed', ...tagAnn })
     const cards = page.locator('.home-card', { hasText: 'mentioned you' })
     await cards.nth(1).waitFor()
     for (let i = 0; i < 25; i++) await here.send({ room: general, text: 'Something else, number ' + i })
@@ -170,18 +170,9 @@ async function main() {
     await tile('Home').click()
     await until(async () => (await cards.count()) === 1, 'it is gone from Home')
     await cards.getByRole('button', { name: 'Show message' }).click()
-    await page.locator('.comments .message.tagged', { hasText: 'shed' }).waitFor()
+    await page.locator('.conversation .message.tagged', { hasText: 'shed' }).waitFor()
     await row('Announcements').getByLabel('You were mentioned').waitFor({ state: 'detached' })
-    await shot('5-comment')
-
-    // In a comment.
-    const comment = page.locator('.comments .composer textarea')
-    await comment.click()
-    await page.keyboard.type('Yes, @bob')
-    await options.first().waitFor()
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Enter')
-    await page.locator('.comments .message', { hasText: 'Yes, @Bob Tran' }).locator('.tag').waitFor()
+    await shot('5-channel')
 
     // "Mark all as read" covers mentions.
     await tile('Home').click()

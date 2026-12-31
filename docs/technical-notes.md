@@ -74,7 +74,7 @@ The rat at the top left opens Home: what is new and what waits for you, in all c
 
 **What counts as read.** A message counts as read once it has been on screen in the window that you are using, not when its room is opened. New messages that come in while you read further up stay new. Each room has one position, so everything above the furthest message that you saw counts as read too, also what you skipped with the arrow to the newest message. "Mark all as read" covers what Home showed when you clicked it, and nothing that came later.
 
-**Where new messages start.** A room, a channel or a private conversation opens at a line that says "Unread messages", with a little of what you read before above it. The line stays there while the place is open, also when more arrives, and goes when you come back with nothing new. Without anything new, a place opens at its newest message. It also does in two other cases: if all that is new was written before you joined, and if the first new message is more than 1,000 messages back. Comments have no line, because they are not counted as new. The round button with an arrow leads to the newest message, and shows how many are still new.
+**Where new messages start.** A room, a channel or a private conversation opens at a line that says "Unread messages", with a little of what you read before above it. The line stays there while the place is open, also when more arrives, and goes when you come back with nothing new. Without anything new, a place opens at its newest message. It also does in two other cases: if all that is new was written before you joined, and if the first new message is more than 1,000 messages back. The round button with an arrow leads to the newest message, and shows how many are still new.
 
 **Muting.** The bell above a room, a channel or a private conversation mutes it for an hour, for a day, or until you unmute it. For a whole community, use its menu. A muted place sends no notifications and doesn't count in the number on the app's icon, and its own count turns gray. Home leaves it out, unless you pick the muted community in the list. Votes in your own polls there are silent too. Reports still alert the people who can act on them. Messages that mention you still show on Home and beside the name of the room, without a notification.
 
@@ -124,11 +124,11 @@ Up to three of those computers get a copy, because any of them can go offline. T
 
 | | Owner | Admin | Mod | Member |
 | --- | --- | --- | --- | --- |
-| Post and make polls in rooms, comment, vote, react, edit and delete own messages | yes | yes | yes | yes |
+| Post and make polls in rooms, vote, react, edit and delete own messages | yes | yes | yes | yes |
 | Make invite codes, and manage their own | yes | unless turned off | if turned on | if turned on |
 | Rename the community, set or remove its icon and banner, turn User Invite Codes on or off | yes | yes | | |
 | Turn Admin Invite Codes on or off | yes | | | |
-| Delete messages and comments by members and mods | yes | yes | yes | |
+| Delete messages by members and mods | yes | yes | yes | |
 | Report messages that they cannot delete | | yes | yes | yes |
 | Review reports about messages that they can delete | yes | yes | yes | |
 | Remove and ban members, with or without everything they posted | yes | yes | yes | |
@@ -176,23 +176,21 @@ Admins and the owner find these switches under **Community settings**, in the me
 
 Admins and the owner can put rooms and channels into sections with names of their own, such as "The building". The sections and their order are the same for everybody.
 
-- **New section**, in the menu of every **+** in the list of rooms, makes one. The menu beside its name renames, moves or deletes it, and the **+** adds a room or channel to it.
-- **Drag** a room, a channel or the name of a section to put it somewhere else. Without a mouse, **Move room**, **Move channel**, **Move up** and **Move down** in the menus do the same.
+- **New section**, in the menu of every **+** in the list of rooms, makes one. The menu beside its name renames or deletes it, and the **+** adds a room or channel to it.
+- **Drag** a room, a channel or the name of a section to put it somewhere else. On a keyboard, Alt and the arrow up or down move whatever has the focus.
 - What is in no section is under **Channels** and **Rooms**. They move like sections, and start below them. A channel can't go under Rooms, or a room under Channels. Deleting a section moves its rooms and channels there, with everything in them.
 - In a list that nobody has put in order, whatever has the newest message is first. Once somebody drags something in it, its order is the same for everybody and stays, and new rooms go to the end.
 - A section has no rights or settings of its own.
 
-## Comments on channel posts
+## Channels
 
-Admins choose for each channel whether members can comment. The comments are below their post, folded until somebody clicks their number. They go one level deep: people comment on the post, not on each other's comments. Rooms have no comments.
+A channel is for announcements. Only the owner and admins post there, and everybody can react and vote in polls. The posts stand below each other without bubbles, and one's own look like all others.
 
-- The newest 20 show first, and **Show older comments** gets more.
-- A search result, a report or a poll that leads to a comment opens the comments of its post.
-- Up to version 0.4.0, comments opened in a panel at the side, and a comment could answer another one. Those answers still show what they quote. The community rules still accept them, so people with an older version can keep writing.
+Up to version 0.4.1, admins could let members comment on posts. Newer versions show and count these comments nowhere, but they stay stored until their post, their room or their writer's posts are removed. The community rules still accept them, so that nobody had to update: somebody with an older version can comment in a channel that was made with one, and only others with such a version see it. The first change to the channel's name, description, section or settings with a newer version ends that for everybody.
 
 ## Mentions
 
-Typing **@** in a room, a channel, a comment or a caption offers the members to choose from. The name then links to that person's card, and they hear of it:
+Typing **@** in a room, a channel or a caption offers the members to choose from. The name then links to that person's card, and they hear of it:
 
 - **A notification**, unless the room or the community is muted.
 - **A line in "Waiting for you" on Home**, also from muted places, with a button that leads to the message.
@@ -208,7 +206,7 @@ All of that goes away once the message has been on screen, on all their devices,
 
 ## Pictures, files and links of a room
 
-The **i** button above a room or channel shows its name and what it is for, which admins can change right there, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Clicking a sound plays it. Other files can be saved from the list, and links open in the browser.
+The **i** button above a room or channel shows its name and what it is for, which admins can change right there, who is there, and everything that was shared in it: pictures, files and links, newest first. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Clicking a sound plays it. Other files can be saved from the list, and links open in the browser.
 
 Opening the list downloads nothing. A picture that is not on this computer yet shows as its name. Files in polls are not listed, because one of them can give away the answer to a quiz. Private messages have no such list yet.
 
@@ -236,7 +234,7 @@ Opening the list downloads nothing. A picture that is not on this computer yet s
 
 ## Previews of links
 
-A message with a web link shows a small card under it: the website, the title of the page, a few words and a picture. The link itself stays in the text. This works in rooms, channels, comments and private messages, for the first link in a message.
+A message with a web link shows a small card under it: the website, the title of the page, a few words and a picture. The link itself stays in the text. This works in rooms, channels and private messages, for the first link in a message.
 
 - **The writer's app makes the preview** and sends it with the message, encrypted like the text. The apps of readers never contact the website, unless somebody clicks the link.
 - **The website sees the writer's internet address**, as if they had visited it, already while they write. The request does not say that it comes from this app. The **x** beside a preview takes it away, but by then the website was asked.
@@ -249,7 +247,7 @@ A message with a web link shows a small card under it: the website, the title of
 
 ## Captions
 
-Choosing, dropping or pasting files opens a window that shows them, with a field for a caption. This works in rooms, channels, comments and private messages.
+Choosing, dropping or pasting files opens a window that shows them, with a field for a caption. This works in rooms, channels and private messages.
 
 - **One caption, or one each.** One caption covers all files, in one message. With **Caption each**, every file goes in a message of its own, so each can be answered, edited or removed by itself. If one of them can't be sent, it stays in the window with its caption.
 - **What was already written** in the message box becomes the caption, and comes back if nothing is sent.
@@ -260,7 +258,7 @@ A caption is the text of the message, so nothing is stored differently. Version 
 
 ## Photos
 
-The sender's app prepares photos before they are sent, in rooms, channels, comments, polls and private messages. The window for sending shows the result and its size.
+The sender's app prepares photos before they are sent, in rooms, channels, polls and private messages. The window for sending shows the result and its size.
 
 - **Large photos get smaller.** A JPEG or WebP over 1 MB, or a PNG over 3 MB, becomes a JPEG with at most 2560 pixels on its longer side. What is much longer than wide, such as a panorama, keeps 1440 pixels on its shorter side. If that saves less than a fifth, the original is sent.
 - **Photos of iPhones** (HEIC) become a JPEG, so every member sees them on every computer, also with an older version. They also work as an icon or profile picture. HEIC photos that were sent before stay files to save.
@@ -296,9 +294,8 @@ Dawley follows the computer until you click the moon or sun at the bottom of the
 - **Removing a message** (**Remove This Post** in its menu), your own or somebody else's, erases it for everyone, with its files. It cannot be restored. Replies to it show "Deleted Message".
 - **Your own message** disappears without a trace in the app, for you and for everyone else. The community's records still hold that there was a message by you, but not what it said.
 - **Somebody else's message** leaves a marker that only admins and the owner see: "REMOVED BY" with the name and role of whoever removed it.
-- **Removing a channel post** erases its comments too.
 - **Removing a person** also bans them from this community. They cannot rejoin with any invite code until an admin or the owner chooses **Unban** in their menu in the ban list, below the members. After that they need an invite and come back as an ordinary member.
-- **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
+- **Removing a person** can also delete everything they posted, in every room and channel. Their reactions and votes stay, and so do options that they added to other people's polls.
 - **Removing everything by someone who is gone** is also possible later, whether they were banned or left by themselves. Admins and the owner find **Remove All (name)'s Posts** in the menu of that person in the ban list. Mods, admins and the owner also find it in the menu of any message by that person.
 - **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. As with messages that you remove yourself, nobody sees a marker. Your name stays in the community's records.
 - A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone does not affect the invite codes of others. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
@@ -310,7 +307,7 @@ To erase your content when you leave, somebody else has to be online. The app wa
 
 **Block** is on the card about a person and in the menu of a private conversation. It works both ways: the two people are gone for each other, on all their devices.
 
-- **Everything by the other one disappears** in all communities: messages, comments, files, reactions, their picture and their place in the member list. Comments by others on their channel posts go too. For everyone else, nothing changes.
+- **Everything by the other one disappears** in all communities: messages, files, reactions, their picture and their place in the member list. For everyone else, nothing changes.
 - **The private conversation is deleted for both**, with its files. This can't be undone. Neither can write to the other.
 - **Their files are erased from your devices**, and are not downloaded again, also not as copies for others.
 - **It isn't offered between two people who share a community where one of them is a mod, an admin or the owner**, private messages included. Those have to see what goes on, and be reached. It works again once they no longer share such a community, or neither has a role there any more. Private messages can still be turned off for everybody.
@@ -335,12 +332,12 @@ Only the owner can do this, with **Leave or delete community** in the community'
 
 The note is in `lib/ended.js`. It is sealed, so that only people who were in the community can read it.
 
-## Reporting posts and comments
+## Reporting posts
 
 Anyone can choose **Report** in the menu of a message that somebody else wrote and that they cannot remove themselves.
 
 - **It alerts the people who can remove the message:** mods, admins and the owner, with a notification and a notice above their own name that opens the list of reports. Mods don't get reports about admins or the owner. Nobody sees reports about their own messages. If nobody else can remove the message, the app says so before the person reports it.
-- **It hides the message from the person who reported it**, on all their devices, and erases its files there. A post takes its comments with it. They cannot bring it back.
+- **It hides the message from the person who reported it**, on all their devices, and erases its files there. They cannot bring it back.
 - **Reviewers see who reported it.** The list shows the text, but no pictures until they choose **Show**. They remove the message, which also clears its reports, or dismiss the report. A dismissed report disappears for all reviewers, and the message stays hidden from whoever reported it. Others can still report it.
 - A report stays when the person who made it leaves or is banned.
 - It goes only to people in the community, not to any authority or to the makers of the app.
@@ -367,7 +364,7 @@ The app hides unfinished results and quiz answers, but there is no server to kee
 
 Each room and channel can have its own time limit, in days, weeks or months of 30 days. Any admin can set, change or remove it when creating or editing the room or channel, and everyone sees it at the top.
 
-- It covers everything: messages, files, polls with their votes, and pinned messages. A channel post takes its comments with it.
+- It covers everything: messages, files, polls with their votes, and pinned messages.
 - Unlike in Telegram, it also covers what was posted before the limit was set. The app says how many messages that deletes and asks first.
 - The time counts from posting. Editing a message or reacting to it does not extend it.
 - Making the limit longer or removing it does not bring anything back.

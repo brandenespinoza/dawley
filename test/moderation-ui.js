@@ -45,8 +45,6 @@ async function main() {
     const room = await owner.createRoom({ kind: 'room', name: 'General' })
     const post = await owner.send({ room: channel, text: 'The meetup is on Friday' })
     await synced(owner, ...peers)
-    await ana.send({ room: channel, parent: post, text: 'See you there' })
-    await max.send({ room: channel, parent: post, text: 'Buy my course instead' })
     await ana.send({ room, text: 'Who is bringing snacks?' })
     const offer = await max.send({ room, text: 'Cheap watches, 90% off today', files: [{ path: file, name: 'offer.png', type: 'image/png' }] })
     await synced(owner, ...peers)
@@ -122,18 +120,15 @@ async function main() {
     await page.locator('dialog').getByRole('button', { name: 'Unban' }).click()
     await page.getByText('Nobody is banned.').waitFor()
 
-    // Comments: one removed with the person, then the rest with the post.
+    // A post in a channel.
     await page.locator('.row', { hasText: 'News' }).click()
-    await page.getByRole('button', { name: '1 comment · 1 removed' }).click()
-    await page.locator('.comments .removed-by').waitFor()
-    await shot('4-comments')
     await row('meetup').hover()
     await row('meetup').getByRole('button', { name: 'More actions' }).click()
     await page.getByRole('menuitem', { name: 'Remove This Post' }).click()
-    await page.locator('dialog').getByText('with its comments').waitFor()
+    await page.locator('dialog').getByText('erased for everyone').waitFor()
     await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
     await row('meetup').waitFor({ state: 'detached' })
-    await until(async () => (await ana._list('msg/' + post + '/')).length === 0, 'comments are erased')
+    await until(async () => (await ana.message(post)) === null, 'the post is erased')
     await page.locator('.conversation').getByText('No messages yet.').waitFor()
     assert.equal(await page.locator('.removed-by:visible').count(), 0)
 

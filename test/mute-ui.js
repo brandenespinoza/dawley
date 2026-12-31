@@ -43,7 +43,7 @@ async function main() {
     const street = await cat.create({ community: 'Maple Street', name: 'Cat Ortiz' })
     const garden = await cat.create({ community: 'Rooftop Garden' })
     const inviteTo = (id) => cat.get(id).createInvite({ label: 'Test' })
-    const news = await cat.get(street).createRoom({ kind: 'channel', name: 'Announcements', comments: true })
+    const news = await cat.get(street).createRoom({ kind: 'channel', name: 'Announcements' })
     const general = await cat.get(street).createRoom({ kind: 'room', name: 'General' })
     const repairs = await cat.get(street).createRoom({ kind: 'room', name: 'Repairs' })
     const beds = await cat.get(garden).createRoom({ kind: 'room', name: 'Garden beds' })

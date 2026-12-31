@@ -90,13 +90,13 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
     )
   }, 'everyone sees the same community')
 
-  // Posts, files, comments and polls.
+  // Posts, files, reactions and polls.
   const hello = await at(owner).send({ room, text: 'hello', files: [photo] })
   await agree(...all)
   const answer = await at(ana).send({ room, text: 'hi', reply: hello, files: [photo] })
   const post = await at(ana).send({ room: news, text: 'post' })
   await agree(...all)
-  await at(ben).send({ room: news, parent: post, text: 'comment' })
+  await at(ben).react({ id: post, emoji: '🎉', on: true })
   await at(cleo).react({ id: hello, emoji: '👍', on: true })
   await at(owner).edit({ id: hello, text: 'hello all' })
   await at(ben).pin({ id: hello, on: true })
@@ -123,7 +123,7 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
     return (
       first.text === 'hello all' && first.reactions[0].emoji === '👍' && second.reply.text === 'hello all' &&
       (await p.state()).rooms.find((r) => r.id === room).pin.id === hello &&
-      (await texts(p, news, post)).join() === 'comment' &&
+      (await p.message(post)).reactions[0]?.emoji === '🎉' &&
       results.every((poll) => poll.question === 'Lunch?' && poll.options.map((o) => o.text + o.votes).join() === 'Soup1,Rice0,Cake1')
     )
   }, 'everyone reads the same posts and polls')

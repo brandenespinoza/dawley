@@ -1,5 +1,6 @@
 // Putting the list of rooms in order by dragging. Rooms and channels go up, down and into another
-// section, and a section goes by its title. The ⋯ menus do the same without a mouse.
+// section, and a section goes by its title. On a keyboard, Alt and the arrow up or down move what has the
+// focus by one step.
 
 import { h } from './dom.js'
 
@@ -97,5 +98,41 @@ export function arrange(list, { moveRoom, moveSection, done }) {
     else moveRoom(drag.room, group, before)
   })
   list.addEventListener('dragend', end)
+
+  // One step up or down. A room at the edge of its section goes on into the next one that takes it.
+  async function step(el, up) {
+    const sections = [...list.querySelectorAll('[data-group]')]
+    const section = el.closest('[data-group]')
+    const next = (els, one) => els[els.indexOf(one) + (up ? -1 : 2)]
+    const isAtEdge = (els, one) => one === els.at(up ? 0 : -1)
+    const { room, kind, title } = el.dataset
+    if (!room) {
+      const shown = visible(sections)
+      if (!isAtEdge(shown, section)) await moveSection(title, next(shown, section)?.dataset.group || null)
+      return
+    }
+    const roomsOf = (group) => [...group.querySelectorAll('[data-room]')]
+    const rooms = roomsOf(section)
+    if (!isAtEdge(rooms, el)) return moveRoom(room, section.dataset.group, next(rooms, el)?.dataset.room || null)
+    const at = sections.indexOf(section)
+    const others = up ? sections.slice(0, at).reverse() : sections.slice(at + 1)
+    const to = others.find(({ dataset: { group } }) => group === kind || !['channel', 'room'].includes(group))
+    if (to) await moveRoom(room, to.dataset.group, up ? null : roomsOf(to)[0]?.dataset.room || null)
+  }
+
+  let stepping = false
+  list.addEventListener('keydown', async (e) => {
+    if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key) || e.target.matches('input, textarea')) return
+    const el = e.target.closest('[data-room], [data-title]')
+    if (!el || !el.draggable) return
+    e.preventDefault()
+    if (stepping) return
+    stepping = true
+    try {
+      await step(el, e.key === 'ArrowUp')
+    } finally {
+      stepping = false
+    }
+  })
   return { isDragging: () => drag !== null }
 }

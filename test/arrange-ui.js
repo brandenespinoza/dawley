@@ -1,4 +1,4 @@
-// Putting rooms, channels and sections in order, by dragging and with the menus, in the real app.
+// Putting rooms, channels and sections in order, by dragging and with the keyboard, in the real app.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -118,26 +118,26 @@ async function main() {
     await drag(title('Rooms'), title('Neighbors'), HIGH, () => shot('2-section'))
     await expect('Rooms General Repairs', 'Neighbors Garden', 'The building', 'Channels News')
 
-    // The same without a mouse, starting at the row.
-    const pick = async (name, ...labels) => {
-      await row(name).click({ button: 'right' })
-      await item(/^Move (room|channel)$/).press('Enter')
-      if (name === 'Garden') await shot('3-menu')
-      for (const label of labels) await item(label).press('Enter')
-    }
-    await pick('General', 'Move down')
-    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building', 'Channels News')
-    await pick('Garden', 'To Rooms')
-    await expect('Rooms Repairs General Garden', 'Neighbors', 'The building', 'Channels News')
-    await pick('Garden', 'Move up')
-    await pick('News', 'To The building')
-    await expect('Rooms Repairs Garden General', 'Neighbors', 'The building News')
-    await button('Manage Neighbors').click()
-    await item('Move up').click()
-    await expect('Neighbors', 'Rooms Repairs Garden General', 'The building News')
-    await button('Manage The building').click()
-    assert.equal(await item('Move down').count(), 0, 'it is the last one')
+    // The menus have nothing about it. On a keyboard, it goes step by step, also into the next section.
+    await row('General').click({ button: 'right' })
+    await item('Room settings').waitFor()
+    assert.equal(await item(/Move/).count(), 0)
     await page.keyboard.press('Escape')
+    await row('General').focus()
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building', 'Channels News')
+    await page.keyboard.press('Alt+ArrowDown') // it still has the focus
+    await expect('Rooms Repairs', 'Neighbors General Garden', 'The building', 'Channels News')
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building', 'Channels News')
+    await row('News').focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building News')
+    await button('Manage Neighbors').focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect('Neighbors Garden', 'Rooms Repairs General', 'The building News')
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect('Rooms Repairs General', 'Neighbors Garden', 'The building News')
 
     // A click still opens a room.
     await row('Garden').click()

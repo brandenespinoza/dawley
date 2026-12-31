@@ -74,7 +74,6 @@
     "test:stress": "node test/stress.js",
     "test:ui": "node test/ui.js",
     "test:ui:bubbles": "node test/bubbles-ui.js",
-    "test:ui:comments": "node test/comments-ui.js",
     "test:ui:communities": "node test/communities-ui.js",
     "test:ui:ended": "node test/ended-ui.js",
     "test:ui:polls": "node test/polls-ui.js",

@@ -1,5 +1,5 @@
 const test = require('brittle')
-const { setup, until } = require('./helpers')
+const { setup, until, oldChannel, comment } = require('./helpers')
 const { tagsIn, renewTags } = require('../lib/mentions')
 
 const FAST = { postTimes: { deposit: 300, retry: [200, 400, 800], refused: 1000 } }
@@ -39,7 +39,7 @@ async function group(t) {
   const all = Object.values(people)
   for (const p of all) await until(() => p.chats.world.communities.some((c) => c.members.size === 3), 'sees everyone')
   const room = await people.ann.here.createRoom({ kind: 'room', name: 'General' })
-  const news = await people.ann.here.createRoom({ kind: 'channel', name: 'News', comments: true })
+  const news = await oldChannel(people.ann.here)
   for (const p of all) await until(async () => (await p.state()).communities[0].rooms.length === 2, 'sees the rooms')
   // Whom the tags in a message link to for somebody.
   const seen = async (p, id) => {
@@ -55,7 +55,7 @@ test('somebody who is tagged hears of it until they have seen it', async (t) => 
   const first = await tag(ann, bob)
   await until(async () => (await bob.mentions()).length === 1, 'bob hears of it')
   const [m] = await bob.mentions()
-  t.alike([m.id, m.room, m.parent, m.from, m.name, m.text], [first, room, null, ann.key, 'Ann', 'hey @Bob'])
+  t.alike([m.id, m.room, m.from, m.name, m.text], [first, room, ann.key, 'Ann', 'hey @Bob'])
   for (const p of [ann, bob, cat]) t.alike(await seen(p, first), ['Bob'])
   t.alike([...(await ann.mentions()), ...(await cat.mentions())], [], 'nobody else')
 
@@ -65,15 +65,19 @@ test('somebody who is tagged hears of it until they have seen it', async (t) => 
   await bob.here.markMentions({ ids: [first] })
   t.alike(await bob.mentions(), [])
 
-  // Comments, with a mention that comes in by editing, and one that goes.
+  // A mention that comes in by editing, and one that goes. One in a comment, from an earlier version, is
+  // not shown.
   const post = await ann.here.send({ room: news, text: 'news' })
+  const later = await cat.here.send({ room, text: 'look' })
   await until(async () => (await cat.here.message(post)) !== null, 'the post arrives')
-  const comment = await cat.here.send({ room: news, parent: post, text: 'look' })
-  await until(async () => (await bob.here.message(comment)) !== null, 'the comment arrives')
+  const mentions = [{ key: bob.key, name: 'Bob' }]
+  await comment(cat.here, { room: news, parent: post, text: 'look @Bob', mentions })
+  await until(async () => (await bob.here.message(later)) !== null, 'the message arrives')
   t.alike(await bob.mentions(), [])
-  await cat.here.edit({ id: comment, text: 'look @Bob', mentions: [{ key: bob.key, name: 'Bob' }] })
-  await until(async () => (await bob.mentions())[0]?.parent === post, 'in a comment')
-  await cat.here.edit({ id: comment, text: 'look @Bob', mentions: [] })
+  await cat.here.edit({ id: later, text: 'look @Bob', mentions })
+  await until(async () => (await bob.mentions()).length > 0, 'bob hears of it')
+  t.alike((await bob.mentions()).map((m) => m.id), [later])
+  await cat.here.edit({ id: later, text: 'look @Bob', mentions: [] })
   await until(async () => (await bob.mentions()).length === 0, 'taken back')
 
   // A new name shows in old tags.

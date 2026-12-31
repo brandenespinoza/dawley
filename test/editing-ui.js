@@ -47,7 +47,6 @@ async function main() {
     await (await add('Rooms', 'room', 'General'))()
     await (await add('Rooms', 'section', 'The building'))()
     const create = await add('The building', 'channel', 'News')
-    await dialog.getByLabel('Let members comment on posts').uncheck()
     await create()
     await page.locator('.members-button').click()
     const code = await inviteFrom(app, page, 'Website')
@@ -112,19 +111,17 @@ async function main() {
     await page.getByRole('heading', { name: 'News', level: 3 }).waitFor()
     assert.equal(await page.locator('.editing').count(), 0)
 
-    // A channel without comments keeps it that way when it gets another name.
+    // The same for a channel.
     await button('Edit name').click()
     await press('ControlOrMeta+A')
     await type('Announcements')
     await press('Enter')
     await until(() => roomOf('Announcements'), 'the new name arrives')
     const channel = await roomOf('Announcements')
-    assert.equal(channel.comments, false, 'comments stay off')
     assert.ok(channel.section, 'it stays in its section')
     await button('Manage Announcements').click()
     await item('Channel settings').click()
     assert.equal(await dialog.getByRole('textbox').count(), 0, 'name and description are not here')
-    assert.equal(await dialog.getByLabel('Let members comment on posts').isChecked(), false)
     await dialog.getByRole('button', { name: 'Save' }).click()
     await dialog.waitFor({ state: 'detached' })
     assert.equal(await page.getByRole('heading', { name: 'Announcements', level: 3 }).count(), 1)

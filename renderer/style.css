@@ -298,18 +298,21 @@ button.home-card:hover { border-color: var(--edge); }
 .message.flash { animation: flash 1.6s ease-out; border-radius: 18px; }
 @keyframes flash { from { background: var(--flash); box-shadow: 0 0 0 6px var(--flash); } }
 .message .face { align-self: flex-end; }
-.message.post { align-items: flex-start; margin-top: 16px; }
+/* Posts in a channel stand below each other, like on a notice board. */
+.message.post { align-items: flex-start; gap: 12px; max-width: 732px; margin-top: 16px; }
+.post + .post { padding-top: 16px; border-top: 1px solid var(--line); }
 .post .face { align-self: flex-start; }
 /* Only the last of several messages in a row has the picture. */
-.message:not(.post):has(+ .message.grouped) .face, .post.grouped .face { visibility: hidden; }
+.message:has(+ .message.grouped) .face { visibility: hidden; }
 .message-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; position: relative; min-width: 0; max-width: min(520px, 100% - 170px); justify-items: start; }
 .right .message-body { justify-items: end; }
-.post .message-body { max-width: min(680px, 100% - 170px); }
+.post .message-body { flex: 1; max-width: none; }
 /* What is inside has no color of its own, but one that goes with the bubble. The border shows where colors are forced. */
-.bubble { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; max-width: 100%; min-width: 0; padding: 7px 13px; border: 1px solid transparent; border-radius: 18px 18px 18px 5px; background: var(--bubble); --fill: var(--inset); --line: var(--inset); --raised: transparent; --hover: var(--inset); --edge: color-mix(in srgb, var(--ink) 38%, transparent); }
-.post .bubble { border-radius: 5px 18px 18px 18px; }
+.bubble, .plain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; max-width: 100%; min-width: 0; }
+.plain { width: 100%; }
+.bubble { padding: 7px 13px; border: 1px solid transparent; border-radius: 18px 18px 18px 5px; background: var(--bubble); --fill: var(--inset); --line: var(--inset); --raised: transparent; --hover: var(--inset); --edge: color-mix(in srgb, var(--ink) 38%, transparent); }
 .right .bubble { border-radius: 18px 18px 5px 18px; }
-.bubble > * { max-width: 100%; }
+:is(.bubble, .plain) > * { max-width: 100%; }
 .bubble :is(.file, .sound, .link-card) { background: var(--fill); }
 .bubble :is(.file, .sound, .link-card):not(:hover) { border-color: transparent; }
 .bubble > :is(.picture, .video) { max-width: none; margin: 0 -7px; }
@@ -402,40 +405,27 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .reactions { display: flex; flex-wrap: wrap; gap: 5px; }
 .reaction { padding: 2px 10px; border: 1px solid transparent; border-radius: 14px; background: var(--fill); font-size: 13.5px; font-weight: 600; }
 .reaction.mine { border-color: var(--tint-line); background: var(--tint); }
-.comments-link { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 13px 0 10px; border: 0; border-radius: 16px; background: var(--fill); font-size: 13.5px; font-weight: 600; }
-.comments-link:hover { background: var(--line); }
-.comments-link svg { width: 17px; height: 17px; }
-.comments-link svg:last-child { margin: 0 -4px 0 -3px; transition: transform 0.12s; }
-.comments-link[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
-/* The comments on a post, one level in. The line shows what they belong to. */
-.comments { max-width: 680px; margin: 8px 24px 20px 82px; padding-left: 14px; border-left: 2px solid var(--line); container: messages / inline-size; }
-.comments .message { margin-inline: 0; }
-.comments .avatar { width: 32px; height: 32px; }
-.comments .day { margin-inline: 0; }
-.comments .older { margin: 0 0 6px; }
-.comments .blank { padding: 8px 0; text-align: left; }
-.comments-end { margin-top: 8px; }
-/* Beside the bubble, or over its upper edge where there is no room for that. */
+/* Beside the bubble, or over its upper edge where there is no room for that. In a post, beside the name. */
 .message-tools { position: absolute; z-index: 1; top: 0; left: calc(100% + 8px); display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); opacity: 0; }
 .right .message-tools { left: auto; right: calc(100% + 8px); }
+.post .message-tools { top: -6px; left: auto; right: 0; }
 .message:hover .message-tools, .message:has(:focus-visible) .message-tools { opacity: 1; }
 @container messages (max-width: 640px) {
   .message { margin-inline: 12px; }
   .unread-line { margin-inline: 12px; }
   .message .avatar { width: 32px; height: 32px; }
   .message-body { max-width: 88%; }
-  .post .message-body { max-width: 100%; }
-  .comments { margin: 6px 12px 16px 28px; padding-left: 10px; }
+  .post .message-body { max-width: none; }
   /* Small, and out of the way while hidden, so that the message above can still be pointed at. */
   .message-tools, .right .message-tools { top: auto; bottom: calc(100% - 14px); left: auto; right: 0; pointer-events: none; }
   .message:hover .message-tools, .message:has(:focus-visible) .message-tools { pointer-events: auto; }
   .message-tools .icon-button { width: 30px; height: 28px; }
+  .post .message-tools { bottom: auto; }
 }
 @media (hover: none) {
   .message-tools { pointer-events: none; }
   .message:focus-within .message-tools { opacity: 1; pointer-events: auto; }
   .message-tools .icon-button { width: 42px; height: 42px; }
-  .comments-link, .comments :is(.older, .comments-end) { min-height: 42px; }
 }
 
 .composer { padding: 6px 20px 20px; }
@@ -445,11 +435,6 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .compose-bar .icon-button { width: 36px; height: 36px; }
 .compose-bar .send { width: 38px; height: 38px; margin-left: auto; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
 .compose-bar .send:hover { background: var(--accent-text); color: var(--surface); }
-/* Comments have less room, so everything stays on one line. */
-.comments .composer { padding: 12px 0 0; }
-.comments .compose-bar { flex-wrap: nowrap; align-items: flex-end; gap: 0; padding: 4px 4px 4px 9px; }
-.comments .composer textarea { flex: 1; width: 0; margin: 0; padding: 8px 5px; }
-.comments .compose-bar .send { margin-left: 4px; }
 .compose-context { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--fill); font-size: 13.5px; }
 .compose-context div { flex: 1; min-width: 0; display: grid; }
 .compose-context strong { color: var(--accent-text); }

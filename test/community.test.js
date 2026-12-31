@@ -1,7 +1,7 @@
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
-const { setup, until, texts, forge, synced } = require('./helpers')
+const { setup, until, texts, forge, synced, oldChannel, comment, comments } = require('./helpers')
 const box = require('../lib/crypto')
 const { LEVEL } = require('../lib/rules')
 
@@ -39,7 +39,7 @@ test('rooms: everyone posts, replies, edits, reacts and deletes their own', opts
   t.alike([...owner.errors, ...ana.errors], [])
 })
 
-test('channels: only admins post, anyone comments, mods moderate comments', opts, async (t) => {
+test('channels: only admins post, everyone reacts', opts, async (t) => {
   const { community } = await setup(t)
   const [owner, mod, ana] = await community('mod', 'ana')
   await owner.setRole({ key: mod.me, role: 'mod' })
@@ -49,26 +49,48 @@ test('channels: only admins post, anyone comments, mods moderate comments', opts
 
   await t.exception(ana.send({ room: channel, text: 'spam' }), /cannot post/)
   await t.exception(mod.send({ room: channel, text: 'spam' }), /cannot post/)
-  const comment = await ana.send({ room: channel, parent: post, text: 'rude' })
-  await synced(owner, mod, ana)
-  t.alike(await texts(owner, channel), ['launch'])
-  t.alike(await texts(owner, channel, post), ['rude'])
-  t.is((await owner.messages({ room: channel })).messages[0].comments, 1)
-
-  await mod.remove({ id: comment })
+  await t.exception(comment(ana, { room: channel, parent: post, text: 'spam' }), /cannot comment/)
+  await ana.react({ id: post, emoji: '🎉', on: true })
   await mod.remove({ id: post })
   await synced(owner, mod, ana)
-  t.alike(await texts(ana, channel, post), [], 'a mod deletes a comment')
   t.alike(await texts(ana, channel), ['launch'], 'a mod cannot delete an admin post')
+  t.is((await owner.message(post)).reactions[0].count, 1)
 
-  await owner.editRoom({ id: channel, name: 'Updates', comments: false })
+  await owner.editRoom({ id: channel, name: 'Updates' })
   await synced(owner, mod, ana)
   t.is((await ana.state()).rooms[0].name, 'Updates')
-  await t.exception(ana.send({ room: channel, parent: post, text: 'x' }), /cannot post/)
 
   await owner.deleteRoom({ id: channel })
   await synced(owner, mod, ana)
   t.is((await ana.state()).rooms.length, 0)
+})
+
+test('comments from version 0.4.1 leave no trace', opts, async (t) => {
+  const { community } = await setup(t)
+  const [owner, ana] = await community('ana')
+  const channel = await oldChannel(owner)
+  const post = await owner.send({ room: channel, text: 'launch' })
+  await synced(owner, ana)
+  const id = await comment(ana, { room: channel, parent: post, text: 'rude https://a.example' })
+  await synced(owner, ana)
+  t.alike(await comments(owner, post), ['rude https://a.example'], 'it is there')
+  await forge(ana, { t: 'report', id, ts: Date.now() })
+  await synced(owner, ana)
+
+  t.alike(await texts(owner, channel), ['launch'])
+  t.is(await owner.message(id), null)
+  t.alike(await owner.search({ text: 'rude' }), [])
+  t.alike(await owner.shared({ room: channel, kind: 'links' }), [])
+  t.is(await owner.countPosts({ key: ana.me }), 0)
+  const state = await owner.state()
+  const [room] = state.rooms
+  t.alike([room.unread, room.last.text], [0, 'launch'])
+  t.absent((state.reports || []).some((r) => r.post.id === id))
+
+  // The first change to the channel ends comments for everybody.
+  await owner.editRoom({ id: channel, name: 'News' })
+  await synced(owner, ana)
+  await t.exception(comment(ana, { room: channel, parent: post, text: 'more' }), /cannot comment/)
 })
 
 test('roles: a modified app cannot exceed its role', opts, async (t) => {

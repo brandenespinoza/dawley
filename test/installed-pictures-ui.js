@@ -95,7 +95,8 @@ const apps = {},
     await f.getByRole('button', { name: 'Create community' }).click()
   }
   const room = async (p) => {
-    await button(p, 'New room').click()
+    await button(p, 'Add to Rooms').click()
+    await p.getByRole('menuitem', { name: 'New room' }).click()
     await dialog(p).getByLabel('Name', { exact: true }).fill('General')
     await dialog(p).getByRole('button', { name: 'Create' }).click()
     await dialog(p).waitFor({ state: 'detached' })
@@ -120,7 +121,7 @@ const apps = {},
       await item(o, 'Community settings').click()
     }
     await settings()
-    await choose(o, () => button(o, 'Upload icon').click(), {
+    await choose(o, () => button(o, 'Add community icon').click(), {
       name: 'x.png',
       mimeType: 'image/png',
       buffer: Buffer.from('nope')
@@ -129,7 +130,7 @@ const apps = {},
     step('a file that is no picture gives a message')
     if (HEIC) {
       await o.locator('#toast.visible').waitFor({ state: 'detached' })
-      await choose(o, () => button(o, 'Upload icon').click(), HEIC)
+      await choose(o, () => button(o, 'Add community icon').click(), HEIC)
       const r = await Promise.race([
         o
           .locator('#toast.visible', { hasText: 'can’t be used' })
@@ -143,14 +144,14 @@ const apps = {},
       console.log('HEIC:', r)
       if (r === 'accepted') await dialog(o).getByRole('button', { name: 'Cancel' }).click()
     }
-    await choose(o, () => button(o, 'Upload icon').click(), photo)
+    await choose(o, () => button(o, 'Add community icon').click(), photo)
     await upright(o, dialog(o).getByAltText('Preview'), 'preview')
     await shot(o, '1-preview')
     await save(o)
     await upright(o, icon(o).locator('img'), 'icon')
     step('icon, upright')
     await o.locator('.me').click()
-    await choose(o, () => item(o, 'Add your picture').click(), photo)
+    await choose(o, () => button(o, 'Add your picture').click(), photo)
     await save(o)
     await upright(o, o.locator('.me .avatar img'), 'own')
     step('own picture')
@@ -171,7 +172,7 @@ const apps = {},
     await upright(a, a.locator('.message .avatar img'), 'Dana for Ana')
     step('the second person sees both')
     await a.locator('.me').click()
-    await choose(a, () => item(a, 'Add your picture').click(), photo)
+    await choose(a, () => button(a, 'Add your picture').click(), photo)
     await save(a)
     await say(a, 'Hi Dana')
     const fromAna = o.locator('.message', { hasText: 'Hi Dana' }).locator('.avatar')
@@ -209,13 +210,13 @@ const apps = {},
     await a.locator('.me .avatar', { hasText: 'AR' }).waitFor()
     step('removed for everyone')
     await a.locator('.me').click()
-    await choose(a, () => item(a, /^(Add|Change) your picture$/).click(), photo)
+    await choose(a, () => button(a, 'Add your picture').click(), photo)
     await save(a)
     await o.locator('.message', { hasText: 'Back again' }).locator('.avatar img').first().waitFor()
     step('she chose another one')
     await settings()
-    await button(o, 'Change icon').waitFor()
-    await button(o, 'Remove icon').click()
+    await button(o, 'Change community icon').click()
+    await item(o, 'Remove picture').click()
     await dialog(o).getByRole('button', { name: 'Remove' }).click()
     await a.locator('.rail .tile .avatar:not(.mailbox)', { hasText: 'MS' }).waitFor()
     step('icon removed for both')

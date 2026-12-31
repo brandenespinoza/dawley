@@ -506,7 +506,7 @@ const SCREENS = {
       state.home && h('p', {}, PHRASE_WARNING),
       h('button', { class: 'button', onclick: forget }, 'OK')
     ),
-  outdated: () => over('Made with an earlier version', `This version of ${APP} cannot open the community on this device. Erase it here, then start a new one or join with a new invite.`),
+  outdated: () => over('Made with an earlier version', `This version of ${APP} can’t open the community on this device. Erase it here, then start a new one or join with a new invite.`),
   purging: () =>
     over('You left', `Keep ${APP} open until this message changes. If you erase the community here now, what you posted stays with the others.`),
   left: () => over('You left', 'You are no longer a member of this community.')
@@ -653,7 +653,7 @@ function renderSidebar() {
       rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, 'Nothing here yet.')
     )
   }
-  redraw(layout.sidebar, [...state.sections.map(section), others('channel', 'Channels', 'No channels yet'), others('room', 'Rooms', 'No rooms yet')])
+  redraw(layout.sidebar, [...state.sections.map(section), others('channel', 'Channels', 'No channels yet.'), others('room', 'Rooms', 'No rooms yet.')])
 }
 
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -832,7 +832,6 @@ function sharedSound(item, from, find) {
   return h('li', { class: 'shared' }, follow(button, () => drawPlay(button, item.id + '/' + index, name)), find)
 }
 
-// What a room is for, who is there, and what was shared in it. Nothing is downloaded for the list.
 // The name and the description of a room. Whoever runs the rooms can change them here.
 function aboutTexts(room) {
   if (!state.canRunRooms) return [h('h3', {}, room.name), room.about && h('p', {}, room.about)]
@@ -847,6 +846,7 @@ function aboutTexts(room) {
   ]
 }
 
+// What a room is for, who is there, and what was shared in it. Nothing is downloaded for the list.
 async function renderAbout() {
   const room = state.rooms.find((r) => r.id === selected)
   if (!room) {

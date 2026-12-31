@@ -54,7 +54,8 @@ async function main() {
     await owner.locator('form').nth(1).getByLabel('Your name').fill('Owner')
     await owner.getByRole('button', { name: 'Create community' }).click()
     for (const [kind, name] of [['channel', 'News'], ['room', 'General']]) {
-      await owner.getByRole('button', { name: `New ${kind}` }).click()
+      await owner.getByRole('button', { name: `Add to ${kind === 'room' ? 'Rooms' : 'Channels'}` }).click()
+      await owner.getByRole('menuitem', { name: 'New ' + kind }).click()
       await form(owner).getByLabel('Name', { exact: true }).fill(name)
       await form(owner).getByRole('button', { name: 'Create' }).click()
       await owner.locator('.room-title h1', { hasText: name }).waitFor()

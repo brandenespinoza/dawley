@@ -42,11 +42,11 @@ async function main() {
     page.on('pageerror', (err) => problems.push(err.message))
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
     const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
-    const form = page.locator('dialog', { hasText: 'Edit room' })
+    const form = page.locator('dialog', { hasText: 'Room settings' })
     const confirm = page.locator('dialog', { hasText: 'Delete 2 older messages?' })
     const edit = async () => {
       await page.getByRole('button', { name: 'Manage General' }).click()
-      await page.getByRole('menuitem', { name: 'Edit room' }).click()
+      await page.getByRole('menuitem', { name: 'Room settings' }).click()
     }
 
     await page.locator('.text', { hasText: 'old office' }).waitFor()
@@ -82,7 +82,8 @@ async function main() {
     assert.equal(await page.locator('.message').count(), 1)
 
     // A new channel can have a limit from the start.
-    await page.getByRole('button', { name: 'New channel' }).click()
+    await page.getByRole('button', { name: 'Add to Channels' }).click()
+    await page.getByRole('menuitem', { name: 'New channel' }).click()
     const create = page.locator('dialog', { hasText: 'New channel' })
     await create.getByLabel('Name', { exact: true }).fill('News')
     await create.getByLabel('Automatically delete old messages').check()

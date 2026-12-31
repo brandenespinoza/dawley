@@ -77,26 +77,31 @@ async function main() {
     assert.equal(await row('90% off').count(), 0)
     await shot('1-removed')
 
+    const banned = async (name, label, options) => {
+      await page.locator('.bans').getByRole('button', { name: 'Manage ' + name }).click(options)
+      await page.getByRole('menuitem', { name: label }).click()
+    }
     // Ban a person but keep their posts, then delete those from the ban list.
     await page.getByRole('button', { name: /member/ }).click()
     await page.getByRole('button', { name: 'Manage Lee Park' }).click()
     await page.getByRole('menuitem', { name: 'Remove and ban' }).click()
     await page.locator('dialog').getByRole('button', { name: 'Remove and ban' }).click()
-    await page.getByRole('button', { name: 'Remove All Lee Park’s Posts' }).waitFor()
+    await page.getByRole('button', { name: 'Manage Lee Park' }).waitFor()
+    await page.locator('.bans li', { hasText: 'Lee Park' }).waitFor()
     await row('Win a phone').first().hover()
     await row('Win a phone').first().getByRole('button', { name: 'More actions' }).click()
     await page.getByRole('menuitem', { name: 'Remove All Lee Park’s Posts' }).waitFor()
     await shot('6-delete-all-menu')
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Remove All Lee Park’s Posts' }).click()
+    await banned('Lee Park', 'Remove All Lee Park’s Posts')
     await page.locator('dialog', { hasText: 'Remove all 2 posts by Lee Park?' }).waitFor()
     await shot('7-delete-all')
     await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
     await row('Win a phone').first().waitFor({ state: 'detached' })
     // Held for a while, as people do, during which the list is drawn again.
-    await page.getByRole('button', { name: 'Remove All Lee Park’s Posts' }).click({ delay: 250 })
+    await banned('Lee Park', 'Remove All Lee Park’s Posts', { delay: 250 })
     await page.getByText('Lee Park has no posts here').waitFor()
-    await page.getByRole('button', { name: 'Unban Lee Park' }).click()
+    await banned('Lee Park', 'Unban')
     await page.locator('dialog').getByRole('button', { name: 'Unban' }).click()
     await page.getByText('Nobody is banned.').waitFor()
 
@@ -113,7 +118,7 @@ async function main() {
     await until(async () => (await texts(ana, room)).join() === 'Who is bringing snacks?', 'members see it gone')
     await page.getByText('By Branden (Owner),').waitFor()
     await shot('3-person-removed')
-    await page.getByRole('button', { name: 'Unban Max Quick' }).click()
+    await banned('Max Quick', 'Unban')
     await page.locator('dialog').getByRole('button', { name: 'Unban' }).click()
     await page.getByText('Nobody is banned.').waitFor()
 
@@ -125,7 +130,7 @@ async function main() {
     await row('meetup').hover()
     await row('meetup').getByRole('button', { name: 'More actions' }).click()
     await page.getByRole('menuitem', { name: 'Remove This Post' }).click()
-    await page.locator('dialog').getByText('Its comments are removed too.').waitFor()
+    await page.locator('dialog').getByText('with its comments').waitFor()
     await page.locator('dialog').getByRole('button', { name: 'Remove' }).click()
     await row('meetup').waitFor({ state: 'detached' })
     await until(async () => (await ana._list('msg/' + post + '/')).length === 0, 'comments are erased')

@@ -216,7 +216,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, y
     ],
     asked: () => [h('p', {}, current.canWrite ? `${current.name} hasn’t accepted your request.` : `${current.name} hasn’t accepted your request yet. You can write more once they do.`)],
     blocked: () => [h('p', {}, `You blocked ${current.name}.`), h('div', { class: 'chat-actions' }, button('Unblock', () => block(false), 'quiet'), button('Get outside help', getHelp, 'quiet'))],
-    none: () => [h('p', {}, current.canWrite ? 'Your first message is a request.' : current.apart ? 'You cannot message this person.' : 'You can only write first to people in your communities.')],
+    none: () => [h('p', {}, current.canWrite ? 'Your first message is a request.' : current.apart ? 'You can’t message this person.' : 'You can only write first to people in your communities.')],
     open: () => [!current.hasKeeper && h('p', {}, 'New messages arrive when you are both online.')]
   }
 

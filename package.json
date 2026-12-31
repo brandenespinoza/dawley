@@ -66,6 +66,7 @@
   },
   "scripts": {
     "start": "electron .",
+    "demo": "node test/demo.js",
     "peer": "node bin/peer.js",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never",
@@ -93,6 +94,7 @@
     "test:ui:mute": "node test/mute-ui.js",
     "test:ui:mentions": "node test/mentions-ui.js",
     "test:ui:private": "node test/private-ui.js",
+    "test:ui:editing": "node test/editing-ui.js",
     "test:ui:rooms": "node test/rooms-ui.js",
     "test:ui:unread": "node test/unread-ui.js",
     "test:ui:lost": "node test/lost-ui.js"

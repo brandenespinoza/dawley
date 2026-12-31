@@ -57,7 +57,8 @@ async function main() {
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
     for (const name of ['Garden', 'General']) {
-      await page.getByRole('button', { name: 'New room' }).click()
+      await page.getByRole('button', { name: 'Add to Rooms' }).click()
+      await page.getByRole('menuitem', { name: 'New room' }).click()
       const dialog = page.locator('dialog')
       await dialog.getByLabel('Name', { exact: true }).fill(name)
       await dialog.getByRole('button', { name: 'Create' }).click()

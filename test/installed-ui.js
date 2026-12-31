@@ -46,7 +46,8 @@ async function main() {
     await form.getByLabel('Community name').fill('Maple Street')
     await form.getByLabel('Your name').fill('Owner')
     await form.getByRole('button', { name: 'Create community' }).click()
-    await owner.getByRole('button', { name: 'New room' }).click()
+    await owner.getByRole('button', { name: 'Add to Rooms' }).click()
+    await owner.getByRole('menuitem', { name: 'New room' }).click()
     await owner.locator('dialog').getByLabel('Name', { exact: true }).fill('General')
     await owner.locator('dialog').getByRole('button', { name: 'Create' }).click()
     await owner.locator('dialog').waitFor({ state: 'detached' }) // typing goes nowhere before that

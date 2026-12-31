@@ -48,7 +48,8 @@ async function main() {
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    await button('New channel').click()
+    await button('Add to Channels').click()
+    await page.getByRole('menuitem', { name: 'New channel' }).click()
     await dialog.getByLabel('Name', { exact: true }).fill('Announcements')
     await dialog.getByRole('button', { name: 'Create' }).click()
     await page.locator('.room-title h1', { hasText: 'Announcements' }).waitFor()
@@ -158,7 +159,8 @@ async function main() {
     await search.fill('')
 
     // Another room and back: everything is folded again.
-    await button('New room').click()
+    await button('Add to Rooms').click()
+    await page.getByRole('menuitem', { name: 'New room' }).click()
     await dialog.getByLabel('Name', { exact: true }).fill('General')
     await dialog.getByRole('button', { name: 'Create' }).click()
     await page.locator('.room-title h1', { hasText: 'General' }).waitFor()

@@ -41,13 +41,14 @@ async function main() {
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    await button('New room').click()
+    await button('Add to Rooms').click()
+    await page.getByRole('menuitem', { name: 'New room' }).click()
     assert.equal(await dialog.getByLabel('Section').count(), 0, 'no sections to choose from yet')
     await newRoom('General')
 
     // Sections.
     for (const name of ['The building', 'Neighbors']) {
-      await page.locator('.community-name').click()
+      await button('Add to Rooms').click()
       await item('New section').click()
       await dialog.getByLabel('Name').fill(name)
       await dialog.getByRole('button', { name: 'Create' }).click()
@@ -61,7 +62,7 @@ async function main() {
     await building.locator('.row', { hasText: 'Announcements' }).waitFor()
     await page.locator('.row', { hasText: 'General' }).click()
     await button('Manage General').click()
-    await item('Edit room').click()
+    await item('Room settings').click()
     await dialog.getByLabel('Section').selectOption('Neighbors')
     await dialog.getByRole('button', { name: 'Save' }).click()
     await page.locator('section[aria-label="Neighbors"] .row', { hasText: 'General' }).waitFor()
@@ -87,11 +88,11 @@ async function main() {
       return canvas.toDataURL('image/png').split(',')[1]
     })
     const chooser = page.waitForEvent('filechooser')
-    await button('Upload banner').click()
+    await button('Add banner').click()
     await (await chooser).setFiles({ name: 'street.png', mimeType: 'image/png', buffer: Buffer.from(drawing, 'base64') })
     await dialog.getByAltText('Preview').waitFor()
     await dialog.getByRole('button', { name: 'Save' }).click()
-    const banner = page.locator('.banner img')
+    const banner = page.locator('.sidebar .banner img')
     await banner.waitFor()
     assert.equal(await banner.evaluate((img) => img.decode().then(() => [img.naturalWidth, img.naturalHeight].join())), '960,456')
     await shot('1-banner')
@@ -169,7 +170,7 @@ async function main() {
     const words = card.getByLabel('About you', { exact: true })
     await words.fill('I run this place.')
     await page.keyboard.press('Escape')
-    await card.getByText('Add a few words about yourself').waitFor()
+    await card.getByText('Add a few words about you').waitFor()
     await button('Edit about you').click()
     await words.fill('I run this')
     // What arrives meanwhile does not take the text away.
@@ -235,7 +236,7 @@ async function main() {
     await button('Switch to light mode').click()
     await ground(light)
     await page.locator('.me').click()
-    await item('Use the computer’s light or dark mode').click()
+    await page.locator('#look-system').click()
     await until(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource === 'system'), 'the computer decides again')
 
     assert.deepEqual(problems, [])

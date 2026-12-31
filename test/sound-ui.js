@@ -37,7 +37,8 @@ async function main() {
       await page.locator('.sending-file').first().waitFor({ state: 'detached' })
     }
     const createRoom = async (name) => {
-      await page.getByRole('button', { name: 'New room' }).click()
+      await page.getByRole('button', { name: 'Add to Rooms' }).click()
+      await page.getByRole('menuitem', { name: 'New room' }).click()
       const dialog = page.locator('dialog')
       await dialog.getByLabel('Name', { exact: true }).fill(name)
       await dialog.getByRole('button', { name: 'Create' }).click()

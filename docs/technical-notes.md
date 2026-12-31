@@ -21,6 +21,8 @@ To try it with two people on one computer, start a second copy with its own stor
 npm start -- --storage /tmp/chat-second
 ```
 
+To look around without anybody else, open an invented community with `npm run demo`. It uses a network of its own on your computer, so an installed Dawley is not affected, and erases its data when you quit it.
+
 ## Several communities
 
 You can start and join as many communities as you like. They are listed on the left, with the number of unread messages. Click one to switch to it, or press Command or Ctrl with its number. The **+** below them adds another.
@@ -88,14 +90,14 @@ A device takes over a position only once the message it stands for has arrived t
 
 Two people who share a community can write to each other outside of it. The first message is a request. The other person accepts, declines or blocks, and is the only one who learns of a decline. Someone who was declined or got no answer can ask again after 90 days. A conversation goes on when somebody leaves or is banned from the community, and nobody can moderate it. There is no **Report** here, because nobody could act on it. **Block** takes its place.
 
-**Who can message you privately** is in the menu under your name and in the menu of the private messages. It holds for all your communities and devices:
+**Who can message you privately** is in the panel that opens from your name. It holds for all your communities and devices:
 
 - **Anyone** in your communities, with a request first. This is the default.
 - **Nobody.** This turns private messages off, for you too. Your conversations are hidden on your devices, not deleted, and come back when you change it. The app of everyone you have a conversation with is told that you don't accept private messages. Somebody who never wrote to you is told when they first try. Nothing about it is in your profile or in a community. A message that was already on its way, or that comes from a version before 0.4.1, stays with its sender and arrives once you turn them on again. Blocks and messages that somebody takes back still come through.
 
 Versions before 0.4.1 could turn off only the requests. Whoever did that keeps it until they choose one of the two.
 
-Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. A message can bring up to 10 pictures and files of up to 20 MB each, once the other person has accepted the request.
+Messages can be answered, edited, reacted to and deleted, for both people. Deleting a conversation erases it on the person's own devices, and if they choose so, also takes back what they wrote. That happens once the other person's devices are online, and copies that they made stay with them. "Delivered" means that one of the other person's devices has the message. Nobody is told whether it was read. A message can bring up to 10 pictures and files of up to 20 MB each, once the other person has accepted the request.
 
 **How a message gets there.** The sender's app tries these in order:
 
@@ -166,7 +168,7 @@ Admins and the owner find these switches under **Community settings**, in the me
 | **User Invite Codes**, for mods and members | admins and the owner | off |
 
 - While a switch is on, those people can make and manage codes of their own.
-- Turning it off deletes all their codes for good, after a confirmation. Turning it on again does not bring any back.
+- Turning it off deletes all their codes for good. The app asks first, if there are any. Turning it on again does not bring any back.
 - The switches are independent, and the owner's codes are never affected.
 - What counts is the role that someone has at that moment. If a member becomes an admin, their codes are an admin's codes from then on. If Admin Invite Codes is off by then, they stop working.
 
@@ -174,8 +176,8 @@ Admins and the owner find these switches under **Community settings**, in the me
 
 Admins and the owner can put rooms and channels into sections with names of their own, such as "The building". The sections and their order are the same for everybody.
 
-- **Community menu > New section** makes one. The menu beside its name renames, moves or deletes it, and the **+** adds a room or channel to it.
-- An existing room or channel moves to a section when an admin edits it.
+- **New section**, in the menu of every **+** in the list of rooms, makes one. The menu beside its name renames, moves or deletes it, and the **+** adds a room or channel to it.
+- An existing room or channel moves to a section in its **Room settings** or **Channel settings**.
 - What is in no section stays under **Channels** and **Rooms**, below the sections. Deleting a section moves its rooms and channels there, with everything in them.
 - A section has no rights or settings of its own.
 
@@ -205,7 +207,7 @@ All of that goes away once the message has been on screen, on all their devices,
 
 ## Pictures, files and links of a room
 
-The **i** button above a room or channel shows what it is for, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Clicking a sound plays it. Other files can be saved from the list, and links open in the browser.
+The **i** button above a room or channel shows its name and what it is for, which admins can change right there, who is there, and everything that was shared in it: pictures, files and links, newest first, with those from comments. Clicking a picture or a video opens it over the whole window, with a button that leads to its message. Clicking a sound plays it. Other files can be saved from the list, and links open in the browser.
 
 Opening the list downloads nothing. A picture that is not on this computer yet shows as its name. Files in polls are not listed, because one of them can give away the answer to a quiz. Private messages have no such list yet.
 
@@ -236,7 +238,7 @@ Opening the list downloads nothing. A picture that is not on this computer yet s
 A message with a web link shows a small card under it: the website, the title of the page, a few words and a picture. The link itself stays in the text. This works in rooms, channels, comments and private messages, for the first link in a message.
 
 - **The writer's app makes the preview** and sends it with the message, encrypted like the text. The apps of readers never contact the website, unless somebody clicks the link.
-- **The website sees the writer's internet address**, as if they had visited it, already while they write. The request does not say that it comes from this app. The **x** beside a preview takes it away, but by then the website was asked. To prevent that, choose **Turn off link previews** in the menu of your name. That is for one device.
+- **The website sees the writer's internet address**, as if they had visited it, already while they write. The request does not say that it comes from this app. The **x** beside a preview takes it away, but by then the website was asked. To prevent that, turn off **Link previews** in the panel that opens from your name. That is for one device.
 - **Only the website's address can be trusted.** It comes from the link. A modified app can send any title and picture with it.
 - A link that is added to a message by editing gets no preview. Taking the link out hides its preview.
 - In private messages, previews start once the other person has accepted the request.
@@ -271,7 +273,7 @@ HEIC is read by [libheif](https://github.com/strukturag/libheif), in the WebAsse
 
 - **Community icon.** Admins and the owner upload, change or remove it under **Community settings**. Every member sees it in their list of communities.
 - **Community banner.** Admins and the owner upload, change or remove it in the same place. Every member sees it above the list of rooms, unless their window is very low. The app cuts out the middle and makes it at most 960 by 456 pixels.
-- **Your picture.** Click your name, then **Add your picture**. You set it once, and it shows beside your name in all your communities and on all your devices. Only you can set it.
+- **Your picture.** Click your name, then the camera on your picture. You set it once, and it shows beside your name in all your communities and on all your devices. Only you can set it.
 - **Removing somebody's picture.** Mods, admins and the owner can do that from the member list, without banning the person. It covers only that community, and does not work on someone with a higher role. The person can choose another picture. It also removes what they wrote about themselves, see below.
 - For icons and pictures of people, the app cuts out the middle square and makes it at most 256 pixels wide. Cutting also drops hidden details of a photo, such as where it was taken.
 - Every member's app fetches the pictures as soon as it can, so they reach people while whoever set them is offline. Without a picture, the initials show.
@@ -281,12 +283,12 @@ HEIC is read by [libheif](https://github.com/strukturag/libheif), in the WebAsse
 
 Clicking a name or picture opens a card about the person: a larger picture, their role in this community, a few words about themselves, and buttons to message or block them. It also lists the communities that both people are in. It never names others. In a community, the card also has the pictures, files and links that the person shared there, listed like those of a room.
 
-- Everybody can write up to 300 characters about themselves, on their own card or under **Your profile** in the menu of their name. Like the name and picture, the text is the same in all their communities and on all their devices.
+- Everybody can write up to 300 characters about themselves, in the panel that opens from their name. Like the name and picture, the text is the same in all their communities and on all their devices.
 - Mods, admins and the owner can remove the text of somebody whose role is not above theirs, in their community only. This and the picture go together: whoever has both loses both, and can set them again.
 
 ## Light and dark mode
 
-Dawley follows the computer until you click the moon or sun at the bottom of the bar on the left. That switches between light and dark, on this computer only, and stays after a restart. **Use the computer's light or dark mode**, in the menu of your name, undoes it.
+Dawley follows the computer until you click the moon or sun at the bottom of the bar on the left. That switches between light and dark, on this computer only, and stays after a restart. **Appearance > Automatic**, in the panel that opens from your name, undoes it.
 
 ## Moderating posts and people
 
@@ -294,9 +296,9 @@ Dawley follows the computer until you click the moon or sun at the bottom of the
 - **Your own message** disappears without a trace in the app, for you and for everyone else. The community's records still hold that there was a message by you, but not what it said.
 - **Somebody else's message** leaves a marker that only admins and the owner see: "REMOVED BY" with the name and role of whoever removed it.
 - **Removing a channel post** erases its comments too.
-- **Removing a person** also bans them from this community. They cannot rejoin with any invite code until an admin or the owner chooses **Unban** in the ban list, below the members. After that they need an invite and come back as an ordinary member.
+- **Removing a person** also bans them from this community. They cannot rejoin with any invite code until an admin or the owner chooses **Unban** in their menu in the ban list, below the members. After that they need an invite and come back as an ordinary member.
 - **Removing a person** can also delete everything they posted, in every room and channel, with the comments on their channel posts. Their reactions and votes stay, and so do options that they added to other people's polls.
-- **Removing everything by someone who is gone** is also possible later, whether they were banned or left by themselves. Admins and the owner find **Remove All (name)'s Posts** in the ban list. Mods, admins and the owner also find it in the menu of any message by that person.
+- **Removing everything by someone who is gone** is also possible later, whether they were banned or left by themselves. Admins and the owner find **Remove All (name)'s Posts** in the menu of that person in the ban list. Mods, admins and the owner also find it in the menu of any message by that person.
 - **Leaving a community** can erase everything you put into it: messages, files, polls, votes and reactions, and options you added to other people's polls with the votes for them. Polls by others that have ended keep their results: your votes still count, without your name, and options you added stay. As with messages that you remove yourself, nobody sees a marker. Your name stays in the community's records.
 - A ban recognises a person by their identity, the one behind their recovery phrase. Erasing the community from a device does not change that. There is no central server or sign-up, so **someone who starts over with a new identity and gets a new invite is a new person to the app.** Removing someone does not affect the invite codes of others. The ban list is hidden from mods and members by the app only: someone with a modified app could read it.
 - A time limit also deletes the markers, on the day that the message would have expired.
@@ -315,9 +317,9 @@ To erase your content when you leave, somebody else has to be online. The app wa
 - **The other person gets no notification, but they can notice.** Their app has to know, to do its part. Mods and admins are not told.
 - The text of posts is hidden, not erased. The history of a community has to be complete on every device, and it is encrypted there. Someone with a modified app could still read it, or keep the private conversation.
 - Votes in polls still count, but without a name. An option that the other one added loses its text.
-- Whoever you blocked is listed under **Blocked people**, in the menu under your own name and in the one of the private messages. Nothing else shows them. After you unblock them, the posts come back for both, and either one can send a new request.
+- Whoever you blocked is listed under **Blocked people**, in the panel that opens from your name. Nothing else shows them. After you unblock them, the posts come back for both, and either one can send a new request.
 
-The other person's part works once their app has version 0.4.1 or newer and has been online. The dialog also leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends nothing there.
+The other person's part works once their app has version 0.4.1 or newer and has been online. **Get outside help** in the dialog leads to the [CyberTipline](https://report.cybertip.org) of the National Center for Missing & Exploited Children, for sexual images or abuse of a child. The app itself sends nothing there.
 
 ## Deleting a community
 

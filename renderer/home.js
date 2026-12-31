@@ -1,7 +1,7 @@
 // Home, behind the rat at the top left: what is new and what waits for this person, in all their
 // communities and in private. It only shows what the other screens show too, and leads there.
 
-import { h, icon, badge, bytes, when } from './dom.js'
+import { h, icon, badge, when } from './dom.js'
 import { isQuiet } from './mute.js'
 import { logo } from './logo.js'
 

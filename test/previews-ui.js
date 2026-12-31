@@ -33,7 +33,8 @@ async function main() {
     await start.getByRole('button', { name: 'Create community' }).click()
     const dialog = page.locator('dialog')
     const make = async (kind, name) => {
-      await page.getByRole('button', { name: 'New ' + kind }).click()
+      await page.getByRole('button', { name: kind === 'room' ? 'Add to Rooms' : 'Add to Channels' }).click()
+      await page.getByRole('menuitem', { name: 'New ' + kind }).click()
       await dialog.getByLabel('Name', { exact: true }).fill(name)
       await dialog.getByRole('button', { name: 'Create' }).click()
       await dialog.waitFor({ state: 'detached' })
@@ -144,10 +145,9 @@ async function main() {
 
     // Without previews, no website is asked.
     await page.locator('.me').click()
-    await page.getByRole('menuitem', { name: 'Turn off link previews' }).click()
-    await shot('3-turn-off')
-    await dialog.getByRole('button', { name: 'Turn off' }).click()
-    await dialog.waitFor({ state: 'detached' })
+    await page.getByRole('switch', { name: 'Link previews' }).click()
+    await page.locator('#you-previews:not(:checked)').waitFor()
+    await shot('3-turned-off')
     const before = (await asked()).length
     await input.fill('quiet https://www.example.com/garden-day?new')
     await input.press('Enter')

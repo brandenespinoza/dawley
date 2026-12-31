@@ -636,6 +636,7 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .settings .own-picture:not(.wide) { margin-left: auto; margin-right: 9px; }
 .editable:has(form) { margin-bottom: 8px; }
 .about > .editable:has(form) { margin-bottom: 12px; }
+.person .chat-row { width: calc(100% + 20px); margin: 0 -10px; }
 .you-page { flex: 1; overflow-y: auto; }
 .you-page > .button.wide { width: calc(100% - 40px); }
 

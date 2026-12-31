@@ -50,7 +50,8 @@ async function main() {
     await owner.getByRole('button', { name: 'Create community' }).click()
 
     for (const [kind, name] of [['channel', 'Announcements'], ['room', 'General']]) {
-      await owner.getByRole('button', { name: `New ${kind}` }).click()
+      await owner.getByRole('button', { name: `Add to ${kind === 'room' ? 'Rooms' : 'Channels'}` }).click()
+      await owner.getByRole('menuitem', { name: 'New ' + kind }).click()
       await owner.locator('dialog').getByLabel('Name', { exact: true }).fill(name)
       await owner.locator('dialog').getByRole('button', { name: 'Create' }).click()
       await owner.locator('.room-title h1', { hasText: name }).waitFor()
@@ -83,7 +84,7 @@ async function main() {
     await ana.getByRole('button', { name: 'Join' }).click()
     await ana.locator('.row', { hasText: 'General' }).click()
     await say(ana, 'Hi all, glad to be here')
-    assert.equal(await ana.getByRole('button', { name: 'New room' }).count(), 0)
+    assert.equal(await ana.getByRole('button', { name: 'Add to Rooms' }).count(), 0)
 
     // Save the recovery phrase, after getting the check wrong once.
     await ana.getByRole('button', { name: 'Save your recovery phrase' }).click()
@@ -181,7 +182,7 @@ async function main() {
 
     // Ana links a second device, which has her name and role, then loses the first one.
     await mod.locator('.me').click()
-    await mod.getByRole('menuitem', { name: 'Your devices' }).click()
+    await mod.locator('#you-devices').click()
     await mod.getByRole('button', { name: 'Link a device' }).click()
     const code = await mod.locator('dialog textarea').inputValue()
     await ben.getByRole('button', { name: 'Link this device' }).click()

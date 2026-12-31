@@ -69,7 +69,7 @@ async function main() {
     const ana = await launch('ana', 'light')
     await create(ana, 'Mistake', 'Ana Ruiz')
     await leave(ana)
-    await ana.getByText('You are the only member').waitFor()
+    await ana.getByText('Every room, message and file is erased').waitFor()
     await narrow(ana, 'deleting')
     await ana.locator('dialog input').fill('mistake')
     await ana.getByRole('button', { name: 'Delete for everyone' }).click()

@@ -160,7 +160,7 @@ async function main() {
     await ann.getByText('Reported by Eve Moss.').waitFor()
     await shot(ann, '5-dark')
     await ann.locator('.me').click()
-    await ann.getByRole('heading', { name: 'About you' }).waitFor()
+    await ann.getByRole('heading', { name: 'You', exact: true }).waitFor()
     await ann.getByRole('button', { name: 'Close', exact: true }).click()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(700, 560))
     await ann.waitForTimeout(300)

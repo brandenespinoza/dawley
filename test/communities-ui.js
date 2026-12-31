@@ -47,7 +47,8 @@ async function main() {
     await ana.locator('form').nth(1).getByLabel('Your name').fill('Ana Ruiz')
     await ana.getByRole('button', { name: 'Create community' }).click()
     await title(ana, 'Book Circle')
-    await ana.getByRole('button', { name: 'New room' }).click()
+    await ana.getByRole('button', { name: 'Add to Rooms' }).click()
+    await ana.getByRole('menuitem', { name: 'New room' }).click()
     await ana.locator('dialog').getByLabel('Name', { exact: true }).fill('Reading now')
     await ana.locator('dialog').getByRole('button', { name: 'Create' }).click()
     await ana.locator('.room-title h1', { hasText: 'Reading now' }).waitFor()
@@ -83,7 +84,7 @@ async function main() {
 
     // A second device gets both.
     await ana.locator('.me').click()
-    await ana.getByRole('menuitem', { name: 'Your devices' }).click()
+    await ana.locator('#you-devices').click()
     await ana.getByRole('button', { name: 'Link a device' }).click()
     const code = await ana.locator('dialog textarea').inputValue()
     const phone = await launch('second', 'dark')
@@ -98,9 +99,9 @@ async function main() {
 
     // One name everywhere.
     await phone.locator('.me').click()
-    await phone.getByRole('menuitem', { name: 'Change your name' }).click()
-    await phone.locator('dialog input').fill('Ana Maria')
-    await phone.locator('dialog').getByRole('button', { name: 'Save' }).click()
+    await phone.getByRole('button', { name: 'Edit your name' }).click()
+    await phone.getByRole('textbox', { name: 'Your name' }).fill('Ana Maria')
+    await phone.keyboard.press('Enter')
     await ana.locator('.me', { hasText: 'Ana Maria' }).waitFor()
     await until(async () => (await garden.state()).members.some((m) => m.name === 'Ana Maria'), 'the name arrives')
 

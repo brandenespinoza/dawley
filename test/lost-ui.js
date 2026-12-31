@@ -45,7 +45,7 @@ async function main() {
     await dialog.waitFor({ state: 'detached' })
 
     await page.getByRole('button', { name: /Ann Lee/ }).first().click()
-    await page.getByRole('menuitem', { name: 'Your devices' }).click()
+    await page.locator('#you-devices').click()
     await page.getByRole('button', { name: 'Link a device' }).click()
     const code = await dialog.locator('.code').inputValue()
     await laptop.open()

@@ -44,8 +44,7 @@ test('what people write about themselves shows in all their communities', opts, 
   t.alike([card.name, card.bio, card.blocked], ['Ana', 'I fix bikes.\nAsk me!', false])
   await until(async () => (await mod.person({ key })).shared.length === 1)
   t.alike((await mod.person({ key })).shared.map((c) => c.title), ['Test'], 'not told about Books')
-  await owner.chatBlock({ key, on: true })
-  t.is((await owner.person({ key })).blocked, true)
+  t.is((await owner.person({ key })).canBlock, false, 'the owner cannot block members')
 
   // Another name or picture keeps the text, and all of the person's devices have it.
   await ana.setProfile({ name: 'Ana Ruiz' })

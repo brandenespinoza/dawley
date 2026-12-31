@@ -30,16 +30,19 @@ const texts = (p, key) => p.chat({ key }).messages.map((m) => m.text)
 const has = (p, key, text) => until(() => texts(p, key).includes(text), 'gets ' + text)
 const sees = (p, count) => until(() => p.chats.world.communities.some((c) => c.members.size >= count), 'sees everyone')
 
-async function friends(t) {
+// With `host`, neither of the two has a role, so that they can block each other.
+async function friends(t, { host = false } = {}) {
   const w = await world(t)
   const a = await w.start('ann')
   const b = await w.start('bob')
-  const home = await w.create(a, 'Home', 'Ann')
-  const own = await w.join(a, home, b, 'Bob')
+  const owner = host ? await w.start('cat') : a
+  const first = await w.create(owner, 'Home', host ? 'Cat' : 'Ann')
+  const home = host ? await w.join(owner, first, a, 'Ann') : first
+  const own = await w.join(owner, first, b, 'Bob')
   const [ann, bob] = [a.account.member, b.account.member]
-  await sees(a, 2)
-  await sees(b, 2)
-  return { ...w, a, b, ann, bob, home, own }
+  await sees(a, host ? 3 : 2)
+  await sees(b, host ? 3 : 2)
+  return { ...w, a, b, ann, bob, home, own, owner, first }
 }
 
 async function open({ a, b, ann, bob }) {
@@ -98,7 +101,7 @@ test('messages survive a restart, and wait until both are online', async (t) => 
 })
 
 test('declining, blocking, and turning requests off', async (t) => {
-  const f = await friends(t)
+  const f = await friends(t, { host: true })
   const { a, b, ann, bob } = f
   await b.setRequests({ on: false })
   await a.chatSend({ key: bob, text: 'hello' })
@@ -163,8 +166,68 @@ test('people who block each other are gone for each other in communities', async
   t.is((await posts(ann, own)).length, 2)
 })
 
+test('blocking holds on all devices of both people, and erases the conversation there', async (t) => {
+  const f = await friends(t, { host: true })
+  await open(f)
+  const { a, b, ann, bob, home, start } = f
+  const a2 = await start('ann2')
+  await a2.link({ code: await a.get(home).createLinkCode() })
+  await has(a2, bob, 'hello')
+  await b.chatSend({ key: ann, text: '', files: files(f.root, [200000]) })
+  await arrives(a, bob)
+  await arrives(a2, bob)
+  await a2.chatBlock({ key: bob, on: true })
+  await until(async () => (await a.state()).blocked.some((p) => p.name === 'Bob'), 'blocked on both')
+  t.absent(await chatOf(a, bob))
+  for (const [p, name] of [[a, 'ann'], [a2, 'ann2']]) {
+    t.alike(texts(p, bob), [], 'the conversation is erased')
+    await until(() => stored(f, name).length === 0, 'and its files')
+  }
+  await until(async () => texts(b, ann).length === 0 && !(await chatOf(b, ann)), 'also from bob')
+  await until(() => stored(f, 'bob').length === 0, 'and his files')
+  await a2.chatBlock({ key: bob, on: false })
+  await until(() => a.chat({ key: bob }).status === 'none', 'and unblocked')
+  await until(() => !b.chat({ key: ann }).apart, 'bob can write again')
+  await open(f)
+})
+
+test('nobody can block or be blocked where one of the two has a role', async (t) => {
+  const f = await friends(t, { host: true })
+  await open(f)
+  const { a, b, ann, bob, own, owner, first } = f
+  const can = (p, key) => p.person({ key }).canBlock && p.chat({ key }).canBlock
+  t.ok(can(a, bob) && can(b, ann))
+  t.absent(can(a, owner.account.member))
+  await t.exception(a.chatBlock({ key: owner.account.member, on: true }), /can’t block each other/)
+  await t.exception(owner.chatBlock({ key: ann, on: true }), /can’t block each other/)
+
+  await owner.get(first).setRole({ key: bob, role: 'mod' })
+  await until(() => !can(a, bob) && !can(b, ann), 'they learn of it')
+  await t.exception(a.chatBlock({ key: bob, on: true }), /can’t block each other/)
+  await t.exception(b.chatBlock({ key: ann, on: true }), /can’t block each other/)
+  await a.chatSend({ key: bob, text: 'still here' })
+  await has(b, ann, 'still here')
+
+  await b.leave({ id: own })
+  await until(() => can(a, bob), 'they share nothing any more')
+  await a.chatBlock({ key: bob, on: true })
+  t.alike((await a.state()).blocked.map((p) => p.key), [bob])
+})
+
+test('a block from before somebody got a role stays, and can be lifted', async (t) => {
+  const { a, b, ann, bob, owner, first } = await friends(t, { host: true })
+  await a.chatBlock({ key: bob, on: true })
+  await owner.get(first).setRole({ key: bob, role: 'mod' })
+  await until(() => !a.person({ key: bob }).canBlock, 'ann learns of it')
+  t.ok(a.person({ key: bob }).blocked)
+  await until(() => b.chat({ key: ann }).apart, 'bob’s app knows')
+  await t.exception(b.chatSend({ key: ann, text: 'x' }), /cannot message/)
+  await a.chatBlock({ key: bob, on: false })
+  await until(() => b.chat({ key: ann }).canWrite, 'bob can write again')
+})
+
 test('blocking somebody is no way around their setting for requests', async (t) => {
-  const f = await friends(t)
+  const f = await friends(t, { host: true })
   const { a, b, ann, bob } = f
   await b.setRequests({ on: false })
   await a.chatBlock({ key: bob, on: true })
@@ -286,19 +349,6 @@ test('all devices of a person have the same conversations', async (t) => {
   a2 = await start('ann2')
   await arrives(a2, bob)
   b = await start('bob')
-  await a2.chatBlock({ key: bob, on: true })
-  await until(async () => (await a.state()).blocked.some((p) => p.name === 'Bob'), 'blocked on both')
-  t.absent(await chatOf(a, bob))
-  for (const [p, name] of [[a, 'ann'], [a2, 'ann2']]) {
-    t.alike(texts(p, bob), [], 'the conversation is erased')
-    await until(() => stored(f, name).length === 0, 'and its files')
-  }
-  await until(async () => texts(b, ann).length === 0 && !(await chatOf(b, ann)), 'also from bob')
-  await until(() => stored(f, 'bob').length === 0, 'and his files')
-  await a2.chatBlock({ key: bob, on: false })
-  await until(() => a.chat({ key: bob }).status === 'none', 'and unblocked')
-  await until(() => !b.chat({ key: ann }).apart, 'bob can write again')
-  await open({ ...f, b })
 
   const install = a2.account.install
   await a.signOut({ install })
@@ -412,11 +462,9 @@ test('beyond a limit, files wait until they are asked for', async (t) => {
 })
 
 test('only the two people get a file, and only what belongs to it', async (t) => {
-  const f = await friends(t)
+  const f = await friends(t, { host: true })
   await open(f)
-  const { a, b, ann, bob, root, home } = f
-  const c = await f.start('cat')
-  await f.join(a, home, c, 'Cat')
+  const { a, b, ann, bob, root, owner: c } = f
   await a.chatSend({ key: bob, files: files(root, [100000]) })
   await arrives(b, ann)
   const [name] = stored(f, 'ann')

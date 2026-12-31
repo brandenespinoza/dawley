@@ -95,8 +95,14 @@ const apps = {},
     await f.getByRole('button', { name: 'Create community' }).click()
   }
   const room = async (p) => {
-    await button(p, 'Add to Rooms').click()
-    await p.getByRole('menuitem', { name: 'New room' }).click()
+    // Up to 0.4.1, there was a button for each.
+    const [direct, add] = [button(p, 'New room'), button(p, 'Add to Rooms')]
+    await direct.or(add).waitFor()
+    if (await direct.count()) await direct.click()
+    else {
+      await add.click()
+      await item(p, 'New room').click()
+    }
     await dialog(p).getByLabel('Name', { exact: true }).fill('General')
     await dialog(p).getByRole('button', { name: 'Create' }).click()
     await dialog(p).waitFor({ state: 'detached' })
@@ -210,7 +216,9 @@ const apps = {},
     await a.locator('.me .avatar', { hasText: 'AR' }).waitFor()
     step('removed for everyone')
     await a.locator('.me').click()
-    await choose(a, () => button(a, 'Add your picture').click(), photo)
+    // It is still hers, only not shown in this community.
+    await button(a, 'Change your picture').click()
+    await choose(a, () => item(a, 'Choose another picture').click(), photo)
     await save(a)
     await o.locator('.message', { hasText: 'Back again' }).locator('.avatar img').first().waitFor()
     step('she chose another one')

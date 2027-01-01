@@ -72,7 +72,8 @@ test('the rules do not find what was deleted either, from level 6 on', async (t)
   })
   const hex = (n) => n.toString(16).padStart(64, '0')
   const [me, device] = [hex(1), Buffer.alloc(32, 2)]
-  const host = { interrupt: (reason) => t.fail(reason) }
+  // same-rules.js asks for the keys, when it runs in the same process.
+  const host = { key: device, base: { local: { key: device } }, interrupt: (reason) => t.fail(reason) }
   const write = async (view, op) => rules.apply([{ value: rules.encode(op), from: { key: device } }], view, host)
 
   // The same tree as in the test above, now with a community in it. Somebody replaces the label of

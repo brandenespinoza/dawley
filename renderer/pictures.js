@@ -17,10 +17,11 @@ export const urlOf = ({ type, data }) => {
 
 // A person or community: the picture, or the initials while there is none. `load` gets the picture,
 // and `id` tells it apart from all others.
-export function avatar(name, key, id, load) {
+export function avatar(name, id, load) {
   const initials = name.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()
-  const el = h('span', { class: 'avatar tone-' + (parseInt(key.slice(0, 4), 16) % 6), 'aria-hidden': 'true' }, initials)
-  if (id) fillPicture(el, id, load, initials)
+  const plain = h('span', {}, initials)
+  const el = h('span', { class: 'avatar', 'aria-hidden': 'true' }, plain)
+  if (id) fillPicture(el, id, load, plain)
   return el
 }
 

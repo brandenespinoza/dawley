@@ -183,8 +183,13 @@ async function main() {
     await page.locator('.community-name').waitFor()
 
     // Light and dark. The choice is still there after a restart.
-    const ground = (color) => page.waitForFunction((c) => getComputedStyle(document.body).backgroundColor === c, color)
-    const [light, dark] = ['rgb(246, 243, 239)', 'rgb(23, 20, 18)']
+    const ground = (isDark) => page.waitForFunction((isDark) => {
+      const canvas = document.createElement('canvas').getContext('2d')
+      canvas.fillStyle = getComputedStyle(document.body).backgroundColor
+      canvas.fillRect(0, 0, 1, 1)
+      return canvas.getImageData(0, 0, 1, 1).data[0] < 128 === isDark
+    }, isDark)
+    const [light, dark] = [false, true]
     await page.emulateMedia({ colorScheme: null })
     await app.evaluate(({ nativeTheme }) => (nativeTheme.themeSource = 'light'))
     await ground(light)

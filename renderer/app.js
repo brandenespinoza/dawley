@@ -7,6 +7,7 @@ import { arrange } from './arrange.js'
 import { editable, editText, redraw } from './editable.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
+import { themeOf } from './themes.js'
 import { tagger, offerPeople } from './mentions.js'
 import { linkCard, linkDraft } from './links.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
@@ -232,6 +233,7 @@ function notifyFrom(c, previous) {
 
 async function render() {
   if (screen === 'fatal') return
+  drawCommunityTheme()
   renderRail()
   if (state.status === 'ready') {
     if (!layout) buildLayout()
@@ -336,6 +338,20 @@ function drawThemeButton() {
 darkMode.addEventListener('change', drawThemeButton)
 drawThemeButton()
 
+// Basecoat goes by a class.
+const drawDark = () => document.documentElement.classList.toggle('dark', darkMode.matches)
+darkMode.addEventListener('change', drawDark)
+drawDark()
+
+// The colors of the community on screen. It is set on the whole page, because windows and menus are
+// outside of everything else. Dawley's own pages have none.
+function drawCommunityTheme() {
+  const c = client.communities.find((o) => o.id === community)
+  const { dataset } = document.documentElement
+  if (!c) delete dataset.theme
+  else if (dataset.theme !== themeOf(c)) dataset.theme = themeOf(c)
+}
+
 // ---- The list of communities ----
 
 function renderRail() {
@@ -367,7 +383,7 @@ function renderRail() {
       'aria-current': community === MAILBOX ? 'true' : null,
       onclick: () => show(MAILBOX)
     },
-    h('span', { class: 'avatar mailbox' }, icon('letter')),
+    h('span', { class: 'avatar emblem mailbox' }, h('span', {}, icon('letter'))),
     badge(waiting.loud || waiting.quiet, !waiting.loud)
   )
   messages.dataset.community = MAILBOX
@@ -390,7 +406,7 @@ function renderRail() {
           onclick: () => show(c.id),
           oncontextmenu: (e) => c.status === 'ready' && menu(e, muteItems(c.mute, (to) => setMute({ community: c.id }, to), ' community'))
         },
-        c.status === 'ready' || c.community ? emblem(c, name) : h('span', { class: 'avatar waiting' }, '…'),
+        c.status === 'ready' || c.community ? emblem(c, name) : h('span', { class: 'avatar emblem waiting' }, h('span', {}, '…')),
         badge(loud || quiet, !loud)
       )
       tile.dataset.community = c.id
@@ -1994,10 +2010,11 @@ const tagsOf = (m) => tagger(m.mentions, { me: client.self?.key, open: openPerso
 function removedRow(m, grouped, room) {
   const { name, role, ts } = m.removed
   const notice = h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`)
-  return bubbleRow(m, { grouped, room, content: [notice, room.kind !== 'channel' && stamp(m)] })
+  return bubbleRow(m, { grouped, room, content: [notice] })
 }
 
-// A message in its bubble: a person's own on the right, everybody else's on the left. Channels are read
+// A message in its bubble: a person's own on the right, everybody else's on the left. The name is above
+// the bubble and the time below it, like in Basecoat. Channels are read
 // like a notice board, so their posts have no bubbles, and one's own look like all others. Between two people it is clear who
 // writes, so only a screen reader gets the name there. `under` goes below the bubble.
 function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
@@ -2005,7 +2022,7 @@ function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
   const isRight = m.own && !isPost
   const hasFace = !isRight && room.kind !== 'chat'
   const kind = (grouped ? ' grouped' : '') + (m.own && !isPost ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '') + (!m.own && isTagged(m) ? ' tagged' : '')
-  const below = under.filter(Boolean)
+  const below = [...under, !isPost && stamp(m)].filter(Boolean)
   return h(
     'article',
     { class: 'message' + kind, ...props },
@@ -2013,8 +2030,9 @@ function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
     h(
       'div',
       { class: 'message-body' },
+      hasFace && !grouped ? byline(m, isPost && stamp(m)) : h('span', { class: 'unseen' }, isRight ? 'You' : m.name),
       // It can have the focus, so that a tap shows the tools where nothing can hover.
-      h('div', { class: isPost ? 'plain' : 'bubble', tabIndex: -1 }, hasFace && !grouped ? byline(m, isPost && stamp(m)) : h('span', { class: 'unseen' }, isRight ? 'You' : m.name), content),
+      h('div', { class: isPost ? 'plain' : 'bubble', tabIndex: -1 }, content),
       below.length > 0 && h('div', { class: 'under' }, below),
       tools && h('div', { class: 'message-tools' }, tools)
     )
@@ -2106,10 +2124,6 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
     document.querySelector('.menu').classList.add('emoji-menu')
   }
 
-  // The time stands beside the last line of the text, or on a line of its own after anything else.
-  // Posts in a channel have it beside the name.
-  const isPost = room.kind === 'channel'
-  const endsInText = !isPost && m.text && !m.locked && !m.poll && !m.preview
   return bubbleRow(m, {
     grouped,
     room,
@@ -2125,10 +2139,9 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
           ? pollCard(m, { api, attempt, face, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
           : [
               ...m.files.map((file, index) => attachment(m, file, index, stick)),
-              m.text && h('div', { class: 'said' }, h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text, tagsOf(m))), endsInText && stamp(m))
+              m.text && h('div', { class: 'said' }, h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text, tagsOf(m))))
             ],
-      m.preview && linkCard(m.preview, () => loadPreview(m)),
-      !isPost && !endsInText && stamp(m)
+      m.preview && linkCard(m.preview, () => loadPreview(m))
     ].flat(),
     under: [
       reactionsOf(m, canReact, react),
@@ -2373,12 +2386,16 @@ const readContent = ({ chat, id }, index) => (chat ? app.chatReadImage({ key: ch
 // Somebody on the screen that is shown, with their picture. Someone who is gone has none.
 function face(name, key) {
   const { community, id } = faces.get(key) || {}
-  return avatar(name, key, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)))
+  return avatar(name, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)))
 }
 
 // A community, with its icon.
-const emblem = (c, name) =>
-  avatar(name, c.key, c.icon && c.id + '/' + c.icon, async () => unwrap(await window.bridge.call('picture', { id: c.icon }, c.id)))
+function emblem(c, name) {
+  const el = avatar(name, c.icon && c.id + '/' + c.icon, async () => unwrap(await window.bridge.call('picture', { id: c.icon }, c.id)))
+  el.classList.add('emblem')
+  el.dataset.tile = themeOf(c)
+  return el
+}
 
 // ---- Composer ----
 

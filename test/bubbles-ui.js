@@ -81,7 +81,7 @@ async function main() {
     assert.equal(await mine.locator('.face, .byline').count(), 0)
     assert.equal(await mine.locator('.unseen').textContent(), 'You', 'a screen reader says whose it is')
     assert.equal(await second.locator('.unseen').textContent(), 'Ana Ruiz')
-    assert.equal(await color(mine), 'rgb(253, 235, 239)')
+    assert.equal(await color(mine), await page.locator('.send').evaluate((el) => getComputedStyle(el).backgroundColor), 'the main color')
     assert.notEqual(await color(theirs), await color(mine))
     assert.equal(await mine.locator('.stamp time').count(), 1)
 

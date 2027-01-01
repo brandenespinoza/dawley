@@ -209,7 +209,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, you, prev
     }),
     // What was reported stays out of it: nobody should have to see it unprepared.
     reports: ({ id, community, names, count }) => ({
-      face: h('span', { class: 'avatar flag-face' }, icon('flag')),
+      face: h('span', { class: 'avatar flag-face' }, h('span', {}, icon('flag'))),
       title: plural(count, 'reported message'),
       where: community,
       text: `Reported by ${names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} others` : names.join(', ')}.`,

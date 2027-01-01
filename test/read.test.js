@@ -200,3 +200,21 @@ test('what was written before somebody joined is not where new messages start', 
   t.is((await ana.messages({ room, toNew: true })).firstNew, id)
   t.is((await ana.messages({ room: 'f'.repeat(32), toNew: true })).firstNew, null, 'a room that is not there')
 })
+
+test('what was written before somebody joined is not new to them', async (t) => {
+  const { community, member } = await setup(t)
+  const [owner] = await community()
+  const room = await owner.createRoom({ kind: 'room', name: 'General' })
+  for (let i = 0; i < 40; i++) await owner.send({ room, text: 'old ' + i })
+  const ana = await member(owner, 'ana')
+  const seen = async () => (await ana.state()).rooms[0]
+  await until(async () => (await seen()).last?.text === 'old 39', 'the last message')
+  t.is((await seen()).unread, 0)
+  const id = await owner.send({ room, text: 'hello @ana', mentions: [{ key: ana.me, name: 'ana' }] })
+  await until(async () => (await seen()).unread === 1, 'a new one counts')
+  t.alike((await ana.state()).mentions.map((m) => m.id), [id])
+  await until(() => {
+    const views = ana.base._viewStore.getViews()
+    return views.every(({ core }) => core.contiguousLength === core.length)
+  }, 'the whole history arrives')
+})

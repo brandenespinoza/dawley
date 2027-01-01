@@ -6,31 +6,45 @@
 
 ### The One Where the Suits Lose
 
-Rooms, channels, polls and moderation for communities that keep getting kicked out of places.<br>
+**You own your community. No company can switch it off.**
+
+Censorship-resistant rooms, channels and polls for groups that keep getting kicked out of places.<br>
 No company in the middle. No server to seize. No Kevin from Trust & Safety.
 
-**[⬇️ Download for Mac or Windows](https://github.com/brandenespinoza/dawley/releases/latest)** · [Features](#what-you-get) · [Install](#install) · [Self-host](#keep-a-peer-awake) · [Docs](docs/technical-notes.md)
+**[⬇️ Download for Mac or Windows](https://github.com/brandenespinoza/dawley/releases/latest)** · [Why it's hard to kill](#go-ahead-try-to-shut-it-down) · [Features](#what-you-get) · [Install](#install) · [Docs](docs/technical-notes.md)
 
 </div>
 
 ![A biohacking community in Dawley. Its old group was closed overnight. Someone asks who can close this one, and the answer is that no company runs it.](docs/images/community.png)
 
-You spend years building a community. Then someone you've never met updates a policy you've never read, and on Tuesday it's gone.
+You spend years building a community. Then someone you've never met updates a policy you've never read, and on Tuesday it's gone. The members, the history, the inside jokes. It turns out you were renting.
 
-Dawley runs on your members' own computers. They find each other, connect directly and keep the whole conversation in sync. To shut your community down, a company would first have to be involved.
+**Dawley is the one you own.** It runs on your members' own computers. They find each other, connect directly and keep the whole conversation in sync. There's no account to suspend, no page to take down and no office to send the angry letter to.
 
 [Privacy isn't perfect](docs/technical-notes.md#what-dawley-cant-do), but you won't be deplatformed.
 
-## Them vs. the rat
+## Renting vs. owning
 
-| What happens | 👔 A hosted platform | 🐀 Dawley |
+| | 👔 Their platform | 🐀 Your Dawley |
 | --- | --- | --- |
-| The rules change | You get an email. Maybe. | You wrote the rules |
-| Someone reports your group | A stranger decides over lunch | Your own mods decide |
-| Someone demands your messages | The company has a copy | We have a rat logo and no copy |
-| The company shuts down | "Thank you for being part of our journey" | Installed copies keep working |
-| Your laptop goes in the lake | Hope you remember that password | 12 words bring you back, if someone in your community is online |
-| Signing up | Phone, email, birthday, first pet | An invite code and a name |
+| **Who can delete your community** | Them. Also an algorithm. | You |
+| **Who makes the rules** | A policy team you'll never meet | You |
+| **Who handles reports** | A stranger, over lunch | Your own mods |
+| **Who has the history** | Their servers | Your members' computers |
+| **Who picks the next owner** | Not your call | You hand over the crown |
+| **Who gets in** | Anyone with a phone number | Whoever has an invite code |
+| **Who sees ads** | You. So many. | Nobody |
+
+## Go ahead, try to shut it down
+
+| They try to... | What happens |
+| --- | --- |
+| 🔨 **Ban your account** | There isn't one. You have a name and keys, and both live on your own devices. |
+| 🔌 **Pull the plug on the server** | There isn't one. Every member's computer carries the messages. |
+| 📮 **Order the company to remove you** | No company runs your community. Dawley's makers have no delete button, and no copy of your messages. |
+| 🏬 **Kick the app out of the store** | It was never in one. |
+| 🪦 **Get rid of Dawley itself** | Installed copies keep working. The code is open, so anyone can carry it on. |
+| 💻 **Take out the owner's laptop** | The community carries on without it. The owner's 12 words bring them back, once a member is online. |
 
 ## What you get
 
@@ -40,29 +54,28 @@ Dawley runs on your members' own computers. They find each other, connect direct
 | 📣 | **Channels** | Only admins and the owner post. Everyone can react. |
 | 📊 | **Polls and quizzes** | Up to 12 answers, deadlines, and everyone can see who voted for burpees. |
 | 🖼️ | **Pictures, video, audio, links** | They open and play right in the chat. Big photos shrink before they're sent, iPhone ones included. |
-| 🗂️ | **File lists** | Find that one study from last month without scrolling to last month. |
+| 🗂️ | **Shared files** | Find that one study from last month without scrolling to last month. |
 | 🔒 | **Private messages** | One to one, encrypted, and only after the other person says yes. You can also turn them off. |
 | ✋ | **Block** | You two never existed to each other. Doesn't work on your mods, nice try. |
 | 🏠 | **Home** | Everything new in all your communities. Click the rat. |
-| 🎨 | **Your own look** | Icon, banner, profiles, light and dark mode. |
+| 🎨 | **Your own look** | Icon, banner and nine color themes, in light and dark. Your house, your wallpaper. |
 | 👥 | **Several communities** | Run one, join others, be the same person in all of them. |
 | 💻 | **Up to ten devices** | Mac, Windows and Linux, linked with a one-time code. |
 | ⏳ | **Auto-delete** | Give a room a time limit. Some conversations should age like milk. |
-| 💾 | **Shared storage** | Members can donate disk space, so files stay around when their sender doesn't. |
-| 🚫 | **Ads** | None. We looked everywhere. |
+| 💾 | **Donated storage** | Members can lend disk space, so files stay around when their sender doesn't. |
 
-![A second community, Kettlebell Dawn, in dark mode, with a photo of a gym and a poll about what to train first](docs/images/poll.png)
+![A second community, Kettlebell Dawn, in dark mode with the Marigold theme, with a photo of a gym and a poll about what to train first](docs/images/poll.png)
 
 ## Who's in charge
 
-You are. No suits doesn't mean no rules, because a group without moderators belongs to whoever sells the most supplements.
+You are. Owning the place also means taking out the trash, because a group without moderators belongs to whoever sells the most supplements.
 
 | | 👑 Owner | 🛡️ Admin | 🧹 Mod | 🙂 Member |
 | --- | :---: | :---: | :---: | :---: |
 | Chat, vote, react, make polls | ✅ | ✅ | ✅ | ✅ |
 | Remove members' posts and ban members | ✅ | ✅ | ✅ | |
 | Unban people | ✅ | ✅ | | |
-| Manage rooms, post in channels | ✅ | ✅ | | |
+| Manage rooms, post in channels, pick the theme | ✅ | ✅ | | |
 | Appoint admins and mods | ✅ | ✅ | | |
 | Hand over the crown, or burn down the castle | ✅ | | | |
 
@@ -120,13 +133,13 @@ On Mac and Windows, Dawley updates itself. From source, download it again. There
 ## Start a community
 
 1. Under **Start a community**, name it, name yourself, and click **Create community**. Congratulations, you're the management now.
-2. Click **+** beside **Rooms** or **Channels** to add your first one.
+2. Click **+ Add** in the list on the left to make your first room or channel.
 3. Click **Save your recovery phrase** and write down the 12 words. On paper. Nobody can reset them for you, and whoever has them can be you.
 4. Go to **Members > Invite people > New invite code** and send the code to a friend. Stay online while they join.
 
 ## Keep a peer awake
 
-Messages arrive when someone who has them is online. For a small group that sleeps at night, put an always-on peer on a spare computer or small server. With [Node.js](https://nodejs.org) 22 or later and the source code:
+You own the community, so you can also own its night shift. Messages arrive when someone who has them is online. For a small group that sleeps at night, put an always-on peer on a spare computer or small server. With [Node.js](https://nodejs.org) 22 or later and the source code:
 
 ```sh
 npm install

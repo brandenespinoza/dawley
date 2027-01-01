@@ -7,7 +7,7 @@ import { arrange } from './arrange.js'
 import { editable, editText, redraw } from './editable.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
-import { themeOf } from './themes.js'
+import { THEMES, themeOf } from './themes.js'
 import { tagger, offerPeople } from './mentions.js'
 import { linkCard, linkDraft } from './links.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
@@ -343,13 +343,20 @@ const drawDark = () => document.documentElement.classList.toggle('dark', darkMod
 darkMode.addEventListener('change', drawDark)
 drawDark()
 
+// The theme of a community. What is chosen is only known once it has opened, so the last one is kept.
+function themeIn(c) {
+  const key = 'theme/' + c.id
+  if (c.status === 'ready' && !c.locked) localStorage.setItem(key, themeOf(c))
+  return themeOf({ key: c.key, theme: c.status === 'ready' && !c.locked ? c.theme : localStorage.getItem(key) })
+}
+
 // The colors of the community on screen. It is set on the whole page, because windows and menus are
 // outside of everything else. Dawley's own pages have none.
 function drawCommunityTheme() {
   const c = client.communities.find((o) => o.id === community)
   const { dataset } = document.documentElement
   if (!c) delete dataset.theme
-  else if (dataset.theme !== themeOf(c)) dataset.theme = themeOf(c)
+  else if (dataset.theme !== themeIn(c)) dataset.theme = themeIn(c)
 }
 
 // ---- The list of communities ----
@@ -363,7 +370,7 @@ function renderRail() {
   shell.rail.hidden = communities.length === 0 && !hasMailbox()
   const waiting = countsOf(null)
   const unreadPrivate = waiting.loud + waiting.quiet
-  const drawn = JSON.stringify([community, waiting, hasMailbox(), communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, c.mute, newInRooms(c), reportsIn(c)])])
+  const drawn = JSON.stringify([community, waiting, hasMailbox(), communities.map((c) => [c.id, themeIn(c), c.community, c.icon, c.status, c.mute, newInRooms(c), reportsIn(c)])])
   if (shell.drawn === drawn) return
   shell.drawn = drawn
   const focused = document.activeElement && document.activeElement.dataset.community
@@ -1402,7 +1409,7 @@ function renderCopies() {
 // For admins and the owner. Drawn again only when something changed, so that the keyboard focus
 // stays where it is.
 function renderSettings() {
-  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.banner, state.hasBanner, state.isOwner, state.inviteSettings])
+  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.banner, state.hasBanner, state.canTheme, themeOf(state), state.isOwner, state.inviteSettings])
   const old = layout.side.querySelector('.settings')
   if (old && old.dataset.drawn === drawn) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
@@ -1437,6 +1444,7 @@ function renderSettings() {
       h('strong', {}, 'Community name'),
       editable('this-community', h('span', {}, state.community), { label: 'Community name', value: state.community, max: 64, save: (name) => api.setCommunity({ name }), refresh })
     ),
+    state.canTheme && h('li', { 'data-key': 'theme' }, h('strong', { id: 'theme-label' }, 'Theme'), themePicker()),
     state.isOwner && inviteSetting('admin'),
     inviteSetting('user')
   )
@@ -1444,6 +1452,28 @@ function renderSettings() {
   redraw(layout.side, [h('header', { class: 'side-header' }, h('h2', {}, 'Community settings'), iconButton('close', 'Close community settings', closeSide)), list])
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
+}
+
+// A group of radio buttons. The arrow keys only move between them, as every choice goes to all members.
+function themePicker() {
+  const ids = Object.keys(THEMES)
+  const chosen = themeOf(state)
+  const swatches = ids.map((id) => h(
+    'button',
+    { type: 'button', role: 'radio', id: 'theme-' + id, 'aria-checked': String(id === chosen), tabIndex: id === chosen ? 0 : -1, onclick: () => id !== themeOf(state) && attempt(api.setTheme({ theme: id })) },
+    h('span', { class: 'swatch', 'data-tile': id }),
+    THEMES[id]
+  ))
+  const onkeydown = (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    const at = swatches.indexOf(document.activeElement)
+    if (!step || at < 0) return
+    event.preventDefault()
+    const next = swatches[(at + step + swatches.length) % swatches.length]
+    for (const el of swatches) el.tabIndex = el === next ? 0 : -1
+    next.focus()
+  }
+  return h('div', { class: 'themes', role: 'radiogroup', 'aria-labelledby': 'theme-label', onkeydown }, swatches)
 }
 
 function bannerPreview() {
@@ -2393,7 +2423,7 @@ function face(name, key) {
 function emblem(c, name) {
   const el = avatar(name, c.icon && c.id + '/' + c.icon, async () => unwrap(await window.bridge.call('picture', { id: c.icon }, c.id)))
   el.classList.add('emblem')
-  el.dataset.tile = themeOf(c)
+  el.dataset.tile = themeIn(c)
   return el
 }
 

@@ -4,6 +4,7 @@ const os = require('os')
 const path = require('path')
 const Corestore = require('corestore')
 const View = require('../lib/view')
+const rules = require('../lib/rules')
 
 test('a view that moves to another core does not keep old blocks', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-view-'))
@@ -60,6 +61,40 @@ test('what was deleted is not found any more', async (t) => {
   t.is(await view.get('e'), null)
   for (const key of all) t.is((await view.get(key)).key, key)
   for (const key of ['', 'a4', 'z']) t.is(await view.get(key), null)
+})
+
+test('the rules do not find what was deleted either, from level 6 on', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-view-'))
+  const store = new Corestore(dir)
+  t.teardown(async () => {
+    await store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const hex = (n) => n.toString(16).padStart(64, '0')
+  const [me, device] = [hex(1), Buffer.alloc(32, 2)]
+  const host = { interrupt: (reason) => t.fail(reason) }
+  const write = async (view, op) => rules.apply([{ value: rules.encode(op), from: { key: device } }], view, host)
+
+  // The same tree as in the test above, now with a community in it. Somebody replaces the label of
+  // one that was deleted, which brings it back if it is found.
+  const key = (name) => rules.keys.invite(hex(0xa0 + name))
+  for (const level of [5, 6]) {
+    const view = new View(store.get({ name: 'level ' + level }))
+    await view.put(rules.keys.meta, { level })
+    await view.put(rules.keys.member(me), { role: 'owner', status: 'active' })
+    await view.put(rules.keys.device(device.toString('hex')), { member: me, status: 'active' })
+    await view.put(rules.keys.epoch('e'.repeat(32)), {})
+    for (const n of [1, 7, 11, 13, 9]) await view.put(key(n), { by: me })
+    for (const n of [2, 3]) await view.put(key(n), { by: me })
+    await view.del(key(9))
+    await view.put(key(4), { by: me })
+    t.is(await view.get(key(9)), null)
+    t.ok(await view.batch().get(key(9)), 'Hyperbee finds it by mistake')
+    await write(view, { t: 'invite-edit', id: hex(0xa0 + 9), epoch: 'e'.repeat(32), box: 'box' })
+    t.is((await view.get(key(9))) !== null, level < 6)
+    await write(view, { t: 'invite-edit', id: hex(0xa0 + 7), epoch: 'e'.repeat(32), box: 'box' })
+    t.is((await view.get(key(7))).value.box, 'box', 'the others are found')
+  }
 })
 
 test('a read that started before a change does not put old blocks in the cache', async (t) => {

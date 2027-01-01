@@ -1045,6 +1045,7 @@ function reportRow({ post, by, hidden }) {
     'li',
     { 'aria-label': 'Report about ' + post.name },
     h('div', { class: 'byline' }, h('strong', {}, post.name), h('small', {}, `In ${room ? room.name : ''}`), h('time', { title: new Date(post.ts).toLocaleString() }, when(post.ts))),
+    post.carried && h('p', {}, preview({ ...post.carried, files: post.carried.files.length })),
     h('p', {}, text + files),
     h('small', {}, `Reported by ${by.map((p) => p.name).join(', ')}`),
     h(
@@ -1710,8 +1711,9 @@ function fill(list, elements) {
 function messageRows(list) {
   let rows = new Map() // message id -> { json, el }
   let others = new Map() // the same for what is between them
+  const inside = new Map() // a forward -> the message that it is shown in
   return {
-    get: (id) => rows.get(id) && rows.get(id).el,
+    get: (id) => rows.get(rows.has(id) ? id : inside.get(id))?.el,
     count: () => rows.size,
     // Draws one message again although it has not changed, for what only this window knows.
     forget(id) {
@@ -1741,6 +1743,7 @@ function messageRows(list) {
         const grouped = room.kind !== 'channel' && !!before && d === day && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
         day = d
         const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canReact, room.canPin, room.pin && room.pin.id])
+        if (m.carried) inside.set(m.carried.id, m.id)
         keep(rows, nextRows, m.id, json, () => {
           const el = messageRow(m, { grouped, room, ...props(m) })
           el.dataset.id = m.id
@@ -1749,9 +1752,19 @@ function messageRows(list) {
         before = m
       }
       if (!messages.length) other('blank', blank, () => h('p', { class: 'blank' }, blank))
+      // By touch, the buttons of a message show while it has the focus, so a row that is drawn again gets it back.
+      const focused = document.activeElement
+      const held = [...rows].find(([, row]) => row.el.contains(focused))
       rows = nextRows
       others = nextOthers
       fill(list, out)
+      const row = held && rows.get(held[0])
+      if (row && row.el !== held[1].el) {
+        const label = focused.getAttribute('aria-label')
+        const same = label && [...row.el.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label)
+        const next = same || row.el.querySelector('.bubble')
+        if (next) next.focus({ preventScroll: true })
+      }
     }
   }
 }
@@ -1966,7 +1979,7 @@ function messageView(where) {
 
   // For a list that was out of sight: it opens like any other place.
   const arrive = () => (shown = null)
-  return { el, update: () => update(), reveal, arrive }
+  return { el, compose, update: () => update(), reveal, arrive }
 }
 
 const isTagged = (m) => !!m.mentions && m.mentions.some((t) => t.key === client.self?.key)
@@ -2024,41 +2037,33 @@ async function openElsewhere({ community: place, id }) {
 }
 
 // Lets the person choose where a message goes: a room or channel here, or somebody they talk to in private.
+// It opens with the message above the box to write in, like for a reply.
 async function forwardMessage(m) {
   const from = community
-  const places = m.canForwardHere ? state.rooms.filter((r) => r.canPost && r.id !== m.room) : []
+  const rooms = m.canForwardHere ? state.rooms.filter((r) => r.canPost && r.id !== m.room).sort((a, b) => a.place - b.place) : []
   const chats = client.takes ? client.chats.filter((c) => c.status === 'open') : []
-  const choice = (value, mark, name) => h('label', { class: 'choice target' }, h('input', { type: 'radio', name: 'target', value, required: true }), mark, h('span', {}, name))
+  let go = null
+  const choice = (mark, name, run) => h('button', { type: 'button', class: 'target', onclick: (e) => ((go = run), e.currentTarget.closest('dialog').close()) }, mark, h('span', {}, name))
   const group = (title, choices) => choices.length > 0 && h('fieldset', { class: 'targets' }, h('legend', {}, title), choices)
-  const writer = m.forward ? m.forward.name : m.own ? 'you' : m.name
-  const any = places.length + chats.length > 0
-  const done = await dialog({
+  await dialog({
     title: 'Forward to',
     body: [
-      group('Rooms and channels', places.map((r) => choice('room/' + r.id, icon(r.kind), r.name))),
-      group('Private messages', chats.map((c) => choice('chat/' + c.key, face(c.name, c.key), c.name))),
+      group('Rooms and channels', rooms.map((r) => choice(icon(r.kind), r.name, () => select(r.id).then(() => layout.main)))),
+      group('Private messages', chats.map((c) => choice(face(c.name, c.key), c.name, () => openChat(c.key).then(() => getMailbox())))),
       !m.canForwardHere && h('p', {}, 'Forwarding to rooms and channels works once the owner of the community has updated the app.'),
-      any
-        ? h('p', {}, `It shows that ${writer} wrote it.`)
-        : m.canForwardHere && h('p', {}, 'There is no other place where you can post yet.')
-    ].filter(Boolean),
-    action: any ? 'Forward' : undefined,
-    submit: async (data) => {
-      const [kind, to] = data.get('target').split('/')
-      if (kind === 'chat') await app.forward({ community: from, id: m.id, chat: to })
-      else unwrap(await window.bridge.call('forward', { id: m.id, room: to }, from))
-      return [...places, ...chats].find((p) => (p.id || p.key) === to).name
-    }
+      m.canForwardHere && !rooms.length && !chats.length && h('p', {}, 'There is no other place where you can post yet.')
+    ].filter(Boolean)
   })
-  if (done) toast('Forwarded to ' + done)
+  if (go) (await go()).compose.forward(m, from)
 }
 
 function deleteMessage(m) {
+  const { forward } = m.carried || m
   return dialog({
     title: 'Remove this post?',
     body: [
-      h('p', {}, `It’s erased for everyone.${m.forward ? ' The original stays.' : ''} This can’t be undone.`),
-      m.forward && m.forward.canDelete && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'original' }), `Also remove the original by ${m.forward.name}, and all other forwards of it`)
+      h('p', {}, `It’s erased for everyone.${forward ? ' The original stays.' : ''} This can’t be undone.`),
+      forward && forward.canDelete && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'original' }), `Also remove the original by ${forward.name}, and all other forwards of it`)
     ].filter(Boolean),
     action: 'Remove',
     danger: true,
@@ -2073,12 +2078,10 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
   const isPrivate = room.kind === 'chat'
   const canReact = !isPrivate || room.canReact
   const pinned = room.pin && room.pin.id === m.id
-  const react = (emoji, on) => attempt(talk.react({ id: m.id, emoji, on }))
+  const react = (emoji, on, { id } = m) => attempt(talk.react({ id, emoji, on }))
   const mine = (emoji) => m.reactions.some((r) => r.emoji === emoji && r.mine)
   const actions = [
-    room.canPost && { label: 'Reply', run: () => compose.reply(m) },
     !m.locked && m.text && { label: 'Copy text', run: () => window.bridge.copy(m.text) },
-    m.canForward && { label: 'Forward', run: () => forwardMessage(m) },
     m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
     m.own && !m.locked && !m.poll && !m.forward && room.canPost && { label: editLabel(m), run: () => compose.edit(m) },
     room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
@@ -2088,6 +2091,8 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
       danger: true,
       run: () => (isPrivate ? deletePrivate(() => talk.remove({ id: m.id })) : deleteMessage(m))
     },
+    // Whoever wrote the original, but not what was added to it here.
+    !m.canDelete && m.carried && m.carried.canDelete && { label: 'Remove the forwarded part', danger: true, run: () => deleteMessage(m.carried) },
     m.canDeleteAll && { label: removeAllLabel(m.name), danger: true, run: () => deleteAll({ key: m.from, name: m.name }) }
   ].filter(Boolean)
   const openMenu = (e) => actions.length && menu(e, actions)
@@ -2106,6 +2111,7 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
     oncontextmenu: (e) => !String(getSelection()) && openMenu(e),
     content: [
       m.forward && forwardedFrom(m),
+      m.carried && carriedPart(m.carried, { stick, canReact, react }),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
       m.replyGone && h('div', { class: 'quote' }, m.replyHidden ? 'Reply to a hidden message' : m.replyReported ? 'Reply to a message you reported' : 'Deleted Message'),
       m.locked
@@ -2120,13 +2126,29 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
       !isPost && !endsInText && stamp(m)
     ].flat(),
     under: [
-      m.reactions.length > 0 &&
-        h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
+      reactionsOf(m, canReact, react),
       m.status && h('small', { class: 'sent' }, m.status)
     ],
-    tools: [canReact && iconButton('smile', 'React', reactMenu), room.canPost && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu)]
+    tools: [canReact && iconButton('smile', 'React', reactMenu), room.canPost && iconButton('reply', 'Reply', () => compose.reply(m)), (m.carried || m).canForward && iconButton('forward', 'Forward', () => attempt(forwardMessage(m.carried || m))), actions.length > 0 && iconButton('more', 'More actions', openMenu)]
   })
 }
+
+const reactionsOf = (m, canReact, react) =>
+  m.reactions.length > 0 &&
+  h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine, m) }, `${r.emoji} ${r.count}`)))
+
+// What somebody passed on, above what they added to it. People with version 0.4.1 can react to it alone.
+const carriedPart = (m, { stick, canReact, react }) =>
+  h(
+    'div',
+    { class: 'carried' },
+    forwardedFrom(m),
+    m.files.map((file, index) => attachment(m, file, index, stick)),
+    m.text && h('div', { class: 'text' }, rich(m.text, tagsOf(m))),
+    m.locked && h('p', { class: 'locked' }, 'Waiting for the key to this message.'),
+    m.preview && linkCard(m.preview, () => loadPreview(m)),
+    reactionsOf(m, canReact, react)
+  )
 
 async function saveFile(m, index, file, tell = toast) {
   const { error, result } = await window.bridge.saveFile({ community, chat: m.chat, id: m.id, index, name: file.name })
@@ -2154,7 +2176,7 @@ function goneCheck(m, index) {
   return async () => {
     try {
       const now = m.chat
-        ? (await app.chat({ key: m.chat, limit: Number.MAX_SAFE_INTEGER })).messages.find((x) => x.id === m.id)
+        ? (await app.chat({ key: m.chat, limit: Number.MAX_SAFE_INTEGER })).messages.flatMap((x) => [x, x.carried]).find((x) => x && x.id === m.id)
         : unwrap(await window.bridge.call('message', m.id, from))
       return !now || !now.files[index]
     } catch {
@@ -2370,6 +2392,7 @@ async function describe(dropped) {
 function composer(where, sent) {
   let place = null
   let reply = null
+  let forward = null // the message to pass on, and the community that it is in
   let editing = null
   let busy = false
   let isPrivate = false
@@ -2388,7 +2411,7 @@ function composer(where, sent) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault()
         submit()
-      } else if (e.key === 'Escape' && (reply || editing)) {
+      } else if (e.key === 'Escape' && (reply || forward || editing)) {
         clearContext()
       }
     },
@@ -2477,8 +2500,7 @@ function composer(where, sent) {
       pick: async () => unwrap(await window.bridge.pickFiles()),
       describe,
       async send({ text, files }) {
-        const to = reply ? reply.id : undefined
-        await apiOf(at).send({ ...at, text, mentions: tags, reply: to, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
+        await deliver(at, { text, mentions: tags, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
         sentAny = true
         if (place === placeOf(at)) clearContext() // only the first one is the reply
       }
@@ -2497,7 +2519,7 @@ function composer(where, sent) {
 
   function drawTools() {
     attach.hidden = !canAttach || !!editing
-    poll.hidden = isPrivate || !!editing
+    poll.hidden = isPrivate || !!editing || !!forward
   }
 
   function setContext(label, m) {
@@ -2513,26 +2535,28 @@ function composer(where, sent) {
       input.value = ''
       picked = []
     }
-    reply = editing = null
+    reply = forward = editing = null
     context.hidden = true
     drawTools()
     drawLink()
     fit()
   }
 
+  // Sends it with what it answers or passes on, if there is something.
+  const deliver = (at, message) =>
+    forward ? apiOf(at).forward({ ...at, ...message, id: forward.m.id, community: forward.from }) : apiOf(at).send({ ...at, ...message, reply: reply ? reply.id : undefined })
+
   async function submit() {
     const at = where()
     const text = input.value
-    if (busy || !at || (!text.trim() && !(editing && editing.files.length))) return
+    if (busy || !at || (!text.trim() && !forward && !(editing && editing.files.length))) return
     if (editing && at.chat && !text.trim()) return toast('A caption in a private message can be changed, but not removed')
     busy = true
     sendButton.disabled = input.readOnly = true
     try {
       if (editing) await apiOf(at).edit({ id: editing.id, text, mentions: picked })
       else {
-        const to = reply ? reply.id : undefined
-        const preview = await link.take()
-        await apiOf(at).send({ ...at, text, mentions: picked, preview, reply: to })
+        await deliver(at, { text, mentions: picked, preview: await link.take() })
       }
       if (place === placeOf(at)) {
         input.value = ''
@@ -2555,12 +2579,17 @@ function composer(where, sent) {
     el,
     focus: () => input.focus({ preventScroll: true }),
     reply(m) {
-      if (editing) clearContext()
+      clearContext()
       reply = m
       setContext(`Reply to ${m.name}`, m)
     },
+    forward(m, from) {
+      clearContext()
+      forward = { m, from }
+      setContext(`Forward from ${m.forward ? m.forward.name : m.own ? 'you' : m.name}`, { ...m, forward: null })
+    },
     edit(m) {
-      reply = null
+      reply = forward = null
       editing = m
       input.value = m.text
       picked = (m.mentions || []).map(({ key, name }) => ({ key, name }))

@@ -210,8 +210,9 @@ Opening the list downloads nothing. A picture that is not on this computer yet s
 
 ## Forwarding messages
 
-**Forward** in the menu of a message passes it on to another room or channel of the same community where the person can post, or to somebody they have a private conversation with. Its pictures and files go along. Polls can't be forwarded.
+The **Forward** arrow beside a message, next to **Reply**, passes it on to another room or channel of the same community where the person can post, or to somebody they have a private conversation with. That place opens with the message above the box to write in, like for a reply, and something can be added. Its pictures and files go along. Polls can't be forwarded.
 
+- **What was added is the sender's own.** It can be edited, and it stays when the original is deleted, with "Deleted Message" above it. Removing it takes the forward along. Forwarding such a message passes on only the message that was forwarded, not what was added.
 - **It always shows who wrote the original.** A forward of a forward names the same writer. Nobody can change the words of a forward. If the writer edits the original, its forwards follow.
 - **Never to another community, and nothing out of a private conversation**, not even what was forwarded into it.
 - **"Forwarded from" leads to the original**, for people who are in that community. Others see only the name of the writer.
@@ -220,7 +221,7 @@ Opening the list downloads nothing. A picture that is not on this computer yet s
 - **Removing a forward** leaves the original alone. Whoever may remove the original too finds a checkbox for that, off by default, which also removes all its other forwards.
 - Who blocked the writer, or reported the original, sees no forwards of it.
 
-**In a community**, `forward` in `lib/rules.js` names only the message. Every member's app copies it from the history as it is, still sealed. So a modified app can't put words in somebody's mouth, and the files are not stored a second time. They are erased with the last message that has them. This works once the owner's app has version 0.4.1 or newer.
+**In a community**, `forward` in `lib/rules.js` names only the message. Every member's app copies it from the history as it is, still sealed. So a modified app can't put words in somebody's mouth, and the files are not stored a second time. They are erased with the last message that has them. What somebody adds is an ordinary message of theirs that answers their forward and is dated a millisecond later. The app shows such a pair as one message, and version 0.4.1 shows a forward and a reply to it. This works once the owner's app has version 0.4.1 or newer.
 
 **In a private message** it is a copy, with its files, because the other person may not be in the community. The app of whoever forwarded it has to remove it again, when it hears that the original is gone (`_pullForwards` in `lib/client.js`). So:
 

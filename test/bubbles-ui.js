@@ -146,6 +146,15 @@ async function main() {
     await until(() => page.evaluate(() => matchMedia('(hover: none)').matches), 'nothing hovers')
     assert.ok((await page.locator('.messages').evaluate((el) => el.clientWidth)) < 420)
     assert.deepEqual(await overflow(), [])
+    // Four buttons are wider than a short message, and all of them have to be in reach.
+    await ana.send({ room, text: 'Hm' })
+    await row('Hm').waitFor()
+    const cut = () => page.locator('.conversation .messages').evaluate((list) => {
+      const { left, right } = list.getBoundingClientRect()
+      return [...list.querySelectorAll('.message-tools')].filter((el) => el.getBoundingClientRect().left < left || el.getBoundingClientRect().right > right).length
+    })
+    assert.equal(await row('Hm').locator('.message-tools button').count(), 4)
+    assert.equal(await cut(), 0)
     const tools = mine.locator('.message-tools')
     const seen = () => tools.evaluate((el) => getComputedStyle(el).opacity + getComputedStyle(el).pointerEvents)
     await mine.scrollIntoViewIfNeeded()
@@ -156,6 +165,11 @@ async function main() {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await until(async () => (await seen()) === '1auto', 'a tap shows the tools')
     await shot('3-narrow')
+    // They stay when the message is drawn again.
+    const drawn = await mine.elementHandle()
+    await ana.react({ id: await mine.getAttribute('data-id'), emoji: '👍', on: true })
+    await until(async () => !(await drawn.evaluate((el) => el.isConnected)), 'it is drawn again')
+    assert.equal(await seen(), '1auto')
     await tools.getByRole('button', { name: 'React' }).click()
     await page.getByRole('menuitem', { name: '👍' }).click()
     await mine.locator('.reaction.mine').waitFor()

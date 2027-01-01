@@ -133,6 +133,16 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
       results.every((poll) => poll.question === 'Lunch?' && poll.options.map((o) => o.text + o.votes).join() === 'Soup1,Rice0,Cake1')
     )
   }, 'everyone reads the same posts and polls')
+  if (!oldForwards && rules.LEVEL >= 5) {
+    // Something added to a forward is a reply to it for whoever has 0.4.1.
+    await until(async () => rules.levelOf(await at(newer)._meta()) === LEVEL, 'the new rules apply')
+    const passed = await at(newer).forward({ id: hello, room: news, text: 'see this' })
+    await everyone(async (p) => {
+      const shown = (await p.messages({ room: news })).messages
+      const last = shown.at(-1)
+      return last.id === passed && (last.carried ? last.carried.text === 'hello all' : last.reply?.text === 'hello all' && shown.at(-2).forward.name === 'owner')
+    }, 'everyone sees both parts')
+  }
   for (const p of all) {
     for (const id of [hello, answer]) t.is((await at(p).readImage({ id, index: 0 })).data, bytes, 'everyone can open the files')
   }

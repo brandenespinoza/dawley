@@ -86,11 +86,10 @@ textarea[name] { width: 100%; padding: 10px 13px; border: 1px solid var(--edge);
 .choice span { display: grid; gap: 2px; }
 .targets { display: grid; gap: 2px; min-width: 0; max-height: 34vh; margin: 0; padding: 0; overflow-y: auto; border: 0; }
 .targets legend { padding: 0 0 4px; color: var(--soft); font-size: 13px; font-weight: 600; }
-.choice.target { min-height: 48px; padding: 6px 12px; border-color: transparent; }
-.choice.target:hover { background: var(--hover); }
-.choice.target:has(:checked) { border-color: var(--accent); }
-.choice.target > svg { flex: none; color: var(--soft); }
-.choice.target > span:last-child { overflow-wrap: anywhere; }
+.target { display: flex; gap: 12px; align-items: center; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 12px; background: none; text-align: left; }
+.target:hover { background: var(--hover); }
+.target > svg { flex: none; color: var(--soft); }
+.target > span:last-child { overflow-wrap: anywhere; }
 .form-error { color: var(--danger); font-size: 13.5px; }
 .form-error:empty { display: none; }
 form { display: grid; gap: 14px; }
@@ -364,6 +363,8 @@ button.home-card:hover { border-color: var(--edge); }
 .forwarded svg { flex: none; width: 15px; height: 15px; }
 .forwarded span { overflow-wrap: anywhere; }
 .forwarded strong { color: var(--ink); }
+.carried { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; max-width: 100%; padding: 8px 12px; border-radius: 12px; background: var(--fill); }
+.carried > * { max-width: 100%; }
 button.forwarded:hover span { text-decoration: underline; text-underline-offset: 2px; }
 
 .file { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 10px 16px 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); text-align: left; }
@@ -432,12 +433,14 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
   .post .message-body { max-width: none; }
   /* Small, and out of the way while hidden, so that the message above can still be pointed at. */
   .message-tools, .right .message-tools { top: auto; bottom: calc(100% - 14px); left: auto; right: 0; pointer-events: none; }
+  /* Beside a short bubble on the left they begin where it begins, or they would not fit. */
+  .message:not(.right) .message-tools { right: min(0px, 100% - var(--tools, 126px)); }
   .message:hover .message-tools, .message:has(:focus-visible) .message-tools { pointer-events: auto; }
   .message-tools .icon-button { width: 30px; height: 28px; }
   .post .message-tools { bottom: auto; }
 }
 @media (hover: none) {
-  .message-tools { pointer-events: none; }
+  .message-tools { --tools: 174px; pointer-events: none; }
   .message:focus-within .message-tools { opacity: 1; pointer-events: auto; }
   .message-tools .icon-button { width: 42px; height: 42px; }
 }

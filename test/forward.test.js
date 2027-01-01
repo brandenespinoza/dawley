@@ -71,6 +71,71 @@ test('a forward shows who wrote it, and follows its original', opts, async (t) =
   for (const p of everyone) t.alike(p.errors, [])
 })
 
+test('something can be added to a forward', opts, async (t) => {
+  const { community, root } = await setup(t)
+  const [owner, ana, ben, mod] = await community('ana', 'ben', 'mod')
+  await newRules(owner)
+  await owner.setRole({ key: mod.me, role: 'mod' })
+  const [general, repairs] = await rooms(owner, 'General', 'Repairs')
+  const everyone = [owner, ana, ben, mod]
+  await synced(...everyone)
+  const pass = async (id, text, more) => {
+    const post = await ben.forward({ id, room: repairs, text, ...more })
+    await synced(...everyone)
+    return post
+  }
+
+  const id = await ana.send({ room: general, text: 'the pump is broken', files: [file(root)] })
+  await synced(...everyone)
+  const post = await pass(id, ' see this ', { files: [file(root, 'plan.png')] })
+  for (const p of everyone) {
+    const { messages, firstNew } = await p.messages({ room: repairs, toNew: true })
+    t.is(messages.length, 1, 'it is one message')
+    const [m] = messages
+    t.alike([m.id, m.text, m.files.map((f) => f.name), m.reply, m.replyGone], [post, 'see this', ['plan.png'], null, false])
+    t.alike([m.carried.text, m.carried.forward.name, m.carried.files.map((f) => f.name)], ['the pump is broken', 'ana', ['photo.png']])
+    t.is(firstNew, p === ben ? null : post)
+    const room = (await p.state()).rooms.find((r) => r.id === repairs)
+    t.alike([room.unread, room.last.text], [p === ben ? 0 : 1, 'see this'])
+  }
+  t.is((await owner.readImage({ id: (await owner.message(post)).carried.id, index: 0 })).type, 'image/png')
+  await ben.edit({ id: post, text: 'look' })
+  await ana.send({ room: repairs, text: 'thanks', reply: post })
+  await synced(...everyone)
+  t.is((await shown(mod, repairs))[1].reply.text, 'look')
+
+  // An answer to one's own forward is only that.
+  const alone = await pass(id)
+  const answer = await ben.send({ room: repairs, text: 'and?', reply: alone })
+  await synced(...everyone)
+  t.is((await shown(mod, repairs)).length, 4)
+  t.is((await mod.messages({ room: repairs })).messages.at(-1).reply.id, alone)
+  await ben.remove({ id: answer })
+  await ben.remove({ id: alone })
+
+  // Removing it takes both parts, and reporting it hides both.
+  const second = await pass(id, 'again')
+  await mod.remove({ id: second })
+  await synced(...everyone)
+  t.alike(await texts(ana, repairs), ['look', 'thanks'])
+  t.ok(await has(ana, id))
+  const third = await pass(id, 'once more')
+  await ana.report({ id: third })
+  await synced(...everyone)
+  t.alike(await texts(ana, repairs), ['look', 'thanks'])
+  t.is((await mod.state()).reports[0].post.carried.text, 'the pump is broken')
+  await mod.remove({ id: third, original: true })
+  await synced(...everyone)
+
+  // What was added stays without the original.
+  t.absent(await has(ana, id))
+  const [left] = await shown(ana, repairs)
+  t.alike([left.id, left.text, left.carried, left.replyGone], [post, 'look', null, true])
+  await t.exception(ben.forward({ id, room: repairs, text: 'late' }), /no longer there/)
+  t.alike(await texts(ana, repairs), ['look', 'thanks'])
+  for (const p of everyone) t.alike(p.errors, [])
+})
+
 test('removing a forward keeps the original, unless asked otherwise', opts, async (t) => {
   const { community } = await setup(t)
   const [owner, ana, ben, mod] = await community('ana', 'ben', 'mod')
@@ -381,6 +446,36 @@ test('a forward in a private message, for people in the community and outside', 
   await until(() => said(dora, ben).includes('more'))
   await dora.chatBlock({ key: cat.account.member, on: true })
   t.alike(said(dora, ben), ['hi'])
+  for (const p of [ana, ben, cat, dora]) t.alike(p.errors, [])
+})
+
+test('something can be added to a forward in a private message', opts, async (t) => {
+  const { ana, ben, cat, dora, root } = await people(t)
+  const room = await at(ana).createRoom({ kind: 'room', name: 'General' })
+  await synced(at(ana), at(ben), at(dora))
+  const id = await at(ana).send({ room, text: 'the pump', files: [file(root)] })
+  await synced(at(ana), at(ben), at(dora))
+  const key = cat.account.member
+  const community = ben.entries[0].id
+  const post = await ben.forward({ community, id, chat: key, text: 'see this', files: [file(root, 'plan.png')] })
+  await until(() => said(cat, ben).includes('see this'), 'it arrives')
+  const last = () => talk(cat, ben).at(-1)
+  t.alike([said(cat, ben), last().id, last().reply, last().replyGone], [['hi', 'see this'], post, null, false])
+  t.alike([last().carried.text, last().carried.forward.name, last().carried.files[0].name, last().files[0].name], ['the pump', 'Ana', 'photo.png', 'plan.png'])
+  for (const m of [last(), last().carried]) {
+    const read = () => cat.chatReadImage({ key: ben.account.member, id: m.id, index: 0 })
+    await until(async () => (await read()).type === 'image/png', 'the files too')
+  }
+  t.is((await cat.state()).chats[0].unread, 2)
+  // Deleting takes both parts.
+  const second = await ben.forward({ community, id, chat: key, text: 'again' })
+  await until(() => said(cat, ben).includes('again'))
+  await ben.chatRemove({ key, id: second })
+  await until(() => said(cat, ben).join() === 'hi,see this', 'nothing of it is left')
+  // Without the original, what was added stays.
+  await at(ana).remove({ id })
+  await until(() => last().replyGone, 'the original is gone')
+  t.alike([last().text, last().carried], ['see this', null])
   for (const p of [ana, ben, cat, dora]) t.alike(p.errors, [])
 })
 

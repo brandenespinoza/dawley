@@ -79,6 +79,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, y
         chat: key,
         role: 'user',
         canDelete: m.own,
+        carried: m.carried && { ...m.carried, chat: key },
         reply: m.reply && { ...m.reply, files: new Array(m.reply.files) },
         status: m.own && (m === newest || ['waiting', 'files'].includes(m.sent)) ? STATUS[m.sent] : null
       }))
@@ -87,6 +88,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, y
       return { messages, more: chat.more, firstNew: chat.firstNew, room: { kind: 'chat', canPost: chat.canWrite, canReact: chat.status === 'open' && chat.takes, canAttach: chat.status === 'open' && chat.takes, unread } }
     },
     send: ({ text, reply, files }) => app.chatSend({ key, text, reply, files }),
+    forward: (args) => app.forward({ ...args, chat: key }),
     edit: ({ id, text }) => app.chatEdit({ key, id, text }),
     react: ({ id, emoji, on }) => app.chatReact({ key, id, emoji, on }),
     remove: ({ id }) => app.chatRemove({ key, id }),
@@ -247,7 +249,7 @@ export function createMailbox({ app, attempt, messageView, person, drawPerson, y
     return refresh()
   }
 
-  return { get el() { return el || build() }, arrive: view.arrive, render, open, showPerson, talk, selected: () => selected }
+  return { get el() { return el || build() }, arrive: view.arrive, compose: view.compose, render, open, showPerson, talk, selected: () => selected }
 }
 
 const YOU = 'you' // no key looks like this

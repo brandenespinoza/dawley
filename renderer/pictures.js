@@ -27,7 +27,7 @@ export function avatar(name, id, load, role) {
   return el
 }
 
-// The borders differ in shape and not only in color: a crown on top, a point on each side, and a shield
+// The borders have one color and differ in shape: a crown on top, a point on each side, and a shield
 // below. The face is a circle with a radius of 16 around 0.
 const BORDERS = {
   owner: ['M17.5 0A17.5 17.5 0 1 1-17.5 0A17.5 17.5 0 1 1 17.5 0Z', 'M-6.5-16.5L-8.5-24.5L-3.7-21L0-26.5L3.7-21L8.5-24.5L6.5-16.5Z'],

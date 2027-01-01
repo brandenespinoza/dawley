@@ -18,15 +18,8 @@
   --popover-foreground: var(--foreground);
   --sidebar-accent-foreground: var(--sidebar-foreground);
   --sidebar-border: var(--border);
-  /* The borders of owners, admins and mods, the same in every theme */
-  --owner: #b07a10;
-  --admin: #9a62d8;
-  --mod: #14877f;
 }
 .dark {
-  --owner: #e9b949;
-  --admin: #b794f4;
-  --mod: #3dbdb1;
   --primary: #bc243e;
   --primary-foreground: #fafafa;
   --accent: var(--muted);
@@ -344,8 +337,10 @@
   --ring: #67b0f9;
 }
 
-/* These have a dark list of rooms in light too. */
-:is([data-theme='harbor'], [data-theme='pine'], [data-theme='plum']) .sidebar { --owner: #e9b949; --admin: #b794f4; --mod: #3dbdb1; }
+/* These have a dark list of rooms in light too, so what stands out there has the color from dark. */
+[data-theme='harbor'] .sidebar { --mark: #7fb6ef; }
+[data-theme='pine'] .sidebar { --mark: #73ca99; }
+[data-theme='plum'] .sidebar { --mark: #ea9ed1; }
 
 /* A community without an icon has its theme's color behind its initials, in light and dark. */
 [data-tile='dawley'] { --tile: #900d2a; --tile-foreground: #fafafa; --tile-list: #fafafa; --tile-second: #0a0a0a; }

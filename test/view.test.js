@@ -79,3 +79,38 @@ test('a read that started before a change does not put old blocks in the cache',
 
   t.is((await view.get('b')).value, 'new')
 })
+
+test('a batch loads nothing more once a list was read', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-view-'))
+  const store = new Corestore(dir)
+  t.teardown(async () => {
+    await store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const view = new View(store.get({ name: 'view' }))
+  const key = (n) => String(n).padStart(4, '0')
+  const filling = view.batch()
+  for (let i = 0; i < 1000; i++) await filling.put(key(i), i)
+  await filling.flush()
+
+  // Parts of the tree that come from somebody else's computer arrive later.
+  const batch = view.batch({ update: false })
+  const { getBlock } = batch
+  let loading = 0
+  let count = 0
+  batch.getBlock = async (seq) => {
+    loading++
+    await new Promise((resolve) => setTimeout(resolve, (count++ * 7) % 11))
+    loading--
+    return getBlock.call(batch, seq)
+  }
+  let late = 0
+  for (let n = 0; n < 1000; n += 15) {
+    const found = []
+    for await (const { value } of batch.createReadStream({ gte: key(n), lt: key(n + 2) })) found.push(value)
+    if (found.join() !== [n, n + 1].join()) t.fail('the list is complete')
+    late += loading
+  }
+  t.is(late, 0)
+  await batch.close()
+})

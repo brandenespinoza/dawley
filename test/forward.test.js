@@ -353,7 +353,7 @@ test('a modified app can forward only what the rules allow', opts, async (t) => 
 
 test('before the community has the new rules, forwards have no effect', opts, async (t) => {
   const { peer, member } = await setup(t)
-  const old = { level: LEVEL - 1 }
+  const old = { level: 4 } // one before the rules for forwards
   const owner = await peer('owner', old)
   await owner.create({ community: 'Test', name: 'Owner' })
   const ana = await member(owner, 'ana')

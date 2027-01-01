@@ -65,6 +65,7 @@ async function main() {
     const theme = (name) => themes.getByRole('radio', { name, exact: true })
     const shown = () => page.evaluate(() => document.documentElement.dataset.theme)
     const kept = () => page.evaluate(async () => (await window.bridge.call('state', {})).result.communities[0].theme)
+    await themes.waitFor() // once the community has the rules for it
     assert.deepEqual(await themes.getByRole('radio').allTextContents(), ['DawleyDefault', 'Harbor', 'Pine', 'Clay', 'Iris', 'Lagoon', 'Marigold', 'Plum', 'Sky'])
     assert.equal(await kept(), null)
     assert.equal(await themes.getByRole('radio', { checked: true }).getAttribute('id'), 'theme-dawley', 'the default')

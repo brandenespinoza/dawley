@@ -50,7 +50,7 @@ const pictures = new Map() // message id/index -> where the content of its pictu
 const stills = new Map() // the same for the opening pictures of videos, as { url, width, height, length }
 const sounds = new Map() // the same for what is known about sounds, as { title, artist, length, url }
 let newVersion = null // of the app itself, once it is downloaded
-let faces = new Map() // person -> their picture, { community, id }, on the screen that is shown
+let faces = new Map() // person -> their picture, { community, id }, and in a community their role, on the screen that is shown
 let mailbox = null
 let home = null
 let you = null
@@ -102,7 +102,7 @@ async function runRefresh() {
       faces = new Map(
         hasOwnScreen(community)
           ? [...waitingFaces(), ...[client.self, ...client.chats].map((p) => [p.key, p.picture])]
-          : (state.members || []).map((m) => [m.key, m.picture && { community, id: m.picture }])
+          : (state.members || []).map((m) => [m.key, { role: m.role, ...(m.picture && { community, id: m.picture }) }])
       )
       // Only the community that was asked for comes with all it takes to show it.
       if (state.status === 'ready' && !state.members) again = true
@@ -2414,10 +2414,10 @@ function loadContent(m, index) {
 
 const readContent = ({ chat, id }, index) => (chat ? app.chatReadImage({ key: chat, id, index }) : api.readImage({ id, index })).then(urlOf)
 
-// Somebody on the screen that is shown, with their picture. Someone who is gone has none.
+// Somebody on the screen that is shown, with their picture, and in a community the border of their role. Someone who is gone has neither.
 function face(name, key) {
-  const { community, id } = faces.get(key) || {}
-  return avatar(name, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)))
+  const { community, id, role } = faces.get(key) || {}
+  return avatar(name, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)), role)
 }
 
 // A community, with its icon.

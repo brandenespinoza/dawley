@@ -337,6 +337,11 @@
   --ring: #67b0f9;
 }
 
+/* These have a dark list of rooms in light too, so what stands out there has the color from dark. */
+[data-theme='harbor'] .sidebar { --mark: #7fb6ef; }
+[data-theme='pine'] .sidebar { --mark: #73ca99; }
+[data-theme='plum'] .sidebar { --mark: #ea9ed1; }
+
 /* A community without an icon has its theme's color behind its initials, in light and dark. */
 [data-tile='dawley'] { --tile: #900d2a; --tile-foreground: #fafafa; --tile-list: #fafafa; --tile-second: #0a0a0a; }
 [data-tile='harbor'] { --tile: #174276; --tile-foreground: #f8fafd; --tile-list: #102e52; --tile-second: #e6ac3d; }

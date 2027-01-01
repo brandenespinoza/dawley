@@ -98,6 +98,7 @@ async function main() {
     await choose(() => button('Add your picture').click(), await png('me.png', '#345995', '#f4d6c0'))
     await dialog.getByRole('button', { name: 'Save' }).click()
     await page.locator('.me .avatar img').waitFor()
+    assert.equal(await page.locator('.me .avatar .rank.owner').count(), 1, 'the border of a role stays around a picture')
 
     // Somebody else's, which the owner removes.
     await page.locator('.members-button').click()
@@ -131,6 +132,7 @@ async function main() {
     await page.locator('.members-button').click()
     await page.locator('.members li', { hasText: 'Max Quick' }).locator('img').waitFor()
     await page.locator('.message', { hasText: 'Lunch?' }).locator('.avatar img').waitFor()
+    assert.equal(await page.locator('.message', { hasText: 'Lunch?' }).locator('.rank').count(), 0, 'a member has no border')
     await shot('3-members')
     await page.locator('.conversation').getByRole('button', { name: 'Soup' }).or(page.locator('.conversation').getByLabel('Soup')).first().click()
     await page.getByRole('button', { name: 'Show votes' }).click()

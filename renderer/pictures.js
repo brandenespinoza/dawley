@@ -17,21 +17,45 @@ export const urlOf = ({ type, data }) => {
 
 // A person or community: the picture, or the initials while there is none. `load` gets the picture,
 // and `id` tells it apart from all others.
-export function avatar(name, id, load) {
+// `role` puts the border of an owner, admin or mod around it.
+export function avatar(name, id, load, role) {
   const initials = name.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()
   const plain = h('span', {}, initials)
   const el = h('span', { class: 'avatar', 'aria-hidden': 'true' }, plain)
+  if (BORDERS[role]) el.append(border(role))
   if (id) fillPicture(el, id, load, plain)
   return el
 }
 
+// The borders have one color and differ in shape: a crown on top, a point on each side, and a shield
+// below. The face is a circle with a radius of 16 around 0.
+const BORDERS = {
+  owner: ['M17.5 0A17.5 17.5 0 1 1-17.5 0A17.5 17.5 0 1 1 17.5 0Z', 'M-6.5-16.5L-8.5-24.5L-3.7-21L0-26.5L3.7-21L8.5-24.5L6.5-16.5Z'],
+  admin: ['M17.5 0A17.5 17.5 0 1 1-17.5 0A17.5 17.5 0 1 1 17.5 0Z', 'M0-22.5L3.8-17.5L0-12.5L-3.8-17.5ZM0 22.5L3.8 17.5L0 12.5L-3.8 17.5ZM22.5 0L17.5 3.8L12.5 0L17.5-3.8ZM-22.5 0L-17.5 3.8L-12.5 0L-17.5-3.8Z'],
+  mod: ['M8.4 15.4A17.5 17.5 0 1 0-8.4 15.4', 'M0 11.5L6.3 13.6V18.3C6.3 22 3.6 24.3 0 26C-3.6 24.3-6.3 22-6.3 18.3V13.6Z']
+}
+
+function border(role) {
+  const NS = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(NS, 'svg')
+  svg.setAttribute('viewBox', '-24 -24 48 48')
+  svg.setAttribute('class', 'rank ' + role)
+  for (const d of BORDERS[role]) {
+    const path = document.createElementNS(NS, 'path')
+    path.setAttribute('d', d)
+    svg.append(path)
+  }
+  return svg
+}
+
 // Puts a picture into `el` once it is there, and `other` if it cannot be shown.
 export function fillPicture(el, id, load, other = '') {
+  const put = (child) => el.replaceChildren(child, ...el.querySelectorAll('.rank'))
   const show = (url) => {
-    const img = h('img', { alt: '', draggable: false, onerror: () => (el.classList.remove('pictured'), el.replaceChildren(other)) })
+    const img = h('img', { alt: '', draggable: false, onerror: () => (el.classList.remove('pictured'), put(other)) })
     img.src = url
     el.classList.add('pictured')
-    el.replaceChildren(img)
+    put(img)
   }
   const get = () => {
     if (!urls.has(id)) {

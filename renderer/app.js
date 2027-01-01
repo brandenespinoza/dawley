@@ -7,7 +7,7 @@ import { arrange } from './arrange.js'
 import { editable, editText, redraw } from './editable.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
-import { THEMES, themeOf } from './themes.js'
+import { DEFAULT, THEMES, themeOf } from './themes.js'
 import { tagger, offerPeople } from './mentions.js'
 import { linkCard, linkDraft } from './links.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
@@ -347,7 +347,7 @@ drawDark()
 function themeIn(c) {
   const key = 'theme/' + c.id
   if (c.status === 'ready' && !c.locked) localStorage.setItem(key, themeOf(c))
-  return themeOf({ key: c.key, theme: c.status === 'ready' && !c.locked ? c.theme : localStorage.getItem(key) })
+  return themeOf({ theme: c.status === 'ready' && !c.locked ? c.theme : localStorage.getItem(key) })
 }
 
 // The colors of the community on screen. It is set on the whole page, because windows and menus are
@@ -936,7 +936,7 @@ async function drawPerson(box, { key, name: known, back, isOpen, settings }, clo
   const shared = isMe ? [] : about.shared
   const found = shared.map((c) => client.communities.find((o) => o.id === c.id)).filter(Boolean)
   const actions = member ? memberActions(member) : []
-  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label), settings && settings.drawn])
+  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon, c.theme]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label), settings && settings.drawn])
   const old = box.querySelector('.person')
   const place = community + '/' + key + (settings ? '/settings' : '')
   const isSame = old && old.dataset.key === place
@@ -1462,7 +1462,8 @@ function themePicker() {
     'button',
     { type: 'button', role: 'radio', id: 'theme-' + id, 'aria-checked': String(id === chosen), tabIndex: id === chosen ? 0 : -1, onclick: () => id !== themeOf(state) && attempt(api.setTheme({ theme: id })) },
     h('span', { class: 'swatch', 'data-tile': id }),
-    THEMES[id]
+    THEMES[id],
+    id === DEFAULT && h('small', {}, 'Default')
   ))
   const onkeydown = (event) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]

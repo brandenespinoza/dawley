@@ -1,5 +1,5 @@
-/* The color themes. Dawley's own pages have Basecoat's black, white and gray with crimson. A community has
-   one of the nine others, see themes.js. What is not set here is the same in all of them. */
+/* The color themes. The first one, Dawley, is Basecoat's black, white and gray with crimson. Dawley's own
+   pages have it, and every community that did not choose another one, see themes.js. What is not set here is the same in all of them. */
 
 :root {
   --primary: #900d2a;
@@ -337,46 +337,8 @@
   --ring: #67b0f9;
 }
 
-[data-theme='graphite'] {
-  --primary: #2d333d;
-  --primary-foreground: #f8fafe;
-  --second: #69d6aa;
-  --second-foreground: #071a13;
-  --background: #fdfdfe;
-  --card: #ffffff;
-  --muted: #edf0f5;
-  --foreground: #1b1d20;
-  --muted-foreground: #5d6166;
-  --border: #dde0e5;
-  --input: #c7cbd1;
-  --sidebar: #1b1f27;
-  --sidebar-accent: #383d47;
-  --sidebar-foreground: #eef2f9;
-  --link: #2d333d;
-  --mark: #2d333d;
-  --ring: #2d333d;
-}
-.dark[data-theme='graphite'] {
-  --primary: #dadee5;
-  --primary-foreground: #0e1624;
-  --second: #69d6aa;
-  --second-foreground: #071a13;
-  --background: #111316;
-  --card: #1a1c1f;
-  --muted: #25282c;
-  --foreground: #f0f2f4;
-  --muted-foreground: #a8abaf;
-  --border: #303337;
-  --input: #4a4d52;
-  --sidebar: #1d1f24;
-  --sidebar-accent: #32363b;
-  --sidebar-foreground: #edeef0;
-  --link: #dadee5;
-  --mark: #dadee5;
-  --ring: #dadee5;
-}
-
 /* A community without an icon has its theme's color behind its initials, in light and dark. */
+[data-tile='dawley'] { --tile: #900d2a; --tile-foreground: #fafafa; --tile-list: #fafafa; --tile-second: #0a0a0a; }
 [data-tile='harbor'] { --tile: #174276; --tile-foreground: #f8fafd; --tile-list: #102e52; --tile-second: #e6ac3d; }
 [data-tile='pine'] { --tile: #175437; --tile-foreground: #fbfaf6; --tile-list: #123c27; --tile-second: #e38d3d; }
 [data-tile='clay'] { --tile: #a24d22; --tile-foreground: #fdf9f7; --tile-list: #fff1e3; --tile-second: #286f73; }
@@ -385,4 +347,3 @@
 [data-tile='marigold'] { --tile: #f7b828; --tile-foreground: #1d1506; --tile-list: #fbf4e4; --tile-second: #453829; }
 [data-tile='plum'] { --tile: #67235b; --tile-foreground: #fdf9fb; --tile-list: #48183f; --tile-second: #f290a0; }
 [data-tile='sky'] { --tile: #1767d1; --tile-foreground: #f8fafe; --tile-list: #f1f5f9; --tile-second: #1767d1; }
-[data-tile='graphite'] { --tile: #2d333d; --tile-foreground: #f8fafe; --tile-list: #1b1f27; --tile-second: #69d6aa; }

@@ -213,7 +213,8 @@ button.home-card:hover { background: var(--muted); }
 .avatar { display: inline-grid; flex: none; font-size: 13px; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .themes { display: grid; width: 100%; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.themes button { display: grid; gap: 4px; min-width: 0; padding: 4px; border: 0; border-radius: var(--radius-md); background: none; font-size: 12px; text-align: center; }
+.themes button { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 4px; border: 0; border-radius: var(--radius-md); background: none; font-size: 12px; text-align: center; }
+.themes small { margin-top: -5px; font-size: 11px; font-weight: 400; }
 .themes button:hover { background: var(--muted); }
 .themes [aria-checked='true'] { font-weight: 600; }
 .swatch { display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--tile-list); }
@@ -221,7 +222,7 @@ button.home-card:hover { background: var(--muted); }
 .swatch::after { background: var(--tile-second); }
 [aria-checked='true'] > .swatch { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--mark); }
 /* A community is a square with its theme's color, a person is round and gray. */
-.sidebar .avatar:not(.emblem) > span { background: var(--inset); }
+.sidebar .avatar:not(.emblem) > span { background: color-mix(in srgb, currentcolor 12%, transparent); }
 .emblem, .emblem::after { border-radius: var(--radius-md); }
 .avatar.emblem > span { background: var(--tile, var(--muted)); color: var(--tile-foreground, inherit); font-weight: 500; }
 .emblem::after { border: 0; }
@@ -276,6 +277,7 @@ button.home-card:hover { background: var(--muted); }
 .message-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; position: relative; min-width: 0; max-width: min(540px, 100% - 180px); flex: none; }
 .right .message-body { align-items: flex-end; }
 .message-body > .byline { padding: 0 12px; }
+.message-body > .byline strong { color: var(--muted-foreground); font-size: 12px; }
 .post .message-body > .byline, .post .stamp { padding: 0; }
 .post .message-body > .byline strong { color: inherit; font-size: inherit; }
 .post .message-body { flex: 1; max-width: none; }
@@ -390,12 +392,9 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
   .unread-line { margin-inline: 12px; }
   .message .avatar { width: 32px; height: 32px; }
   .message-body { max-width: 88%; }
-  .message-body > .byline { padding: 0 12px; }
-.message-body > .byline strong { color: var(--muted-foreground); font-size: 12px; }
-.post .stamp { padding: 0; }
-.post .message-body { max-width: none; }
+  .post .message-body { max-width: none; }
   /* Small, and out of the way while hidden, so that the message above can still be pointed at. */
-  .message-tools, .right .message-tools { top: auto; bottom: calc(100% - 14px); left: auto; right: 0; pointer-events: none; }
+  .message-tools, .right .message-tools { top: auto; bottom: calc(100% - 5px); left: auto; right: 0; pointer-events: none; }
   /* Beside a short bubble on the left they begin where it begins, or they would not fit. */
   .message:not(.right) .message-tools { right: min(0px, 100% - var(--tools, 126px)); }
   .message:hover .message-tools, .message:has(:focus-visible) .message-tools { pointer-events: auto; }

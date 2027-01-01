@@ -1,10 +1,8 @@
-// The color themes that a community can have. Their colors are in themes.css, and the rules for who can
-// change it in lib/rules.js. Crimson is not one of them, since Dawley's own pages have it.
+// The color themes that a community can have, with the one for those that did not choose first. Their
+// colors are in themes.css, and the rules for who can change it in lib/rules.js.
 
-export const THEMES = { harbor: 'Harbor', pine: 'Pine', clay: 'Clay', iris: 'Iris', lagoon: 'Lagoon', marigold: 'Marigold', plum: 'Plum', sky: 'Sky', graphite: 'Graphite' }
+export const DEFAULT = 'dawley' // also on Dawley's own pages
+export const THEMES = { [DEFAULT]: 'Dawley', harbor: 'Harbor', pine: 'Pine', clay: 'Clay', iris: 'Iris', lagoon: 'Lagoon', marigold: 'Marigold', plum: 'Plum', sky: 'Sky' }
 
-// Until somebody chooses one, a community has the theme that its key leads to, the same on every device.
-export function themeOf({ theme, key }) {
-  const ids = Object.keys(THEMES)
-  return Object.hasOwn(THEMES, theme || '') ? theme : ids[parseInt(key.slice(0, 8), 16) % ids.length]
-}
+// A later version can have themes that this one does not know.
+export const themeOf = ({ theme }) => (Object.hasOwn(THEMES, theme || '') ? theme : DEFAULT)

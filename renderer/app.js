@@ -1901,12 +1901,17 @@ function messageView(where) {
     let { messages, more } = found
     const { room = state.rooms.find((r) => r.id === at.room) } = found
     const known = new Set(open && open.messages.map((m) => m.id))
-    const added = open ? messages.filter((m) => !known.has(m.id)).length : 0
-    // New messages must not push out the oldest ones while somebody reads there.
-    if (added && more && open.limit === limit && !isAtEnd()) {
-      limit += added
-      ;({ messages, more } = await talk.messages({ ...at, limit }))
-      if (isLeft()) return
+    const countAdded = () => (open ? messages.filter((m) => !known.has(m.id)).length : 0)
+    let added = countAdded()
+    // New messages must not push out the oldest ones while somebody reads there, nor the line above the
+    // first new one. Even more can arrive while this asks again.
+    if (added && open.limit === limit && !isAtEnd()) {
+      for (let extra = 0; more && extra < added; added = countAdded()) {
+        limit += added - extra
+        extra = added
+        ;({ messages, more } = await talk.messages({ ...at, limit }))
+        if (isLeft()) return
+      }
     }
     if (changed) {
       line = found.firstNew

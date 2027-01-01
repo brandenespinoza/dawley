@@ -15,17 +15,16 @@ const CLIENT = new Set([
   'state', 'create', 'join', 'link', 'recover', 'leave', 'deleteCommunity', 'forget', 'signOut', 'block', 'setProfile',
   'setPicture', 'setBio', 'person', 'recoveryPhrase', 'confirmPhrase', 'chat', 'forward', 'chatSend', 'chatEdit', 'chatRemove',
   'chatReact', 'chatAccept', 'chatDecline', 'chatBlock', 'chatClear', 'chatRead', 'chatFile',
-  'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setPreviews', 'setRequests', 'setTakes', 'setMute', 'markAllRead'
+  'chatSaveFile', 'chatReadImage', 'chatReadPreview', 'linkPreview', 'setRequests', 'setTakes', 'setMute', 'markAllRead'
 ])
 const COMMUNITY = new Set([
   'messages', 'message', 'search', 'markRead', 'markMentions', 'send', 'forward', 'edit', 'remove', 'react', 'createPoll',
-  'vote', 'closePoll', 'addOption', 'deleteOption', 'polls', 'pollVoters', 'pin', 'createRoom',
+  'vote', 'closePoll', 'addOption', 'deleteOption', 'pollVoters', 'pin', 'createRoom',
   'editRoom', 'countOlder', 'deleteRoom', 'setCommunity', 'setIcon', 'picture', 'setRole',
   'transferOwnership', 'removeMember', 'removePicture', 'unban', 'deleteAll', 'countPosts',
   'createInvite', 'editInvite', 'deleteInvite', 'setInvites', 'countInvites', 'createLinkCode',
   'report', 'countReviewers', 'dismissReports', 'cancelLinkCode', 'saveFile', 'readImage', 'readStill', 'readPreview',
-  'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'addSection', 'renameSection', 'moveSection',
-  'deleteSection'
+  'setCopies', 'seenCopiesFull', 'shared', 'setBanner', 'moveRoom'
 ])
 
 const client = new Client(dir, { ...options, deviceName })

@@ -65,12 +65,16 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
   await at(owner).setRole({ key: own(ana), role: 'admin' })
   await at(owner).setRole({ key: own(ben), role: 'mod' })
   await agree(...all)
-  const section = await at(ana).addSection({ name: 'Town' })
+  // Versions before 0.4.2 list rooms in sections. For them, that stays when a newer one changes the room.
+  const [older, newer] = at(ana).addSection ? [ana, owner] : [owner, ana]
+  const section = at(older).addSection ? await at(older).addSection({ name: 'Town' }) : null
   await agree(...all)
-  const room = await at(owner).createRoom({ kind: 'room', name: 'General', section })
+  const room = await at(older).createRoom({ kind: 'room', name: 'Lobby', section })
   const news = await at(ana).createRoom({ kind: 'channel', name: 'News', about: 'What is new' })
   await at(owner).setIcon({ picture: image('icon', 50000) })
   await agree(...all)
+  await at(newer).editRoom({ id: room, name: 'General' })
+  await at(newer).moveRoom({ id: news, before: room })
   await at(ana).setCommunity({ name: 'Village' })
   await at(ana).setBanner({ picture: image('banner') })
   await ana.setPicture({ picture: image('ana') })
@@ -80,8 +84,10 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
     const s = await p.state()
     const [ofAna, ofBen, ofCleo] = await Promise.all([ana, ben, cleo].map((x) => member(p, own(x))))
     return (
-      s.community === 'Village' && s.sections[0].name === 'Town' && s.rooms.length === 2 &&
-      s.rooms.find((r) => r.id === room).section === section &&
+      s.community === 'Village' && s.rooms.length === 2 && s.rooms.find((r) => r.id === room).name === 'General' &&
+      (s.sections
+        ? s.sections[0].name === 'Town' && s.rooms.find((r) => r.id === room).section === section
+        : s.rooms.find((r) => r.id === news).place === 0) &&
       s.rooms.find((r) => r.id === news).about === 'What is new' &&
       (await data(p, s.icon)) === image('icon', 50000).data && (await data(p, s.banner)) === image('banner').data &&
       ofAna.role === 'admin' && (await data(p, ofAna.picture)) === image('ana').data &&
@@ -90,13 +96,13 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
     )
   }, 'everyone sees the same community')
 
-  // Posts, files, comments and polls.
+  // Posts, files, reactions and polls.
   const hello = await at(owner).send({ room, text: 'hello', files: [photo] })
   await agree(...all)
   const answer = await at(ana).send({ room, text: 'hi', reply: hello, files: [photo] })
   const post = await at(ana).send({ room: news, text: 'post' })
   await agree(...all)
-  await at(ben).send({ room: news, parent: post, text: 'comment' })
+  await at(ben).react({ id: post, emoji: '🎉', on: true })
   await at(cleo).react({ id: hello, emoji: '👍', on: true })
   await at(owner).edit({ id: hello, text: 'hello all' })
   await at(ben).pin({ id: hello, on: true })
@@ -123,10 +129,20 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
     return (
       first.text === 'hello all' && first.reactions[0].emoji === '👍' && second.reply.text === 'hello all' &&
       (await p.state()).rooms.find((r) => r.id === room).pin.id === hello &&
-      (await texts(p, news, post)).join() === 'comment' &&
+      (await p.message(post)).reactions[0]?.emoji === '🎉' &&
       results.every((poll) => poll.question === 'Lunch?' && poll.options.map((o) => o.text + o.votes).join() === 'Soup1,Rice0,Cake1')
     )
   }, 'everyone reads the same posts and polls')
+  if (!oldForwards && rules.LEVEL >= 5) {
+    // Something added to a forward is a reply to it for whoever has 0.4.1.
+    await until(async () => rules.levelOf(await at(newer)._meta()) === LEVEL, 'the new rules apply')
+    const passed = await at(newer).forward({ id: hello, room: news, text: 'see this' })
+    await everyone(async (p) => {
+      const shown = (await p.messages({ room: news })).messages
+      const last = shown.at(-1)
+      return last.id === passed && (last.carried ? last.carried.text === 'hello all' : last.reply?.text === 'hello all' && shown.at(-2).forward.name === 'owner')
+    }, 'everyone sees both parts')
+  }
   for (const p of all) {
     for (const id of [hello, answer]) t.is((await at(p).readImage({ id, index: 0 })).data, bytes, 'everyone can open the files')
   }

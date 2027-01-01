@@ -7,7 +7,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom } = require('./helpers')
+const { inviteFrom, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -50,9 +50,7 @@ async function main() {
     await owner.getByRole('button', { name: 'Create community' }).click()
 
     for (const [kind, name] of [['channel', 'Announcements'], ['room', 'General']]) {
-      await owner.getByRole('button', { name: `New ${kind}` }).click()
-      await owner.locator('dialog').getByLabel('Name', { exact: true }).fill(name)
-      await owner.locator('dialog').getByRole('button', { name: 'Create' }).click()
+      await addRoom(owner, name, kind)
       await owner.locator('.room-title h1', { hasText: name }).waitFor()
     }
     await say(owner, 'Welcome! Say hello **here** or read https://docs.pears.com.')
@@ -83,7 +81,7 @@ async function main() {
     await ana.getByRole('button', { name: 'Join' }).click()
     await ana.locator('.row', { hasText: 'General' }).click()
     await say(ana, 'Hi all, glad to be here')
-    assert.equal(await ana.getByRole('button', { name: 'New room' }).count(), 0)
+    assert.equal(await ana.getByRole('button', { name: 'Add a room or channel' }).count(), 0)
 
     // Save the recovery phrase, after getting the check wrong once.
     await ana.getByRole('button', { name: 'Save your recovery phrase' }).click()
@@ -124,16 +122,16 @@ async function main() {
     await owner.keyboard.press('Enter')
     await ana.locator('.picture img').waitFor()
 
-    // A channel post with a comment that a new moderator deletes.
+    // A channel post, which members can only react to.
     await owner.locator('.row', { hasText: 'Announcements' }).click()
     await say(owner, 'Version one is out')
     await ana.locator('.row', { hasText: 'Announcements' }).click()
     await ana.getByText('Only admins post in this channel.').waitFor()
-    await ana.getByRole('button', { name: 'Comment', exact: true }).click()
-    await say(ana, 'Congratulations', '.comments')
-    await shot(ana, '3-comments')
-    await owner.getByRole('button', { name: '1 comment' }).click()
-    await owner.locator('.comments .text', { hasText: 'Congratulations' }).waitFor()
+    await ana.locator('.message', { hasText: 'Version one' }).hover()
+    await ana.getByRole('button', { name: 'React' }).click()
+    await ana.getByRole('menuitem').first().click()
+    await shot(ana, '3-channel')
+    await owner.locator('.message', { hasText: 'Version one' }).locator('.reaction').waitFor()
 
     await owner.getByRole('button', { name: /member/ }).click()
     await owner.getByRole('button', { name: 'Manage Ana Ruiz' }).click()
@@ -181,7 +179,7 @@ async function main() {
 
     // Ana links a second device, which has her name and role, then loses the first one.
     await mod.locator('.me').click()
-    await mod.getByRole('menuitem', { name: 'Your devices' }).click()
+    await mod.locator('#you-devices').click()
     await mod.getByRole('button', { name: 'Link a device' }).click()
     const code = await mod.locator('dialog textarea').inputValue()
     await ben.getByRole('button', { name: 'Link this device' }).click()

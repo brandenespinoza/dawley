@@ -125,7 +125,7 @@ export function newPoll({ isPicture, create }) {
     until.hidden = limit.value !== 'custom'
   }
 
-  const more = h('button', { type: 'button', class: 'button quiet', onclick: () => addOption() })
+  const more = h('button', { type: 'button', class: 'button quiet small', onclick: () => addOption() })
   const media = filePicker('Attach a picture or file')
   const explanationMedia = filePicker('Attach a picture or file')
   const multiple = check('Allow multiple answers', { onchange: settle })
@@ -343,7 +343,7 @@ async function showVotes(m, api, attempt, face) {
 export const endPoll = (m, api) =>
   dialog({
     title: 'End this poll?',
-    body: [h('p', {}, 'Nobody can vote any more, and everyone sees the results. This cannot be undone.')],
+    body: [h('p', {}, 'Nobody can vote any more. This can’t be undone.')],
     action: 'End poll',
     submit: () => api.closePoll({ id: m.id })
   })

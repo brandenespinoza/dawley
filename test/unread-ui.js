@@ -79,8 +79,8 @@ async function main() {
     await count('General', 0)
 
     // Another place, with fewer new messages than fit.
-    const news = await home.createRoom({ kind: 'channel', name: 'News', comments: true })
-    const first = await say(news, 'Water is off on Monday')
+    const news = await home.createRoom({ kind: 'channel', name: 'News' })
+    await say(news, 'Water is off on Monday')
     await count('News', 1)
     await go('News')
     await message('Water is off on Monday').waitFor()
@@ -156,7 +156,7 @@ async function main() {
     assert.equal(await line.count(), 0, 'nothing is new')
     await until(isAtEnd, 'it opens at the newest message')
 
-    // Pictures that load later do not push the line away. A comment is not counted, and gets no line.
+    // Pictures that load later do not push the line away.
     await go('News')
     await message('Water is off on Monday').waitFor()
     await go('General')
@@ -166,7 +166,6 @@ async function main() {
       return { path: path.join(dir, name), name, type: 'image/png' }
     })
     for (const file of files) await home.send({ room: news, text: 'This is ' + file.name, files: [file] })
-    await home.send({ room: news, parent: first, text: 'A comment' })
     await count('News', 4)
     await go('News')
     await until(async () => (await page.locator('.message .picture img').count()) === 4, 'the pictures load')

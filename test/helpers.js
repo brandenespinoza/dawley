@@ -7,6 +7,7 @@ const createTestnet = require('hyperdht/testnet')
 const Account = require('../lib/account')
 const Client = require('../lib/client')
 const Community = require('../lib/community')
+const box = require('../lib/crypto')
 const identity = require('../lib/identity')
 const rules = require('../lib/rules')
 const checkRules = require('./same-rules')
@@ -151,8 +152,18 @@ async function until(check, what = 'condition', ms = 30000) {
   throw new Error('Timed out waiting for: ' + what + (last ? ' (' + last.message + ')' : ''))
 }
 
-const texts = async (peer, room, parent) =>
-  (await peer.messages({ room, parent })).messages.map((m) => m.text)
+const pollsIn = async (peer, room) => (await peer.messages({ room })).messages.filter((m) => m.poll)
+// In the app's window, as an admin.
+async function addRoom(page, name, kind = 'room') {
+  await page.getByRole('button', { name: 'Add a room or channel' }).click()
+  const box = page.locator('.adding')
+  if (kind === 'channel') await box.getByRole('button', { name: 'Channel' }).click()
+  await box.getByLabel('Name', { exact: true }).fill(name)
+  await box.getByRole('button', { name: 'Save' }).click()
+  await box.waitFor({ state: 'detached' }) // typing goes nowhere before that
+}
+const texts = async (peer, room) =>
+  (await peer.messages({ room })).messages.map((m) => m.text)
 
 // Appends an operation without going through the app's own checks, as a modified app could.
 const forge = (peer, op) => peer.base.append(rules.encode(op))
@@ -269,4 +280,28 @@ async function copyFiles(app, files) {
 // taken, and not sent again over the same connection.
 const met = (p, other) => until(() => p.chats._shared(other.account.member).length > 0, 'they have met')
 
-module.exports = { copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced, met }
+// Up to version 0.4.1, members could comment on the posts in a channel. The rules still accept that, and
+// the app has nothing for it any more. So these write and read like such a version.
+async function oldChannel(p, name = 'News') {
+  const id = box.randomId()
+  await p._appendSealed({ t: 'room', id, kind: 'channel', comments: true, keep: null, ts: p.now() }, { name, about: '' })
+  await until(async () => (await p._get(rules.keys.room(id))) !== null, 'the channel')
+  return id
+}
+async function comment(p, { room, parent, text, files = [], mentions = [] }) {
+  const id = box.randomId()
+  const uploaded = []
+  for (const file of files) uploaded.push(await p._upload(file))
+  const op = { t: 'message', id, room, parent, ts: p.now() }
+  if (files.length) op.files = uploaded.map(({ start, count }) => ({ start, count }))
+  await p._appendSealed(op, { text, mentions, files: uploaded })
+  await p._expect(rules.keys.id(id), (v) => v !== null, 'You cannot comment here')
+  return id
+}
+async function comments(p, post) {
+  const out = []
+  for (const m of await p._list('msg/' + post + '/')) out.push(m.removed ? 'removed' : (await p._open(m)).text)
+  return out
+}
+
+module.exports = { addRoom, pollsIn, oldChannel, comment, comments, copyFiles, silence, inviteFrom, record, copyInvite, setup, person, until, texts, forge, synced, met }

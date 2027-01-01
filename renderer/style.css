@@ -69,7 +69,8 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 .button.wide { margin: 4px 20px 8px; }
 .button.small { padding: 5px 12px; border-radius: 9px; font-size: 13.5px; }
 .icon-button { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--soft); flex: none; }
-.icon-button:hover { background: var(--hover); color: var(--ink); }
+.icon-button:hover, .icon-button[aria-expanded='true'] { background: var(--hover); color: var(--ink); }
+.dots { stroke-width: 3.2; }
 
 /* Forms and dialogs */
 .field { display: grid; gap: 4px; }
@@ -85,22 +86,27 @@ textarea[name] { width: 100%; padding: 10px 13px; border: 1px solid var(--edge);
 .choice span { display: grid; gap: 2px; }
 .targets { display: grid; gap: 2px; min-width: 0; max-height: 34vh; margin: 0; padding: 0; overflow-y: auto; border: 0; }
 .targets legend { padding: 0 0 4px; color: var(--soft); font-size: 13px; font-weight: 600; }
-.choice.target { min-height: 48px; padding: 6px 12px; border-color: transparent; }
-.choice.target:hover { background: var(--hover); }
-.choice.target:has(:checked) { border-color: var(--accent); }
-.choice.target > svg { flex: none; color: var(--soft); }
-.choice.target > span:last-child { overflow-wrap: anywhere; }
+.target { display: flex; gap: 12px; align-items: center; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 12px; background: none; text-align: left; }
+.target:hover { background: var(--hover); }
+.target > svg { flex: none; color: var(--soft); }
+.target > span:last-child { overflow-wrap: anywhere; }
 .form-error { color: var(--danger); font-size: 13.5px; }
 .form-error:empty { display: none; }
 form { display: grid; gap: 14px; }
 a.button { display: inline-block; text-decoration: none; }
 form > .button { justify-self: start; }
-dialog { width: min(440px, 92vw); padding: 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--raised); color: var(--ink); box-shadow: 0 16px 48px rgb(20 12 8 / 22%); }
+dialog { width: min(440px, 92vw); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--raised); color: var(--ink); box-shadow: 0 16px 48px rgb(20 12 8 / 22%); }
 dialog::backdrop { background: rgb(20 14 10 / 45%); }
 dialog h2 { font-size: 18px; letter-spacing: -0.02em; }
+/* Only the middle scrolls, so that the title and the buttons stay in view. */
+dialog > form { display: flex; flex-direction: column; gap: 14px; max-height: min(88vh, 900px); padding: 24px 0; }
+dialog > form > * { flex: none; margin: 0; padding: 0 24px; }
+dialog > form > .dialog-body { flex: 0 1 auto; display: grid; align-content: start; gap: 14px; min-height: 0; margin: -4px 0; padding: 4px 24px; overflow-y: auto; }
+.dialog-body > * { min-width: 0; }
+.dialog-body > .members { margin: 0 -8px; padding: 0; overflow: visible; }
 dialog p { color: var(--soft); }
 dialog p a { color: var(--accent-text); }
-dialog form > button { justify-self: start; }
+.dialog-body > button { justify-self: start; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
 .welcome { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: center; align-content: center; min-height: 100%; padding: 32px; }
@@ -155,6 +161,7 @@ dialog form > button { justify-self: start; }
 .exposed { display: grid; gap: 8px; justify-items: start; margin: 12px 20px; padding: 14px; border-radius: 14px; background: var(--fill); font-size: 14px; }
 .exposed p { color: var(--soft); }
 .note { margin: 10px 20px; font-size: 13.5px; color: var(--soft); }
+.first-message { margin: 0 10px; }
 
 /* Home */
 .home-list .avatar { width: 20px; height: 20px; margin: 0 -1px 0 -2px; border-radius: 6px; font-size: 9px; }
@@ -191,10 +198,31 @@ button.home-card:hover { border-color: var(--edge); }
 .community-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 38px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; text-align: left; }
 .community-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .community-name:hover { background: var(--hover); }
+.community { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.community .community-name { width: 100%; }
+.members-button { min-height: 26px; margin-top: -3px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-size: 13.5px; }
+.members-button:hover, .members-button[aria-expanded='true'] { background: var(--fill); }
+@media (hover: none) { .members-button { min-height: 42px; } }
 .search { position: relative; display: block; }
 .search svg { position: absolute; top: 12px; left: 13px; width: 17px; height: 17px; color: var(--soft); pointer-events: none; }
 .search input { padding-right: 8px; padding-left: 38px; }
-.sidebar-body { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+.sidebar-body.arranging { cursor: grabbing; }
+.sidebar-body [data-movable] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* While a row is dragged, the others make way, so the gap is where it will be. */
+.arranging .room-row { transition: transform 0.15s; }
+.sidebar-body .room-row.dragged { position: relative; z-index: 1; background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgb(20 12 8 / 25%); transition: none; }
+.sidebar-list { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.sidebar-body { position: relative; flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+.sidebar-list .sidebar-body { flex: 0 1 auto; padding-top: 6px; padding-bottom: 0; }
+/* It comes right after the last row, and stays in view when the rows need to scroll. */
+.add-room { flex: none; padding: 0 12px 12px; }
+.add-room strong { color: var(--soft); }
+.adding { position: relative; display: grid; gap: 5px; padding-top: 6px; }
+.adding small { padding: 0 11px; color: var(--soft); }
+.kinds { position: absolute; top: 11px; left: 5px; display: flex; }
+.kinds .icon-button { width: 29px; height: 30px; border-radius: 9px; }
+.kinds .icon-button[aria-pressed='true'] { background: var(--tint); color: var(--accent-text); }
+.kinds svg { width: 16px; height: 16px; }
 .section-title { display: flex; align-items: center; min-height: 34px; margin-top: 8px; padding-left: 10px; }
 .section-title h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--soft); }
 .empty { padding: 2px 10px 8px; font-size: 13.5px; color: var(--soft); }
@@ -225,6 +253,7 @@ button.home-card:hover { border-color: var(--edge); }
 .reports li { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .reports p { margin: 0; overflow-wrap: anywhere; }
 .report-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.me:hover, .me[aria-expanded='true'] { background: var(--line); }
 .report-notice:hover, .phrase-notice:hover, .copies-notice:hover, .update-notice:hover { background: var(--hover); }
 .me { display: flex; align-items: center; gap: 10px; margin: 0 12px 12px; padding: 10px; border: 0; border-radius: 14px; background: var(--fill); text-align: left; }
 .me-text, .member-text { display: grid; min-width: 0; flex: 1; line-height: 1.3; }
@@ -234,8 +263,6 @@ button.home-card:hover { border-color: var(--edge); }
 .avatar.pictured { background: none; }
 .avatar img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .settings .avatar { border-radius: 11px; }
-.icon-actions { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
-.icon-actions .button { white-space: nowrap; }
 .picture-preview { justify-self: center; width: 128px; height: 128px; }
 .picture-preview img { display: block; width: 100%; height: 100%; border-radius: 28%; object-fit: cover; }
 .picture-preview.round img { border-radius: 50%; }
@@ -251,14 +278,12 @@ button.home-card:hover { border-color: var(--edge); }
 .room-header h1 { flex: 1; font-size: 17px; line-height: 1.3; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-title { flex: 1; min-width: 0; }
 .room-title p { font-size: 13.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.keep { display: flex; align-items: center; gap: 4px; flex: none; padding: 0 4px; color: var(--soft); font-size: 13.5px; white-space: nowrap; }
+.keep { display: flex; align-items: center; gap: 4px; flex: none; min-height: 36px; padding: 0 8px; border: 0; border-radius: 11px; background: none; color: var(--soft); font-size: 13.5px; white-space: nowrap; }
 .keep svg { width: 17px; height: 17px; }
-.keep-fields { display: grid; gap: 8px; }
-.keep-row { display: flex; align-items: center; gap: 8px; padding-left: 24px; white-space: nowrap; }
+.keep:hover { background: var(--fill); }
+.keep-row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .keep-row input[type='number'] { width: 84px; }
 .keep-row select { width: auto; }
-.members-button { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 11px; background: none; font-weight: 500; white-space: nowrap; }
-.members-button:hover, .members-button[aria-expanded='true'] { background: var(--fill); }
 .pinned { display: flex; align-items: center; gap: 8px; padding: 4px 16px 4px 24px; border-bottom: 1px solid var(--line); color: var(--accent-text); }
 .pinned-text { flex: 1; min-width: 0; padding: 5px 0; border: 0; background: none; color: var(--ink); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -286,18 +311,21 @@ button.home-card:hover { border-color: var(--edge); }
 .message.flash { animation: flash 1.6s ease-out; border-radius: 18px; }
 @keyframes flash { from { background: var(--flash); box-shadow: 0 0 0 6px var(--flash); } }
 .message .face { align-self: flex-end; }
-.message.post { align-items: flex-start; margin-top: 16px; }
+/* Posts in a channel stand below each other, like on a notice board. */
+.message.post { align-items: flex-start; gap: 12px; max-width: 732px; margin-top: 16px; }
+.post + .post { padding-top: 16px; border-top: 1px solid var(--line); }
 .post .face { align-self: flex-start; }
 /* Only the last of several messages in a row has the picture. */
-.message:not(.post):has(+ .message.grouped) .face, .post.grouped .face { visibility: hidden; }
+.message:has(+ .message.grouped) .face { visibility: hidden; }
 .message-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; position: relative; min-width: 0; max-width: min(520px, 100% - 170px); justify-items: start; }
 .right .message-body { justify-items: end; }
-.post .message-body { max-width: min(680px, 100% - 170px); }
+.post .message-body { flex: 1; max-width: none; }
 /* What is inside has no color of its own, but one that goes with the bubble. The border shows where colors are forced. */
-.bubble { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; max-width: 100%; min-width: 0; padding: 7px 13px; border: 1px solid transparent; border-radius: 18px 18px 18px 5px; background: var(--bubble); --fill: var(--inset); --line: var(--inset); --raised: transparent; --hover: var(--inset); --edge: color-mix(in srgb, var(--ink) 38%, transparent); }
-.post .bubble { border-radius: 5px 18px 18px 18px; }
+.bubble, .plain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; max-width: 100%; min-width: 0; }
+.plain { width: 100%; }
+.bubble { padding: 7px 13px; border: 1px solid transparent; border-radius: 18px 18px 18px 5px; background: var(--bubble); --fill: var(--inset); --line: var(--inset); --raised: transparent; --hover: var(--inset); --edge: color-mix(in srgb, var(--ink) 38%, transparent); }
 .right .bubble { border-radius: 18px 18px 5px 18px; }
-.bubble > * { max-width: 100%; }
+:is(.bubble, .plain) > * { max-width: 100%; }
 .bubble :is(.file, .sound, .link-card) { background: var(--fill); }
 .bubble :is(.file, .sound, .link-card):not(:hover) { border-color: transparent; }
 .bubble > :is(.picture, .video) { max-width: none; margin: 0 -7px; }
@@ -335,6 +363,8 @@ button.home-card:hover { border-color: var(--edge); }
 .forwarded svg { flex: none; width: 15px; height: 15px; }
 .forwarded span { overflow-wrap: anywhere; }
 .forwarded strong { color: var(--ink); }
+.carried { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; max-width: 100%; padding: 8px 12px; border-radius: 12px; background: var(--fill); }
+.carried > * { max-width: 100%; }
 button.forwarded:hover span { text-decoration: underline; text-underline-offset: 2px; }
 
 .file { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 10px 16px 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); text-align: left; }
@@ -390,40 +420,29 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .reactions { display: flex; flex-wrap: wrap; gap: 5px; }
 .reaction { padding: 2px 10px; border: 1px solid transparent; border-radius: 14px; background: var(--fill); font-size: 13.5px; font-weight: 600; }
 .reaction.mine { border-color: var(--tint-line); background: var(--tint); }
-.comments-link { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 13px 0 10px; border: 0; border-radius: 16px; background: var(--fill); font-size: 13.5px; font-weight: 600; }
-.comments-link:hover { background: var(--line); }
-.comments-link svg { width: 17px; height: 17px; }
-.comments-link svg:last-child { margin: 0 -4px 0 -3px; transition: transform 0.12s; }
-.comments-link[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
-/* The comments on a post, one level in. The line shows what they belong to. */
-.comments { max-width: 680px; margin: 8px 24px 20px 82px; padding-left: 14px; border-left: 2px solid var(--line); container: messages / inline-size; }
-.comments .message { margin-inline: 0; }
-.comments .avatar { width: 32px; height: 32px; }
-.comments .day { margin-inline: 0; }
-.comments .older { margin: 0 0 6px; }
-.comments .blank { padding: 8px 0; text-align: left; }
-.comments-end { margin-top: 8px; }
-/* Beside the bubble, or over its upper edge where there is no room for that. */
+/* Beside the bubble, or over its upper edge where there is no room for that. In a post, beside the name. */
 .message-tools { position: absolute; z-index: 1; top: 0; left: calc(100% + 8px); display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); opacity: 0; }
 .right .message-tools { left: auto; right: calc(100% + 8px); }
+.post .message-tools { top: -6px; left: auto; right: 0; }
 .message:hover .message-tools, .message:has(:focus-visible) .message-tools { opacity: 1; }
 @container messages (max-width: 640px) {
   .message { margin-inline: 12px; }
   .unread-line { margin-inline: 12px; }
   .message .avatar { width: 32px; height: 32px; }
   .message-body { max-width: 88%; }
-  .post .message-body { max-width: 100%; }
-  .comments { margin: 6px 12px 16px 28px; padding-left: 10px; }
+  .post .message-body { max-width: none; }
   /* Small, and out of the way while hidden, so that the message above can still be pointed at. */
   .message-tools, .right .message-tools { top: auto; bottom: calc(100% - 14px); left: auto; right: 0; pointer-events: none; }
+  /* Beside a short bubble on the left they begin where it begins, or they would not fit. */
+  .message:not(.right) .message-tools { right: min(0px, 100% - var(--tools, 126px)); }
   .message:hover .message-tools, .message:has(:focus-visible) .message-tools { pointer-events: auto; }
   .message-tools .icon-button { width: 30px; height: 28px; }
+  .post .message-tools { bottom: auto; }
 }
 @media (hover: none) {
-  .message-tools { pointer-events: none; }
+  .message-tools { --tools: 174px; pointer-events: none; }
   .message:focus-within .message-tools { opacity: 1; pointer-events: auto; }
   .message-tools .icon-button { width: 42px; height: 42px; }
-  .comments-link, .comments :is(.older, .comments-end) { min-height: 42px; }
 }
 
 .composer { padding: 6px 20px 20px; }
@@ -433,11 +452,6 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .compose-bar .icon-button { width: 36px; height: 36px; }
 .compose-bar .send { width: 38px; height: 38px; margin-left: auto; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
 .compose-bar .send:hover { background: var(--accent-text); color: var(--surface); }
-/* Comments have less room, so everything stays on one line. */
-.comments .composer { padding: 12px 0 0; }
-.comments .compose-bar { flex-wrap: nowrap; align-items: flex-end; gap: 0; padding: 4px 4px 4px 9px; }
-.comments .composer textarea { flex: 1; width: 0; margin: 0; padding: 8px 5px; }
-.comments .compose-bar .send { margin-left: 4px; }
 .compose-context { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--fill); font-size: 13.5px; }
 .compose-context div { flex: 1; min-width: 0; display: grid; }
 .compose-context strong { color: var(--accent-text); }
@@ -492,9 +506,9 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .member-list .section-title { margin-top: 4px; padding-left: 20px; }
 .member-list .members { overflow: visible; padding: 0 12px; }
 .member-list strong { font-weight: 500; }
-.members { flex: 1; overflow-y: auto; margin: 0; padding: 8px; list-style: none; }
+.members { flex: 1; overflow-y: auto; margin: 0; padding: 8px 12px; list-style: none; }
 .settings { margin: 0; padding: 0 20px; list-style: none; }
-.settings li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.settings > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .settings label { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
 .copies { overflow-y: auto; }
 .copies > p { padding: 0 20px 4px; color: var(--soft); font-size: 14px; }
@@ -517,15 +531,15 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .switch::before { content: ''; display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); transition: transform 0.12s; }
 .switch:checked { background: var(--accent); }
 .switch:checked::before { transform: translateX(16px); }
-.bans { flex: none; max-height: 45%; overflow-y: auto; padding: 8px 8px 0; border-top: 1px solid var(--line); }
+.bans { flex: none; max-height: 45%; overflow-y: auto; padding: 8px 12px 0; border-top: 1px solid var(--line); }
 .bans .members { padding: 0 0 8px; }
-.bans li { flex-wrap: wrap; }
-.ban-actions { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; padding-left: 46px; }
+.bans .section-title, .bans .empty { padding-left: 8px; }
 .members li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; }
 
 .menu { position: fixed; z-index: 10; display: grid; min-width: 180px; padding: 6px; border: 1px solid var(--line); border-radius: 15px; background: var(--raised); box-shadow: 0 10px 32px rgb(20 12 8 / 18%); }
-.menu button { padding: 8px 12px; border: 0; border-radius: 10px; background: none; text-align: left; }
+.menu button { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; text-align: left; }
 .menu button:hover, .menu button:focus-visible { background: var(--hover); }
+.menu button svg { width: 15px; height: 15px; color: var(--soft); }
 .menu .danger-text { color: var(--danger); }
 .people { align-content: start; width: 260px; overflow-y: auto; overscroll-behavior: contain; }
 .people [role='option'] { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 10px; cursor: pointer; }
@@ -581,20 +595,62 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .own-picture:hover .avatar { opacity: 0.85; }
 .camera { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 34px; height: 34px; border: 3px solid var(--surface); border-radius: 50%; background: var(--strong); color: var(--strong-ink); }
 .camera svg { width: 16px; height: 16px; }
-/* As much room on the left as the pencil takes on the right, so that the text stays in the middle. */
-.editable { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; }
-.editable > :first-child:not(form) { min-width: 0; margin-left: 30px; }
-.editable > .icon-button { width: 28px; height: 28px; color: var(--soft); }
+.own-picture.wide { width: 100%; border-radius: 14px; }
+.own-picture.wide .banner { display: block; }
+.own-picture.wide .banner:empty { border: 1px dashed var(--edge); }
+.own-picture.wide .camera { right: 8px; bottom: 8px; }
+.settings .own-picture { flex: none; border-radius: 11px; }
+.settings .own-picture .avatar { width: 56px; height: 56px; font-size: 18px; }
+.settings .own-picture:not(.wide) .camera { right: -9px; bottom: -9px; width: 28px; height: 28px; }
+.settings .own-picture:not(.wide) .camera svg { width: 14px; height: 14px; }
+
+/* A text that can be changed where it is, see editable.js */
+.editable { display: flex; align-items: center; gap: 2px; width: 100%; min-width: 0; }
+.editable > :first-child:not(form) { min-width: 0; overflow-wrap: anywhere; }
+.editable > .icon-button { width: 28px; height: 28px; }
 .editable > .icon-button svg { width: 15px; height: 15px; }
-.editable.bio > .icon-button { align-self: flex-start; }
-.editable form { width: 100%; }
-.editable input:not([type='checkbox']), .editable textarea { display: block; width: 100%; max-height: 220px; text-align: center; }
-.editable.name input:not([type='checkbox']) { padding: 5px 10px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
-.editable textarea { font-size: 14.5px; }
-.editable-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; }
-.editable-actions small { flex: 1; text-align: left; }
-.editable-actions .icon-button { width: 30px; height: 30px; }
-.editable-actions [type='submit'] { background: var(--strong); color: var(--strong-ink); }
+.editable:is(.bio, .description) > .icon-button { align-self: flex-start; }
+/* As much room on the left as the pencil takes on the right, so that the text stays in the middle. */
+.person .editable { justify-content: center; }
+.person .editable > :first-child:not(form) { margin-left: 30px; }
+.editing { position: relative; display: block; flex: 1; width: 100%; min-width: 0; }
+.editing :is(input, textarea):is(*, :not([type='checkbox'])) { display: block; width: 100%; min-height: 40px; margin: 0; padding: 7px 72px 7px 11px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 14.5px; font-weight: inherit; line-height: 1.45; resize: none; }
+.editing.counting input:not([type='checkbox']) { padding-right: 132px; }
+@media (hover: hover) { .adding .editing input:not([type='checkbox']) { padding-left: 70px; } }
+.editing.long textarea { max-height: 240px; padding: 9px 11px 38px; overflow-y: auto; }
+.editing-actions { position: absolute; right: 5px; bottom: 5px; display: flex; align-items: center; gap: 0; border-radius: 9px; background: var(--surface); }
+.editing-actions small { padding: 0 4px; font-variant-numeric: tabular-nums; }
+.editing-actions .icon-button { width: 30px; height: 30px; }
+.editing-actions svg { width: 17px; height: 17px; }
+.person .editing :is(input, textarea) { text-align: center; }
+.person .name .editing input:not([type='checkbox']), .about .name .editing input:not([type='checkbox']) { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+.member-text .editable strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: none) {
+  .editable > .icon-button, .editing-actions .icon-button { width: 42px; height: 42px; }
+  .editing :is(input, textarea):is(*, :not([type='checkbox'])) { min-height: 52px; padding-right: 96px; }
+  .editing.counting input:not([type='checkbox']) { padding-right: 156px; }
+  .editing.long textarea { padding: 9px 11px 50px; }
+  /* There is no room for four big buttons beside the name. */
+  .adding { grid-template-columns: auto 1fr; align-items: center; }
+  .adding > :first-child { grid-column: 1 / -1; }
+  .kinds { position: static; }
+  .kinds .icon-button { width: 42px; height: 42px; }
+}
+
+/* The settings of this person, below their card */
+.person .settings { width: 100%; margin-top: 8px; padding: 0; border-top: 1px solid var(--line); text-align: left; }
+.person .settings li:last-child { border-bottom: 0; }
+.setting { display: flex; align-items: center; gap: 10px; width: calc(100% + 16px); margin: -8px; padding: 8px; border: 0; border-radius: 10px; background: none; text-align: left; }
+.setting:hover { background: var(--hover); }
+.setting > svg { width: 16px; height: 16px; color: var(--soft); }
+.setting .member-text strong { white-space: normal; }
+.settings .tabs, .settings label + small { width: 100%; }
+.settings .own-picture:not(.wide) { margin-left: auto; margin-right: 9px; }
+.editable:has(form) { margin-bottom: 8px; }
+.about > .editable:has(form) { margin-bottom: 12px; }
+.person .chat-row { width: calc(100% + 20px); margin: 0 -10px; }
+.you-page { flex: 1; overflow-y: auto; }
+.you-page > .button.wide { width: calc(100% - 40px); }
 
 /* Beside a panel there would be hardly any room left for the messages. */
 @media (max-width: 860px) {
@@ -614,16 +670,19 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 
 /* About a room, and what was shared in it */
 .about { flex: 1; overflow-y: auto; padding: 0 20px 20px; }
-.about > p { margin-bottom: 12px; color: var(--soft); font-size: 14px; overflow-wrap: anywhere; }
-.about-members { display: grid; gap: 8px; width: 100%; padding: 0 0 16px; border: 0; background: none; text-align: left; }
-.faces { display: flex; gap: 5px; }
-.faces .avatar { width: 34px; height: 34px; }
-.more-faces { background: var(--fill); color: var(--ink); }
+.about h3 { margin: 0; font-size: 17px; line-height: 1.3; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.about > h3 { margin-bottom: 4px; }
+.about > .editable { margin-bottom: 4px; }
+.about > p, .about .description p { color: var(--soft); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.about > p, .about > .description { margin-bottom: 12px; }
 .tabs { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 2px; padding: 3px; border-radius: 12px; background: var(--fill); }
 .tabs button { min-height: 34px; padding: 0 4px; border: 0; border-radius: 9px; background: none; color: var(--soft); font-size: 13.5px; font-weight: 600; }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-pressed='true'] { background: var(--surface); color: var(--ink); }
-.about .empty, .theirs .empty { padding: 16px 0; }
+.about-keep { margin-bottom: 14px; padding: 12px 0; border: solid var(--line); border-width: 1px 0; }
+.side-footer { flex: none; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+.side-footer .button { width: 100%; }
+.about .empty, .theirs .empty { padding: 10px 0; }
 .about h4, .theirs h4 { margin: 16px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--soft); }
 .thumbs, .shared-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .thumbs { grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -639,7 +698,7 @@ button.forwarded:hover span { text-decoration: underline; text-underline-offset:
 .shared-main strong { font-size: 14px; }
 .shared-main small { color: var(--soft); }
 @media (forced-colors: active) {
-  .tabs button[aria-pressed='true'] { outline: 2px solid Highlight; }
+  :is(.tabs button, .kinds button)[aria-pressed='true'] { outline: 2px solid Highlight; }
 }
 
 /* A picture or a video on its own. It is dark in both themes, so that nothing competes with it. */

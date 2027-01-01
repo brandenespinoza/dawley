@@ -47,7 +47,7 @@ async function main() {
     await dan.join({ invite: await inviteTo(street), name: 'Dan Bell' })
     const eve = await person('eve')
     await eve.join({ invite: await inviteTo(street), name: 'Eve Moss' })
-    const news = await cat.get(street).createRoom({ kind: 'channel', name: 'Announcements', comments: true })
+    const news = await cat.get(street).createRoom({ kind: 'channel', name: 'Announcements' })
     const general = await cat.get(street).createRoom({ kind: 'room', name: 'General' })
     const beds = await cat.get(garden).createRoom({ kind: 'room', name: 'Garden beds' })
 
@@ -160,7 +160,7 @@ async function main() {
     await ann.getByText('Reported by Eve Moss.').waitFor()
     await shot(ann, '5-dark')
     await ann.locator('.me').click()
-    await ann.getByRole('heading', { name: 'About you' }).waitFor()
+    await ann.getByRole('heading', { name: 'You', exact: true }).waitFor()
     await ann.getByRole('button', { name: 'Close', exact: true }).click()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(700, 560))
     await ann.waitForTimeout(300)

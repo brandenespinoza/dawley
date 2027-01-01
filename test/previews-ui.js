@@ -1,4 +1,4 @@
-// Previews of links in the real app: while writing, under messages, taken away and turned off.
+// Previews of links in the real app: while writing, under messages, and taken away.
 // Screenshots go to the folder given as the first argument.
 const { _electron } = require('playwright-core')
 const assert = require('assert')
@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { until } = require('./helpers')
+const { until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -31,12 +31,8 @@ async function main() {
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    const dialog = page.locator('dialog')
     const make = async (kind, name) => {
-      await page.getByRole('button', { name: 'New ' + kind }).click()
-      await dialog.getByLabel('Name', { exact: true }).fill(name)
-      await dialog.getByRole('button', { name: 'Create' }).click()
-      await dialog.waitFor({ state: 'detached' })
+      await addRoom(page, name, kind)
     }
     await make('room', 'General')
 
@@ -141,20 +137,6 @@ async function main() {
     await input.press('Enter')
     await message('Never mind').waitFor()
     assert.equal(await message('Never mind').locator('.link-card').count(), 0)
-
-    // Without previews, no website is asked.
-    await page.locator('.me').click()
-    await page.getByRole('menuitem', { name: 'Turn off link previews' }).click()
-    await shot('3-turn-off')
-    await dialog.getByRole('button', { name: 'Turn off' }).click()
-    await dialog.waitFor({ state: 'detached' })
-    const before = (await asked()).length
-    await input.fill('quiet https://www.example.com/garden-day?new')
-    await input.press('Enter')
-    await message('quiet').waitFor()
-    assert.equal((await asked()).length, before)
-    assert.equal(await message('quiet').locator('.link-card').count(), 0)
-    assert.equal(await page.locator('.link-card').count(), 2, 'the others stay')
 
     assert.deepEqual(problems, [])
     console.log('previews UI: ok')

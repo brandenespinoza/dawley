@@ -7,7 +7,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { until } = require('./helpers')
+const { until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -67,11 +67,8 @@ async function main() {
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    await page.getByRole('button', { name: 'New room' }).click()
     const dialog = page.locator('dialog')
-    await dialog.getByLabel('Name', { exact: true }).fill('General')
-    await dialog.getByRole('button', { name: 'Create' }).click()
-    await dialog.waitFor({ state: 'detached' })
+    await addRoom(page, 'General')
     await page.locator('.room-title h1', { hasText: 'General' }).waitFor()
 
     const file = (name, data) => {
@@ -188,7 +185,7 @@ async function main() {
     await page.locator('.community-name').click()
     await page.getByRole('menuitem', { name: 'Community settings' }).click()
     const chooser = page.waitForEvent('filechooser')
-    await page.getByRole('button', { name: 'Upload icon' }).click()
+    await page.getByRole('button', { name: 'Add community icon' }).click()
     await (await chooser).setFiles(PHONE)
     await dialog.getByAltText('Preview').waitFor()
     await dialog.getByRole('button', { name: 'Save' }).click()

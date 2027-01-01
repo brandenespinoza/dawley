@@ -206,7 +206,7 @@ function createWindow() {
 
 // The files that a request would send to other members.
 function filesIn(method, args) {
-  if (method === 'send' || method === 'chatSend') return args.files || []
+  if (['send', 'chatSend', 'forward'].includes(method)) return args.files || []
   if (method !== 'createPoll') return []
   return [args.file, args.explanationFile, ...(args.options || []).map((o) => o.file)].filter(Boolean)
 }

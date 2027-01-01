@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, person, until } = require('./helpers')
+const { inviteFrom, person, until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -63,39 +63,39 @@ async function main() {
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    await button('New room').click()
-    await dialog.getByLabel('Name', { exact: true }).fill('General')
-    await dialog.getByRole('button', { name: 'Create' }).click()
-    await dialog.waitFor({ state: 'detached' }) // typing goes nowhere before that
+    await addRoom(page, 'General')
     await page.locator('.room-title h1', { hasText: 'General' }).waitFor()
     await page.locator('.conversation textarea').fill('Hello')
     await page.keyboard.press('Enter')
     await page.locator('.text', { hasText: 'Hello' }).waitFor()
 
+    const again = async (name) => {
+      await button(name).click()
+      await item('Choose another picture').click()
+    }
     // The community's icon.
     const inRail = page.locator('.rail .tile .avatar:not(.mailbox)')
     assert.equal(await inRail.textContent(), 'MS')
     await page.locator('.community-name').click()
     await item('Community settings').click()
     const maple = await png('maple.png', '#c2571a', '#ffe2b8')
-    await choose(() => button('Upload icon').click(), maple)
+    await choose(() => button('Add community icon').click(), maple)
     await dialog.getByAltText('Preview').waitFor()
     await shot('1-icon-preview')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     assert.equal(await inRail.textContent(), 'MS', 'nothing changed')
-    await choose(() => button('Upload icon').click(), maple)
+    await choose(() => button('Add community icon').click(), maple)
     await dialog.getByRole('button', { name: 'Save' }).click()
     await inRail.locator('img').waitFor()
     assert.equal(await inRail.locator('img').evaluate((img) => img.decode().then(() => [img.naturalWidth, img.naturalHeight].join())), '256,256')
-    await button('Remove icon').waitFor()
     await shot('2-icon')
 
-    await choose(() => button('Change icon').click(), { name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') })
+    await choose(() => again('Change community icon'), { name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') })
     await page.locator('#toast.visible', { hasText: 'can’t be used' }).waitFor()
 
     // The person's own picture.
     await page.locator('.me').click()
-    await choose(() => item('Add your picture').click(), await png('me.png', '#345995', '#f4d6c0'))
+    await choose(() => button('Add your picture').click(), await png('me.png', '#345995', '#f4d6c0'))
     await dialog.getByRole('button', { name: 'Save' }).click()
     await page.locator('.me .avatar img').waitFor()
 
@@ -150,14 +150,16 @@ async function main() {
 
     // Taking their own things away again.
     await page.locator('.me').click()
-    await item('Remove your picture').click()
+    await button('Change your picture').click()
+    await item('Remove picture').click()
     await dialog.getByRole('button', { name: 'Remove' }).click()
     await page.locator('.me .avatar', { hasText: 'DF' }).waitFor()
     await page.locator('.community-name').click()
     await item('Community settings').click()
-    await button('Remove icon').click()
+    await button('Change community icon').click()
+    await item('Remove picture').click()
     await dialog.getByRole('button', { name: 'Remove' }).click()
-    await button('Upload icon').waitFor()
+    await button('Add community icon').waitFor()
     await inRail.getByText('MS').waitFor()
 
     assert.deepEqual(problems, [])

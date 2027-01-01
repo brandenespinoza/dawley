@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom } = require('./helpers')
+const { inviteFrom, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -54,9 +54,7 @@ async function main() {
     await owner.locator('form').nth(1).getByLabel('Your name').fill('Owner')
     await owner.getByRole('button', { name: 'Create community' }).click()
     for (const [kind, name] of [['channel', 'News'], ['room', 'General']]) {
-      await owner.getByRole('button', { name: `New ${kind}` }).click()
-      await form(owner).getByLabel('Name', { exact: true }).fill(name)
-      await form(owner).getByRole('button', { name: 'Create' }).click()
+      await addRoom(owner, name, kind)
       await owner.locator('.room-title h1', { hasText: name }).waitFor()
     }
     await owner.getByRole('button', { name: /member/ }).click()
@@ -106,9 +104,6 @@ async function main() {
     await ana.getByRole('menuitem', { name: 'End poll' }).click()
     await form(ana).getByRole('button', { name: 'End poll' }).click()
     await theirs.getByText('Final results').waitFor()
-    await owner.getByRole('button', { name: 'Polls in General' }).click()
-    await owner.locator('.side', { hasText: 'Ended' }).locator('.row', { hasText: 'Where should we meet?' }).click()
-    await owner.locator('.message.flash').waitFor()
 
     // A quiz in a channel, with a picture, an explanation and a wrong answer.
     await owner.locator('.row', { hasText: 'News' }).first().click()

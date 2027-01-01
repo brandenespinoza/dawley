@@ -1,14 +1,14 @@
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
-const { setup, until, texts, forge, synced } = require('./helpers')
+const { setup, until, texts, forge, synced, oldChannel, comment, comments, pollsIn } = require('./helpers')
 const { range } = require('../lib/rules')
 const box = require('../lib/crypto')
 
 const opts = { timeout: 120000 }
-const list = async (peer, room, parent) => (await peer.messages({ room, parent })).messages
-const removals = async (peer, room, parent) =>
-  (await list(peer, room, parent)).map((m) => [m.text, m.removed && `${m.removed.name} ${m.removed.role}`])
+const list = async (peer, room) => (await peer.messages({ room })).messages
+const removals = async (peer, room) =>
+  (await list(peer, room)).map((m) => [m.text, m.removed && `${m.removed.name} ${m.removed.role}`])
 const has = async (peer, sender, from, to) => (await peer._filesOf(sender.device)).has(from, to)
 
 async function team(community) {
@@ -77,26 +77,21 @@ test('comments go with their post', opts, async (t) => {
   const { community } = await setup(t)
   const peers = await team(community)
   const [owner, admin, mod, ana] = peers
-  const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
+  const channel = await oldChannel(owner)
   const post = await admin.send({ room: channel, text: 'post' })
   await synced(...peers)
-  const one = await ana.send({ room: channel, parent: post, text: 'one' })
+  const one = await comment(ana, { room: channel, parent: post, text: 'one' })
   await synced(...peers)
-  await ana.send({ room: channel, parent: post, text: 'two' })
+  await comment(ana, { room: channel, parent: post, text: 'two' })
   await synced(...peers)
   await mod.remove({ id: one })
   await synced(...peers)
-  const counts = async (p) => (await list(p, channel)).map((m) => [m.comments, m.removedComments])
-  t.alike(await counts(owner), [[1, 1]])
-  t.alike(await counts(ana), [[1, 0]], 'members are not told about removed comments')
-  t.alike(await removals(owner, channel, post), [['', 'mod mod'], ['two', null]])
+  t.alike(await comments(owner, post), ['removed', 'two'])
 
-  const three = await ana.send({ room: channel, parent: post, text: 'three' })
+  const three = await comment(ana, { room: channel, parent: post, text: 'three' })
   await synced(...peers)
   await ana.remove({ id: three })
   await synced(...peers)
-  t.alike(await counts(owner), [[1, 1]], 'nobody is told about comments that their author removed')
-  t.alike(await removals(owner, channel, post), [['', 'mod mod'], ['two', null]])
 
   await owner.remove({ id: post })
   await synced(...peers)
@@ -131,12 +126,12 @@ test('removing a person can remove everything they posted', opts, async (t) => {
   const [owner, admin, mod, ana, bad] = peers
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
   const other = await owner.createRoom({ kind: 'room', name: 'Other' })
-  const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
+  const channel = await oldChannel(owner)
   const post = await owner.send({ room: channel, text: 'post' })
   await synced(...peers)
   const early = await bad.send({ room, text: 'spam 1' })
   await bad.send({ room: other, text: 'spam 2' })
-  await bad.send({ room: channel, parent: post, text: 'spam 3' })
+  await comment(bad, { room: channel, parent: post, text: 'spam 3' })
   const poll = await bad.createPoll({ room, question: 'Spam?', options: [{ text: 'Yes' }, { text: 'No' }] })
   await synced(...peers)
   await ana.send({ room, text: 'fine' })
@@ -158,14 +153,12 @@ test('removing a person can remove everything they posted', opts, async (t) => {
   for (const p of [mod, ana]) {
     t.alike(await texts(p, room), ['fine'])
     t.alike(await texts(p, other), [])
-    t.alike(await texts(p, channel, post), [])
-    t.is((await list(p, channel))[0].comments, 0)
-    t.alike(await p.polls({ room }), [])
+    t.alike(await comments(p, post), ['removed'])
+    t.alike(await pollsIn(p, room), [])
   }
   t.alike(await removals(owner, room), [['', 'admin admin'], ['', 'mod mod'], ['fine', null]])
-  t.alike(await removals(owner, channel, post), [['', 'mod mod']])
   t.alike(await owner._list('vote/'), [])
-  t.alike(await owner.polls({ room }), [])
+  t.alike(await pollsIn(owner, room), [])
   for (const p of rest) t.alike(p.errors, [])
 })
 
@@ -191,7 +184,7 @@ test('files of removed messages and late comments are erased everywhere', opts, 
   fs.writeFileSync(file, box.randomBytes(100000)) // two chunks
   const files = [{ path: file, name: 'photo.png', type: 'image/png' }]
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
-  const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
+  const channel = await oldChannel(owner)
   const post = await owner.send({ room: channel, text: 'post' })
   await synced(...all())
   const id = await bad.send({ room, files })
@@ -210,7 +203,7 @@ test('files of removed messages and late comments are erased everywhere', opts, 
   // A comment written offline, on a post that is gone by the time it arrives.
   await ana.stop()
   const alone = await peer('ana', { bootstrap: [] })
-  await alone.send({ room: channel, parent: post, files })
+  await comment(alone, { room: channel, parent: post, files })
   t.ok(await has(alone, alone, 0, 2))
   await alone.stop()
   await owner.remove({ id: post })
@@ -322,11 +315,11 @@ test('everything by someone who is gone can be deleted later, by mods too', opts
   const peers = await team(community)
   const [owner, admin, mod, ana, bad] = peers
   const room = await owner.createRoom({ kind: 'room', name: 'General' })
-  const channel = await owner.createRoom({ kind: 'channel', name: 'News' })
+  const channel = await oldChannel(owner)
   const post = await owner.send({ room: channel, text: 'post' })
   await synced(...peers)
   await bad.send({ room, text: 'spam 1' })
-  await bad.send({ room: channel, parent: post, text: 'spam 2' })
+  await comment(bad, { room: channel, parent: post, text: 'spam 2' })
   await synced(...peers)
   await ana.send({ room, text: 'mine' })
   await synced(...peers)
@@ -338,7 +331,7 @@ test('everything by someone who is gone can be deleted later, by mods too', opts
   // An ignored operation leaves nothing to wait for, so another one shows that it has arrived.
   await mod.setProfile({ name: 'Mod', ts: Date.now() })
   await synced(...peers)
-  t.is(await mod.countPosts({ key: bad.me }), 2)
+  t.is(await mod.countPosts({ key: bad.me }), 1)
 
   await owner.removeMember({ key: bad.me })
   const rest = [owner, admin, mod, ana]
@@ -347,12 +340,12 @@ test('everything by someone who is gone can be deleted later, by mods too', opts
   await ana.setProfile({ name: 'Ana', ts: Date.now() })
   await synced(...rest)
   t.absent((await list(ana, room))[0].canDeleteAll)
-  t.is(await ana.countPosts({ key: bad.me }), 2, 'members cannot')
+  t.is(await ana.countPosts({ key: bad.me }), 1, 'members cannot')
   t.alike((await list(mod, room)).map((m) => m.canDeleteAll), [true, false])
   await mod.deleteAll({ key: bad.me })
   await synced(...rest)
   t.alike(await removals(owner, room), [['', 'Mod mod'], ['mine', null]])
-  t.alike(await removals(owner, channel, post), [['', 'Mod mod']])
+  t.alike(await comments(owner, post), ['removed'])
   t.is(await owner.countPosts({ key: bad.me }), 0)
   t.is((await owner.state()).bans.length, 1, 'they stay banned')
 

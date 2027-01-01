@@ -6,7 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { inviteFrom, person, until } = require('./helpers')
+const { inviteFrom, person, until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -28,7 +28,6 @@ async function main() {
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()))
     const shot = (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') })
     const button = (name) => page.getByRole('button', { name, exact: true })
-    const dialog = page.locator('dialog')
     const write = async (text, where = '.conversation') => {
       await page.locator(where + ' .composer textarea').fill(text)
       await page.keyboard.press('Enter')
@@ -54,9 +53,7 @@ async function main() {
     await start.getByLabel('Community name').fill('Maple Street')
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
-    await button('New room').click()
-    await dialog.getByLabel('Name', { exact: true }).fill('General')
-    await dialog.getByRole('button', { name: 'Create' }).click()
+    await addRoom(page, 'General')
     await page.locator('.room-title h1', { hasText: 'General' }).waitFor()
     await page.locator('.members-button').click()
     const code = await inviteFrom(app, page, 'Neighbors')
@@ -109,47 +106,36 @@ async function main() {
       page.locator('.messages').evaluateAll((lists) =>
         lists.flatMap((list) => {
           const { left, right } = list.getBoundingClientRect()
-          return [...list.querySelectorAll('.bubble, .bubble *')].filter((el) => {
+          return [...list.querySelectorAll(':is(.bubble, .plain), :is(.bubble, .plain) *')].filter((el) => {
             if (el.closest('.unseen, svg') || !el.offsetParent) return false
             const box = el.getBoundingClientRect()
-            const around = el.closest('.bubble').getBoundingClientRect()
+            const around = el.closest('.bubble, .plain').getBoundingClientRect()
             return box.left < left || box.right > right || box.left < around.left - 1 || box.right > around.right + 1
           }).map((el) => el.className || el.tagName)
         })
       )
     assert.deepEqual(await overflow(), [])
 
-    // A channel is one column on the left. So are its comments, a person's own too.
-    await button('New channel').click()
-    await dialog.getByLabel('Name', { exact: true }).fill('Announcements')
-    await dialog.getByRole('button', { name: 'Create' }).click()
+    // A channel is one column without bubbles, and a person's own posts look like all others.
+    await addRoom(page, 'Announcements', 'channel')
     await page.locator('.room-title h1', { hasText: 'Announcements' }).waitFor()
     await write('The water is off on Monday')
     const post = row('The water is off')
-    assert.equal(await isRight(post), false)
     assert.equal(await post.locator('.byline .name').textContent(), 'Dana Fox')
-    await post.locator('.comments-link').click()
-    await page.locator('.comments .composer textarea').waitFor()
-    await write('From nine to noon', '.comments')
-    const ownComment = row('From nine to noon', '.comments')
-    assert.equal(await isRight(ownComment), false)
-    assert.equal(await ownComment.locator('.byline .name').textContent(), 'Dana Fox')
-    assert.equal(await ownComment.locator('.face').count(), 1)
-    assert.equal(await color(ownComment), 'rgb(253, 235, 239)')
+    assert.equal(await post.locator('.bubble').count(), 0)
+    assert.equal(await page.locator('.message:is(.own, .right)').count(), 0)
+    assert.equal(await post.locator('.plain').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+    await write('It is back on Tuesday')
+    await row('It is back').locator('.byline .name').waitFor() // each one stands for itself
+    await write('A long one, ' + 'with every detail there is. '.repeat(12))
     const channel = (await ana.state()).rooms.find((r) => r.name === 'Announcements').id
-    const parent = (await ana.messages({ room: channel })).messages[0].id
-    await ana.send({ room: channel, parent, text: 'Thanks' })
-    assert.equal(await isRight(row('Thanks', '.comments')), false)
-    assert.deepEqual(await overflow(), [])
-    await shot('2-comments')
-    // In a narrow list the tools are over the edge of a bubble. They must not cover the message above.
-    await write('Fill a few bottles', '.comments')
-    await row('Fill a few bottles', '.comments').waitFor()
-    await write('Or ask me for some', '.comments')
-    await row('Or ask me for some', '.comments').waitFor()
-    await row('Fill a few bottles', '.comments').locator('.stamp').hover()
-    await until(async () => (await row('Fill a few bottles', '.comments').locator('.message-tools').evaluate((el) => getComputedStyle(el).opacity)) === '1', 'its own tools are shown')
-    await post.locator('.comments-link').click()
+    const first = await until(async () => (await ana.messages({ room: channel })).messages[0])
+    await ana.react({ id: first.id, emoji: '👍', on: true })
+    await post.locator('.reaction').waitFor()
+    assert.equal(await page.getByRole('button', { name: /omment/ }).count(), 0)
+    await post.hover()
+    await until(async () => (await post.locator('.message-tools').evaluate((el) => getComputedStyle(el).opacity)) === '1', 'its tools are shown')
+    await shot('2-channel')
 
     // As narrow as on a phone, and without a pointer that hovers: a tap shows what can be done.
     await page.locator('.row', { hasText: 'General' }).click()
@@ -160,6 +146,15 @@ async function main() {
     await until(() => page.evaluate(() => matchMedia('(hover: none)').matches), 'nothing hovers')
     assert.ok((await page.locator('.messages').evaluate((el) => el.clientWidth)) < 420)
     assert.deepEqual(await overflow(), [])
+    // Four buttons are wider than a short message, and all of them have to be in reach.
+    await ana.send({ room, text: 'Hm' })
+    await row('Hm').waitFor()
+    const cut = () => page.locator('.conversation .messages').evaluate((list) => {
+      const { left, right } = list.getBoundingClientRect()
+      return [...list.querySelectorAll('.message-tools')].filter((el) => el.getBoundingClientRect().left < left || el.getBoundingClientRect().right > right).length
+    })
+    assert.equal(await row('Hm').locator('.message-tools button').count(), 4)
+    assert.equal(await cut(), 0)
     const tools = mine.locator('.message-tools')
     const seen = () => tools.evaluate((el) => getComputedStyle(el).opacity + getComputedStyle(el).pointerEvents)
     await mine.scrollIntoViewIfNeeded()
@@ -170,6 +165,11 @@ async function main() {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await until(async () => (await seen()) === '1auto', 'a tap shows the tools')
     await shot('3-narrow')
+    // They stay when the message is drawn again.
+    const drawn = await mine.elementHandle()
+    await ana.react({ id: await mine.getAttribute('data-id'), emoji: '👍', on: true })
+    await until(async () => !(await drawn.evaluate((el) => el.isConnected)), 'it is drawn again')
+    assert.equal(await seen(), '1auto')
     await tools.getByRole('button', { name: 'React' }).click()
     await page.getByRole('menuitem', { name: '👍' }).click()
     await mine.locator('.reaction.mine').waitFor()

@@ -7,7 +7,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const createTestnet = require('hyperdht/testnet')
-const { copyFiles, record, silence, until } = require('./helpers')
+const { copyFiles, record, silence, until, addRoom } = require('./helpers')
 
 const shots = process.argv[2]
 const root = path.join(__dirname, '..')
@@ -57,11 +57,7 @@ async function main() {
     await start.getByLabel('Your name').fill('Dana Fox')
     await start.getByRole('button', { name: 'Create community' }).click()
     for (const name of ['Garden', 'General']) {
-      await page.getByRole('button', { name: 'New room' }).click()
-      const dialog = page.locator('dialog')
-      await dialog.getByLabel('Name', { exact: true }).fill(name)
-      await dialog.getByRole('button', { name: 'Create' }).click()
-      await dialog.waitFor({ state: 'detached' })
+      await addRoom(page, name)
       await page.locator('.room-title h1', { hasText: name }).waitFor()
     }
 

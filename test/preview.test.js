@@ -215,13 +215,3 @@ test('a preview goes with a private message once the other person accepted', asy
   await until(() => !find(), 'the message goes')
   t.absent([...b.chats.chats.get(ann).events.values()].some((e) => e.t === 'preview'), 'with its preview')
 })
-
-test('previews can be turned off', async (t) => {
-  const { client } = await setup(t)
-  const p = await client('a')
-  t.is((await p.state()).previews, true)
-  await p.setPreviews({ on: false })
-  t.is(await p.linkPreview({ url: LINK }), null)
-  await p.create({ community: 'Home', name: 'Ann' })
-  t.is((await p.state()).previews, false, 'also for whoever uses this device next')
-})

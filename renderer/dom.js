@@ -24,9 +24,9 @@ const ICONS = {
   letter: 'M4 5.5h16v13H4zM4.5 6.5l7.5 6.5 7.5-6.5',
   block: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM6 6l12 12',
   back: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
   room: 'M9 4 7 20M17 4l-2 16M4.5 9h16M3.5 15h16',
   channel: 'M4 10v4h3l9 4V6l-9 4zM19.5 9.5a3.5 3.5 0 0 1 0 5',
-  people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 7M22 21a7 7 0 0 0-4-6.3',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   close: 'M6 6l12 12M18 6L6 18',
   clip: 'M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7',
@@ -41,7 +41,6 @@ const ICONS = {
   download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4',
-  edit: 'M4 20h4L19 9l-4-4L4 16z',
   chat: 'M4 5h16v11H9l-5 4z',
   list: 'M4 6h16M4 12h16M4 18h10',
   poll: 'M5 20V11M12 20V4M19 20v-6',
@@ -62,6 +61,7 @@ export function icon(name) {
   const svg = document.createElementNS(NS, 'svg')
   svg.setAttribute('viewBox', '0 0 24 24')
   svg.setAttribute('aria-hidden', 'true')
+  if (name === 'more') svg.setAttribute('class', 'dots')
   const path = document.createElementNS(NS, 'path')
   path.setAttribute('d', ICONS[name])
   svg.append(path)
@@ -140,7 +140,7 @@ export function dialog({ title, body = [], action, danger = false, submit }) {
         }
       },
       h('h2', {}, title),
-      ...body,
+      body.length > 0 && h('div', { class: 'dialog-body' }, body),
       error,
       h(
         'div',
@@ -166,6 +166,8 @@ export function closeMenu() {
   openMenu = null
 }
 
+// An item either runs something, or has `items` of its own that take the place of the first ones. For a
+// choice, `on` says whether it is the one that counts now.
 export function menu(event, items) {
   event.preventDefault()
   event.stopPropagation()
@@ -189,19 +191,28 @@ export function menu(event, items) {
         }
       }
     },
-    items.filter(Boolean).map(({ label, run, danger }) =>
-      h('button', { type: 'button', role: 'menuitem', class: danger ? 'danger-text' : '', onclick: () => (closeMenu(), run()) }, label)
-    )
   )
   document.body.append(el)
+  openMenu = el
   const rect = event.currentTarget.getBoundingClientRect()
   const pointer = event.type === 'contextmenu'
-  const x = pointer ? event.clientX : rect.right - el.offsetWidth
-  const y = pointer ? event.clientY : rect.bottom + 4
-  el.style.left = Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)) + 'px'
-  el.style.top = Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) + 'px'
-  openMenu = el
-  if (el.firstChild) el.firstChild.focus()
+  const more = (e, choices) => {
+    e.stopPropagation() // a click closes the menu
+    draw(choices)
+  }
+  function draw(list) {
+    el.replaceChildren(
+      ...list.filter(Boolean).map(({ label, run, danger, on, items: choices }) =>
+        h('button', { type: 'button', role: on === undefined ? 'menuitem' : 'menuitemradio', 'aria-checked': on === undefined ? null : String(on), 'aria-haspopup': choices && 'menu', class: danger ? 'danger-text' : '', onclick: (e) => (choices ? more(e, choices) : (closeMenu(), run())) }, label, choices && icon('next'), on && icon('check'))
+      )
+    )
+    const x = pointer ? event.clientX : rect.right - el.offsetWidth
+    const y = pointer ? event.clientY : rect.bottom + 4
+    el.style.left = Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)) + 'px'
+    el.style.top = Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) + 'px'
+    if (el.firstChild) el.firstChild.focus()
+  }
+  draw(items)
 }
 document.addEventListener('click', closeMenu)
 

@@ -1,7 +1,10 @@
 import { h, icon, iconButton, badge, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
 import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js'
-import { createMailbox, deletePrivate, blockPerson, chooseWriters, showBlocked } from './chats.js'
+import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { createHome } from './home.js'
+import { createYou } from './you.js'
+import { arrange } from './arrange.js'
+import { editable, editText, redraw } from './editable.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
 import { tagger, offerPeople } from './mentions.js'
@@ -15,7 +18,6 @@ const root = document.getElementById('app')
 const REACTIONS = ['👍', '❤️', '😂', '🎉', '🔥', '👏', '🤔', '😢']
 const ROLES = { owner: 'Owner', admin: 'Admin', mod: 'Mod', user: 'Member', removed: 'Removed', left: 'Left' }
 const PAGE = 60
-const COMMENTS = 20 // of a post, when they open
 const BANNER = { width: 960, height: 456 } // pixels
 const MAILBOX = 'messages' // on screen instead of a community
 const HOME = 'home' // the same
@@ -40,7 +42,7 @@ let layout = null // a community's fixed parts, once built
 let screen = null
 let selected = null // room id
 const lastRooms = new Map() // community id -> room id
-// null, { kind: 'members' }, { kind: 'polls' }, { kind: 'devices' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab } or { kind: 'person', key, name, back }
+// null, { kind: 'members' }, { kind: 'you' }, { kind: 'invites' }, { kind: 'settings' }, { kind: 'copies' }, { kind: 'reports' }, { kind: 'about', tab } or { kind: 'person', key, name, back }
 let side = null
 const drafts = new Map()
 const pictures = new Map() // message id/index -> where the content of its picture, video or sound is
@@ -50,6 +52,7 @@ let newVersion = null // of the app itself, once it is downloaded
 let faces = new Map() // person -> their picture, { community, id }, on the screen that is shown
 let mailbox = null
 let home = null
+let you = null
 
 // ---- Refreshing ----
 
@@ -187,9 +190,7 @@ const reportCount = (n) => `${n} reported ${n === 1 ? 'message' : 'messages'}`
 function countsOf(c) {
   if (!c) return newInChats(client.chats)
   const { loud, quiet } = newInRooms(c)
-  // Comments are not counted as new, except for those that mention this person.
-  const comments = (c.mentions || []).filter((m) => m.parent && !isQuiet(c, c.rooms.find((r) => r.id === m.room) || {})).length
-  return { loud: loud + reportsIn(c) + comments, quiet }
+  return { loud: loud + reportsIn(c), quiet }
 }
 
 const setMute = (place, to) => attempt(app.setMute({ ...place, ...to }))
@@ -212,7 +213,7 @@ function notifyFrom(c, previous) {
   const known = new Set(previous.votes.map((v) => v.key))
   for (const vote of c.votes) {
     if (known.has(vote.key) || isQuiet(c, c.rooms.find((r) => r.id === vote.room) || {})) continue
-    tell(vote.question, `${vote.name} voted for ${vote.choices.join(', ')}`, () => openMessage({ id: vote.poll, room: vote.room, parent: vote.parent }))
+    tell(vote.question, `${vote.name} voted for ${vote.choices.join(', ')}`, () => openMessage({ id: vote.poll, room: vote.room }))
   }
   const mentioned = new Set(previous.mentions.map((m) => m.id))
   const told = new Set()
@@ -263,7 +264,9 @@ async function render() {
   shell.stage.replaceChildren(SCREENS[next]())
 }
 
-const getMailbox = () => (mailbox = mailbox || createMailbox({ app, attempt, messageView, person: face, drawPerson, preview, refresh }))
+const getMailbox = () => (mailbox = mailbox || createMailbox({ app, attempt, messageView, person: face, drawPerson, you: getYou(), showMembers, preview, refresh }))
+
+const showMembers = (id) => show(id).then(() => ((side = { kind: 'members' }), refresh()))
 
 const getHome = () =>
   (home =
@@ -275,17 +278,35 @@ const getHome = () =>
         chat: (key) => openChat(key),
         community: (id) => show(id),
         room: (id, room) => show(id).then(() => select(room)),
-        message: (id, { id: message, room, parent }) => show(id).then(() => openMessage({ id: message, room, parent })),
+        message: (id, { id: message, room }) => show(id).then(() => openMessage({ id: message, room })),
         reports: (id) => show(id).then(openReports)
       },
       counts: countsOf,
       person: face,
       emblem,
-      drawPerson,
+      you: getYou(),
       preview,
       storageBar,
       updateButton,
       refresh
+    }))
+
+const getYou = () =>
+  (you =
+    you ||
+    createYou({
+      app,
+      attempt,
+      appName: APP,
+      drawPerson,
+      face,
+      refresh,
+      look: { get: () => theme, set: setTheme },
+      // A new device is let in through one community. Any will do.
+      linkCodes: () => {
+        const at = state.status === 'ready' ? community : client.communities.find((c) => c.status === 'ready')?.id
+        return at && { create: () => window.bridge.call('createLinkCode', {}, at).then(unwrap), cancel: () => window.bridge.call('cancelLinkCode', {}, at).then(unwrap) }
+      }
     }))
 
 function openHome() {
@@ -303,7 +324,7 @@ const openChat = (key) => {
 const darkMode = window.matchMedia('(prefers-color-scheme: dark)')
 let theme = 'system' // or 'light' or 'dark', once the person chose
 
-const setTheme = (wanted) => attempt(window.bridge.setTheme(wanted).then(unwrap).then(() => (theme = wanted)))
+const setTheme = (wanted) => attempt(window.bridge.setTheme(wanted).then(unwrap).then(() => (theme = wanted)).then(refresh))
 
 const themeButton = h('button', { type: 'button', class: 'icon-button theme', onclick: () => setTheme(darkMode.matches ? 'light' : 'dark') })
 function drawThemeButton() {
@@ -346,7 +367,7 @@ function renderRail() {
       'aria-current': community === MAILBOX ? 'true' : null,
       onclick: () => show(MAILBOX)
     },
-    h('span', { class: 'avatar mailbox' }, icon('chat')),
+    h('span', { class: 'avatar mailbox' }, icon('letter')),
     badge(waiting.loud || waiting.quiet, !waiting.loud)
   )
   messages.dataset.community = MAILBOX
@@ -434,7 +455,7 @@ const SCREENS = {
         'section',
         { class: 'card' },
         h('h2', {}, 'Start a community'),
-        h('p', {}, 'You become its owner. It lives on the members’ devices, not on a server.'),
+        h('p', {}, 'You become its owner.'),
         form(
           'Create community',
           (v) => app.create(v),
@@ -446,7 +467,7 @@ const SCREENS = {
         'section',
         { class: 'card' },
         h('h2', {}, 'Already a member?'),
-        h('p', {}, 'Use this computer as the same person, with your name and all your communities.'),
+        h('p', {}, 'Bring your name and communities to this computer.'),
         h('button', { type: 'button', class: 'button', onclick: linkThisDevice }, 'Link this device'),
         h('button', { type: 'button', class: 'button quiet', onclick: recover }, 'Use your recovery phrase')
       )
@@ -455,41 +476,41 @@ const SCREENS = {
   joining: () =>
     card(
       state.by === 'recover' ? 'Looking for your community' : state.community ? `Joining ${state.community}` : 'Waiting to be let in',
-      h('p', {}, 'You join as soon as any member is online. You can leave this open, or quit and come back later.'),
+      h('p', {}, 'You join as soon as any member is online.'),
       h('p', {}, WAITING[state.by]),
       h('button', { class: 'button quiet', onclick: forget }, 'Cancel')
     ),
   refused: () =>
     card(
       'You can’t join this community',
-      h('p', {}, 'Someone may have removed you from it before. In that case an admin or the owner has to take you off the ban list first. Then ask for an invite and try again.'),
+      h('p', {}, 'If you were banned, ask an admin or the owner to unban you, then try again.'),
       h('button', { class: 'button quiet', onclick: forget }, 'Back')
     ),
-  'not-member': () => over('You are not in this community', 'You left it or were removed. Your recovery phrase still brings back your other communities.'),
+  'not-member': () => over('You are not in this community', 'You left it or were removed.'),
   failed: () => over('This community can’t be opened', `Something is wrong with its data on this device: ${state.message}. Restart ${APP} to try again, or erase it here and join with a new invite.`),
   syncing: () => card('Catching up', h('p', {}, 'Getting the community’s history from other members.')),
-  removed: () => over('You were removed', 'A moderator or admin removed you from this community. You no longer receive messages, and cannot rejoin unless an admin or the owner takes you off the ban list.'),
-  'signed-out': () => over('This device is signed out', 'You signed it out from another of your devices, or recovered your account. It no longer receives messages.', forgetSignedOut),
+  removed: () => over('You were removed', 'You can’t come back until an admin or the owner unbans you.'),
+  'signed-out': () => over('This device is signed out', 'You signed it out from another device, or recovered your account.', forgetSignedOut),
   'update-needed': () =>
     card(
       `This community needs a newer ${APP}`,
-      h('p', {}, newVersion ? 'It is ready. Your messages and settings stay as they are.' : `${APP} looks for it every hour, and downloads it by itself. Your messages and settings stay as they are.`),
+      h('p', {}, newVersion ? 'It is ready.' : `${APP} looks for it every hour and downloads it by itself.`),
       newVersion && updateButton({ class: 'button' })
     ),
   ended: () =>
     card(
       `${state.community} was deleted`,
-      h('p', {}, state.own ? 'You deleted it on another of your devices, for everyone in it.' : 'Its owner deleted it for everyone in it. Your private messages are still here.'),
+      h('p', {}, state.own ? 'You deleted it for everyone.' : 'Its owner deleted it for everyone. Your private messages are still here.'),
       state.home && h('p', {}, PHRASE_WARNING),
       h('button', { class: 'button', onclick: forget }, 'OK')
     ),
-  outdated: () => over('Made with an earlier version', `This version of ${APP} cannot open the community on this device. Erase it here, then start a new one or join with a new invite.`),
+  outdated: () => over('Made with an earlier version', `This version of ${APP} can’t open the community on this device. Erase it here, then start a new one or join with a new invite.`),
   purging: () =>
-    over('You left', `Nobody has received your request to erase your content yet. Keep ${APP} open until this message changes; you can use your other communities meanwhile. If you erase the community from this device now, your content stays with the others.`),
+    over('You left', `Keep ${APP} open until this message changes. If you erase the community here now, what you posted stays with the others.`),
   left: () => over('You left', 'You are no longer a member of this community.')
 }
 
-const PHRASE_WARNING = 'Your recovery phrase looks for your communities there first. If you ever need the phrase, you now also need an invite code from another of your communities.'
+const PHRASE_WARNING = 'If you ever need your recovery phrase, you now also need an invite code from another of your communities.'
 
 const WAITING = {
   join: 'If this takes long, the code may have been used or cancelled. Ask for a new one.',
@@ -511,7 +532,7 @@ const linkThisDevice = async () => {
   const id = await dialog({
     title: 'Link this device',
     body: [
-      h('p', {}, 'On a device you already use, open Your devices and choose Link a device. Paste the code here.'),
+      h('p', {}, 'On a device you already use, press your name, then Your devices, then Link a device. Paste the code here.'),
       field('Device code', { name: 'code', required: true, autocomplete: 'off', spellcheck: false })
     ],
     action: 'Link',
@@ -525,10 +546,8 @@ const recover = async () => {
     title: 'Use your recovery phrase',
     body: [
       field('Your 12 words, in order', { name: 'phrase', multiline: true, rows: 4, required: true, autocomplete: 'off', spellcheck: false }),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'others', checked: true }), 'Sign out all my other devices'),
-      h('p', {}, 'Leave this on if a device was lost or stolen.'),
-      field('Invite code (optional)', { name: 'invite', autocomplete: 'off', spellcheck: false }),
-      h('p', {}, 'Only if the words alone find nothing: a code from any community you are in.')
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'others', checked: true }), 'Sign out all my other devices, in case one was lost'),
+      field('Invite code from one of your communities, if the words find nothing', { name: 'invite', autocomplete: 'off', spellcheck: false })
     ],
     action: 'Recover',
     submit: (data) => app.recover({ phrase: data.get('phrase'), others: data.has('others'), invite: data.get('invite') })
@@ -547,22 +566,25 @@ function buildLayout() {
     sidebar: h('div', { class: 'sidebar-body' }),
     banner: h('div', { class: 'banner', hidden: true }),
     title: h('button', { type: 'button', class: 'community-name', onclick: communityMenu }),
-    foot: h('button', { type: 'button', class: 'me', onclick: accountMenu }),
+    add: h('div', { class: 'add-room' }),
+    members: h('button', { type: 'button', class: 'members-button', onclick: () => toggleSide({ kind: 'members' }) }),
+    foot: h('button', { type: 'button', class: 'me', onclick: toggleYou }),
     reports: h('button', { type: 'button', class: 'report-notice', hidden: true, onclick: () => openReports() }),
     update: updateButton({ class: 'update-notice', hidden: newVersion === null }),
-    phrase: h('button', { type: 'button', class: 'phrase-notice', hidden: true, onclick: savePhrase }, h('strong', {}, 'Save your recovery phrase'), h('span', {}, 'Without it, losing this device means losing your account.')),
-    copies: h('button', { type: 'button', class: 'copies-notice', hidden: true, onclick: openCopies }, h('strong', {}, 'The space for files is full'), h('span', {}, 'Older files are left out. Allow more space to keep them.')),
+    phrase: h('button', { type: 'button', class: 'phrase-notice', hidden: true, onclick: () => getYou().savePhrase() }, h('strong', {}, 'Save your recovery phrase'), h('span', {}, 'Your only way back if you lose this device.')),
+    copies: h('button', { type: 'button', class: 'copies-notice', hidden: true, onclick: openCopies }, h('strong', {}, 'The space for files is full'), h('span', {}, 'Allow more to keep older files.')),
     search: h('input', { type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', oninput: () => runSearch() }),
     header: h('header', { class: 'room-header' }),
     pinned: h('div', { class: 'pinned', hidden: true }),
     main: messageView(() => (selected ? { room: selected } : null)),
     side: h('aside', { class: 'side', hidden: true })
   }
+  layout.arranging = arrange(layout.sidebar, { move: (id, before) => attempt(api.moveRoom({ id, before })), done: refresh })
   shell.stage.replaceChildren(
     h(
       'div',
       { class: 'layout' },
-      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.banner, layout.title, h('label', { class: 'search' }, icon('search'), layout.search)), layout.sidebar, layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
+      h('nav', { class: 'sidebar', 'aria-label': 'Rooms and channels' }, h('div', { class: 'sidebar-top' }, layout.banner, h('div', { class: 'community' }, layout.title, layout.members), h('label', { class: 'search' }, icon('search'), layout.search)), h('div', { class: 'sidebar-list' }, layout.sidebar, layout.add), layout.reports, layout.update, layout.copies, layout.phrase, layout.foot),
       h('main', { class: 'conversation' }, layout.header, layout.pinned, layout.main.el),
       layout.side
     )
@@ -583,6 +605,8 @@ function renderSidebar() {
     if (state.banner) fillPicture(layout.banner, bannerId(), loadBanner)
   }
   layout.title.replaceChildren(h('span', {}, state.community), muteMark(state.community, state.mute), icon('down'))
+  layout.members.textContent = `${state.members.length} member${state.members.length === 1 ? '' : 's'}`
+  layout.members.setAttribute('aria-expanded', isSide('members'))
   layout.phrase.hidden = !client.unsavedPhrase
   const reports = reportsIn(state)
   layout.reports.hidden = reports === 0
@@ -593,40 +617,14 @@ function renderSidebar() {
     face(state.me.name, state.me.key),
     h('span', { class: 'me-text' }, h('strong', {}, state.me.name), h('small', {}, `${ROLES[state.me.role]} · ${link}`))
   )
-  if (layout.search.value.trim()) return
-  // Without sections of their own there is always a place for channels and one for rooms, so that
-  // admins find out how to add them.
-  const others = (kind, title, empty) => {
-    const rooms = state.rooms.filter((r) => r.kind === kind && !r.section)
-    if (!rooms.length && state.sections.length) return ''
-    return h(
-      'section',
-      {},
-      h('div', { class: 'section-title' }, h('h2', {}, title), state.canRunRooms && iconButton('plus', `New ${kind}`, () => editRoom(kind))),
-      rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, empty)
-    )
-  }
-  const section = ({ id, name }) => {
-    const rooms = state.rooms.filter((r) => r.section === id).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'channel' ? -1 : 1))
-    if (!rooms.length && !state.canRunRooms) return ''
-    return h(
-      'section',
-      { 'aria-label': name },
-      h(
-        'div',
-        { class: 'section-title' },
-        h('h2', {}, name),
-        state.canRunRooms && iconButton('more', 'Manage ' + name, (e) => sectionMenu(e, id)),
-        state.canRunRooms && iconButton('plus', 'Add to ' + name, (e) => menu(e, [{ label: 'New channel', run: () => editRoom('channel', null, id) }, { label: 'New room', run: () => editRoom('room', null, id) }]))
-      ),
-      rooms.length ? rooms.map(roomRow) : h('p', { class: 'empty' }, 'Nothing here yet. Add a new room, or edit one to move it here.')
-    )
-  }
-  layout.sidebar.replaceChildren(
-    ...state.sections.map(section),
-    others('channel', 'Channels', state.canRunRooms ? 'Channels are for announcements. Only admins post in them.' : 'No channels yet'),
-    others('room', 'Rooms', state.canRunRooms ? 'Rooms are for conversation. Everyone can post.' : 'No rooms yet')
-  )
+  layout.foot.setAttribute('aria-expanded', isSide('you'))
+  const text = layout.search.value.trim()
+  layout.add.hidden = !state.canRunRooms || !!text
+  if (layout.add.dataset.community !== community) offerRoom()
+  if (text) return
+  if (layout.arranging.isBusy()) return // it is drawn afterwards
+  const rooms = [...state.rooms].sort((a, b) => a.place - b.place)
+  redraw(layout.sidebar, rooms.length ? rooms.map(roomRow) : [h('p', { class: 'empty' }, 'No rooms yet.')])
 }
 
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -649,8 +647,10 @@ function roomRow(room) {
       class: 'row room-row' + (room.id === selected ? ' current' : '') + (room.unread > 0 && !isQuiet(state, room) ? ' new' : ''),
       title: last ? `${last.own ? 'You' : last.name}: ${preview(last)} (${when(last.ts)})` : room.about || 'No messages yet',
       'aria-current': room.id === selected ? 'true' : null,
+      'data-room': room.id,
+      'data-movable': state.canRunRooms,
       onclick: () => select(room.id),
-      oncontextmenu: (e) => roomMenu(e, room, roomMuteItems(room))
+      oncontextmenu: (e) => menu(e, roomMuteItems(room))
     },
     icon(room.kind),
     h('strong', {}, room.name),
@@ -683,9 +683,9 @@ function runSearch() {
   }, 200)
 }
 
-// Leads to a message. The comments of a post open for one of them.
+// Leads to a message.
 async function openMessage(m) {
-  await layout.main.reveal(m.id, m.parent, () => select(m.room))
+  await layout.main.reveal(m.id, () => select(m.room))
 }
 
 async function select(id) {
@@ -696,18 +696,15 @@ async function select(id) {
 function renderHeader() {
   const room = state.rooms.find((r) => r.id === selected)
   if (!room) {
-    layout.header.replaceChildren(h('h1', {}, state.community), membersButton())
+    layout.header.replaceChildren(h('h1', {}, state.community))
     layout.pinned.hidden = true
     return
   }
   layout.header.replaceChildren(
     h('div', { class: 'room-title' }, h('h1', {}, room.name), h('p', {}, room.about || (room.kind === 'channel' ? 'Only admins post here' : 'Everyone can post here'))),
-    room.keep ? h('span', { class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted` }, icon('timer'), duration(room.keep)) : '',
+    room.keep ? h('button', { type: 'button', class: 'keep', title: `Messages here are deleted ${duration(room.keep)} after they are posted`, onclick: () => ((side = { kind: 'about', tab: 'pictures' }), refresh()) }, icon('timer'), duration(room.keep)) : '',
     muteButton(room.name, room.mute || state.mute, () => roomMuteItems(room)),
-    iconButton('poll', 'Polls in ' + room.name, () => ((side = side && side.kind === 'polls' ? null : { kind: 'polls' }), refresh())),
-    iconButton('info', 'About ' + room.name, () => ((side = side && side.kind === 'about' ? null : { kind: 'about', tab: 'pictures' }), refresh())),
-    membersButton(),
-    state.canRunRooms ? iconButton('more', 'Manage ' + room.name, (e) => roomMenu(e, room)) : ''
+    iconButton('info', 'About ' + room.name, () => toggleSide({ kind: 'about', tab: 'pictures' }), { 'aria-expanded': isSide('about') })
   )
   layout.pinned.hidden = !room.pin
   if (room.pin) {
@@ -719,10 +716,15 @@ function renderHeader() {
   }
 }
 
-const membersButton = () =>
-  h('button', { type: 'button', class: 'members-button', 'aria-expanded': String(!!side && side.kind === 'members'), onclick: () => ((side = side && side.kind === 'members' ? null : { kind: 'members' }), refresh()) }, icon('people'), `${state.members.length} member${state.members.length === 1 ? '' : 's'}`)
-
 const closeSide = () => ((side = null), refresh())
+
+// Opens a side panel, or closes it if it is open.
+const toggleSide = (next) => ((side = side && side.kind === next.kind ? null : next), refresh())
+const toggleYou = () => {
+  getYou().reset()
+  return toggleSide({ kind: 'you' })
+}
+const isSide = (kind) => String(!!side && side.kind === kind)
 
 async function renderSide() {
   // Someone can lose the right to a panel while it is open. This runs as part of a refresh, so it
@@ -733,10 +735,9 @@ async function renderSide() {
   layout.side.hidden = !side
   if (!side) return layout.side.replaceChildren()
   if (side.kind === 'members') return renderMembers()
-  if (side.kind === 'polls') return renderPolls()
   if (side.kind === 'about') return renderAbout()
   if (side.kind === 'person') return drawPerson(layout.side, side, closeSide)
-  if (side.kind === 'devices') return renderDevices()
+  if (side.kind === 'you') return getYou().draw(layout.side, client, closeSide)
   if (side.kind === 'invites') return renderInvites()
   if (side.kind === 'settings') return renderSettings()
   if (side.kind === 'reports') return renderReports()
@@ -797,7 +798,25 @@ function sharedSound(item, from, find) {
   return h('li', { class: 'shared' }, follow(button, () => drawPlay(button, item.id + '/' + index, name)), find)
 }
 
-// What a room is for, who is there, and what was shared in it. Nothing is downloaded for the list.
+// Changes something about a room, and leaves the rest as it is by now.
+function changeRoom(id, change) {
+  const now = state.rooms.find((r) => r.id === id)
+  if (!now) throw new Error('It was deleted')
+  return api.editRoom({ id, name: now.name, about: now.about, ...change })
+}
+
+// The name and the description of a room. Whoever runs the rooms can change them here.
+function aboutTexts(room) {
+  if (!state.canRunRooms) return [h('h3', {}, room.name), room.about && h('p', {}, room.about)]
+  const save = (change) => changeRoom(room.id, change)
+  return [
+    editable('name', h('h3', {}, room.name), { label: 'Name', value: room.name, max: 64, save: (name) => save({ name }), refresh }),
+    editable('description', h('p', {}, room.about || 'Add a description'), { label: 'Description', value: room.about, max: 300, multiline: true, optional: true, save: (about) => save({ about }), refresh })
+  ]
+}
+
+// Everything about a room: what it is for, how long messages stay, and what was shared in it.
+// Whoever runs the rooms changes and deletes it here. Nothing is downloaded for the list.
 async function renderAbout() {
   const room = state.rooms.find((r) => r.id === selected)
   if (!room) {
@@ -808,24 +827,18 @@ async function renderAbout() {
   const { tab } = side
   const items = await api.shared({ room: room.id, kind: tab })
   if (!side || side.kind !== 'about' || side.tab !== tab || selected !== room.id) return
-  const drawn = JSON.stringify([community, room.id, room.kind, room.about, tab, items, state.members.map((m) => [m.name, m.picture])])
+  const drawn = JSON.stringify([community, room.id, room.kind, room.name, room.about, room.keep, state.canRunRooms, tab, items])
   const old = layout.side.querySelector('.about')
   if (old && old.dataset.drawn === drawn) return
   // The keyboard focus and the place in the list stay where they are.
-  const focused = old && old.contains(document.activeElement) && document.activeElement.id
+  const focused = old && layout.side.contains(document.activeElement) && document.activeElement.id
   const scrolled = old && old.dataset.tab === tab && old.dataset.room === room.id ? old.scrollTop : 0
 
-  const count = state.members.length
   const panel = h(
     'div',
     { class: 'about' },
-    room.about && h('p', {}, room.about),
-    h(
-      'button',
-      { type: 'button', class: 'about-members', id: 'about-members', onclick: () => ((side = { kind: 'members' }), refresh()) },
-      h('small', {}, `${count} member${count === 1 ? '' : 's'}`),
-      h('span', { class: 'faces' }, state.members.slice(0, 5).map((m) => face(m.name, m.key)), count > 5 && h('span', { class: 'avatar more-faces' }, `+${count - 5}`))
-    ),
+    ...aboutTexts(room),
+    keepRow(room),
     h(
       'div',
       { class: 'tabs', role: 'group', 'aria-label': 'What to list' },
@@ -833,9 +846,10 @@ async function renderAbout() {
     ),
     sharedItems(tab, items, (item) => item.name)
   )
-  Object.assign(panel.dataset, { drawn, tab, room: room.id })
-  layout.side.replaceChildren(h('header', { class: 'side-header' }, h('h2', {}, `About this ${room.kind}`), iconButton('close', 'Close', closeSide)), panel)
-  panel.scrollTop = scrolled
+  const foot = state.canRunRooms && h('footer', { class: 'side-footer' }, h('button', { type: 'button', class: 'button danger', id: 'delete-room', onclick: () => deleteRoom(room) }, 'Delete ' + room.kind))
+  Object.assign(panel.dataset, { drawn, tab, room: room.id, key: 'about/' + room.id })
+  redraw(layout.side, [h('header', { class: 'side-header' }, h('h2', {}, `About this ${room.kind}`), iconButton('close', 'Close', closeSide)), panel, foot].filter(Boolean))
+  layout.side.querySelector('.about').scrollTop = scrolled
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
 }
@@ -850,73 +864,11 @@ function openPerson(key, name) {
 
 const nameButton = (name, key, ...content) => h('button', { type: 'button', class: 'name', title: 'About ' + name, onclick: () => openPerson(key, name) }, content.length ? content : h('strong', {}, name))
 
-// The person's own picture, with a camera on it to choose another one.
-function ownPicture(name, key) {
-  const label = client.hasPicture ? 'Change your picture' : 'Add your picture'
-  const press = (e) => (client.hasPicture ? menu(e, [{ label: 'Choose another picture', run: changePicture }, { label: 'Remove picture', danger: true, run: dropPicture }]) : changePicture())
-  return h('button', { type: 'button', class: 'own-picture', id: 'person-picture', title: label, 'aria-label': label, onclick: press }, face(name, key), h('span', { class: 'camera' }, icon('camera')))
-}
-
-// Something the person wrote, with a pencil beside it. That turns it into a field in the same
-// place. Enter saves, Shift and Enter start a new line in a longer text, and Escape leaves it as
-// it was.
-function editable(id, shown, { label, value, max, multiline, save }) {
-  const box = h('div', { class: 'editable ' + id })
-  const show = () => box.replaceChildren(shown, iconButton('pencil', 'Edit ' + label.toLowerCase(), edit, { id: 'person-' + id }))
-  const cancel = () => {
-    show()
-    box.querySelector('.icon-button').focus()
-    refresh() // what arrived meanwhile
-  }
-  function edit() {
-    const fit = () => {
-      if (!multiline) return
-      input.style.height = 'auto'
-      input.style.height = input.scrollHeight + 2 + 'px'
-      count.textContent = `${input.value.length} of ${max}`
-    }
-    const input = h(multiline ? 'textarea' : 'input', { name: id, 'aria-label': label, value, maxLength: max, required: !multiline, autocomplete: 'off', oninput: fit })
-    const count = h('small', {})
-    const form = h(
-      'form',
-      {
-        async onsubmit(e) {
-          e.preventDefault()
-          if (form.inert) return
-          form.inert = true
-          try {
-            await save(input.value)
-          } catch (err) {
-            form.inert = false
-            input.focus()
-            return toast(err.message)
-          }
-          form.replaceWith(shown) // so that the refresh draws the new text
-          await refresh()
-          const pencil = document.getElementById('person-' + id)
-          if (pencil) pencil.focus()
-        },
-        onkeydown(e) {
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            e.stopPropagation() // or it closes the card
-            cancel()
-          } else if (multiline && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-            e.preventDefault()
-            form.requestSubmit()
-          }
-        }
-      },
-      input,
-      h('div', { class: 'editable-actions' }, count, iconButton('close', 'Cancel', cancel), iconButton('check', 'Save', null, { type: 'submit' }))
-    )
-    box.replaceChildren(form)
-    input.focus()
-    if (!multiline) input.select()
-    fit()
-  }
-  show()
-  return box
+// A picture that this person can change, with a camera on it.
+function pictureButton(picture, { id, has, label, change, remove, ...attrs }) {
+  const title = `${has ? 'Change' : 'Add'} ${label}`
+  const press = (e) => (has ? menu(e, [{ label: 'Choose another picture', run: change }, { label: 'Remove picture', danger: true, run: remove }]) : change())
+  return h('button', { type: 'button', class: 'own-picture', id, title, 'aria-label': title, onclick: press, ...attrs }, picture, h('span', { class: 'camera' }, icon('camera')))
 }
 
 // What somebody shared in this community. It is drawn apart from the rest of the card, so that it
@@ -948,43 +900,45 @@ async function drawShared(el, key) {
 }
 
 // Who somebody is: picture, name, role here, what they wrote about themselves, and the communities
-// that they share with this person. `isOpen` says that their conversation is on screen.
-async function drawPerson(box, { key, name: known, back, isOpen }, close) {
+// that they share with this person. `isOpen` says that their conversation is on screen. `settings` go below
+// this person's own card, in place of what they shared, as { drawn, el }.
+async function drawPerson(box, { key, name: known, back, isOpen, settings }, close) {
   const about = await app.person({ key })
-  if (box === layout?.side && !(side && side.kind === 'person' && side.key === key)) return
+  if (box === layout?.side && !(side && (settings ? side.kind === 'you' : side.kind === 'person' && side.key === key))) return
   const inCommunity = state.status === 'ready'
   const member = inCommunity && state.members.find((m) => m.key === key)
   const isMe = client.self !== null && client.self.key === key
-  const name = member ? member.name : inCommunity ? known : about.name
-  const bio = member ? member.bio : inCommunity ? '' : about.bio
+  // Outside of a community, the lists of members can lag behind what this person just wrote about themselves.
+  const { name, bio } = member || (inCommunity ? { name: known, bio: '' } : isMe ? { name: client.name, bio: client.bio } : about)
   const shared = isMe ? [] : about.shared
   const found = shared.map((c) => client.communities.find((o) => o.id === c.id)).filter(Boolean)
   const actions = member ? memberActions(member) : []
-  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label)])
+  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label), settings && settings.drawn])
   const old = box.querySelector('.person')
-  const place = community + '/' + key
-  const isSame = old && old.dataset.place === place
-  const theirs = inCommunity && ((isSame && old.querySelector('.theirs')) || h('section', { class: 'theirs' }))
+  const place = community + '/' + key + (settings ? '/settings' : '')
+  const isSame = old && old.dataset.key === place
+  const theirs = inCommunity && !settings && ((isSame && old.querySelector('.theirs')) || h('section', { class: 'theirs' }))
   if (theirs && !theirs.dataset.tab) theirs.dataset.tab = 'pictures'
-  // Nothing may replace what the person is writing.
-  if (isSame && (old.dataset.drawn === drawn || old.querySelector('form'))) return theirs && drawShared(theirs, key)
+  if (isSame && old.dataset.drawn === drawn) return theirs && drawShared(theirs, key)
   const scrolled = isSame ? old.scrollTop : 0
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
 
   const panel = h(
     'div',
     { class: 'person' },
-    isMe ? ownPicture(name, key) : face(name, key),
-    isMe ? editable('name', h('h3', {}, name), { label: 'Your name', value: client.name, max: 48, save: (value) => app.setProfile({ name: value }) }) : h('h3', {}, name),
+    isMe ? pictureButton(face(name, key), { id: 'person-picture', has: client.hasPicture, label: 'your picture', change: changePicture, remove: dropPicture }) : face(name, key),
+    isMe ? editable('name', h('h3', {}, name), { label: 'Your name', value: client.name, max: 48, save: (value) => app.setProfile({ name: value }), refresh }) : h('h3', {}, name),
     inCommunity && (member || !about.apart) && h('span', { class: 'role' }, member ? ROLES[member.role] : 'No longer a member'),
     !isMe && bio && h('p', { class: 'bio' }, rich(bio)),
     isMe &&
-      editable('bio', bio ? h('p', { class: 'bio' }, rich(bio)) : h('p', { class: 'bio empty' }, inCommunity && state.bioRemoved ? 'Your text was removed from this community by a mod, an admin or the owner. You can write another one.' : 'Add a few words about yourself'), {
+      editable('bio', bio ? h('p', { class: 'bio' }, rich(bio)) : h('p', { class: 'bio empty' }, inCommunity && state.bioRemoved ? 'Your text was removed here by a mod, an admin or the owner. You can write another one.' : 'Add a few words about you'), {
         label: 'About you',
         value: client.bio,
         max: 300,
         multiline: true,
-        save: (value) => app.setBio({ bio: value })
+        optional: true,
+        save: (value) => app.setBio({ bio: value }),
+        refresh
       }),
     !isMe && about.blocked && h('p', { class: 'bio empty' }, 'You blocked this person.' + (member ? ' Here you still see each other, because one of you is a mod, an admin or the owner.' : '')),
     !isMe && h(
@@ -1003,51 +957,22 @@ async function drawPerson(box, { key, name: known, back, isOpen }, close) {
       )
   )
   if (theirs) panel.append(theirs)
-  Object.assign(panel.dataset, { drawn, place })
-  box.replaceChildren(
+  if (settings) panel.append(settings.el)
+  Object.assign(panel.dataset, { drawn, key: place })
+  redraw(box, [
     h(
       'header',
       { class: 'side-header' },
       back && iconButton('back', 'Back', () => ((side = back), refresh())),
-      h('h2', {}, isMe ? 'About you' : 'About this person'),
+      h('h2', {}, settings ? 'You' : isMe ? 'About you' : 'About this person'),
       iconButton('close', 'Close', close)
     ),
     panel
-  )
-  panel.scrollTop = scrolled
+  ])
+  box.querySelector('.person').scrollTop = scrolled
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
   if (theirs) await drawShared(theirs, key)
-}
-
-async function renderPolls() {
-  const polls = selected ? await api.polls({ room: selected }) : []
-  if (!side || side.kind !== 'polls') return
-  const group = (title, list) =>
-    list.length > 0 &&
-    h(
-      'section',
-      {},
-      h('div', { class: 'section-title' }, h('h2', {}, title)),
-      list.map((m) =>
-        h(
-          'button',
-          { type: 'button', class: 'row', onclick: () => attempt(openMessage(m)) },
-          h('span', { class: 'row-top' }, h('strong', {}, m.poll.question), h('time', {}, when(m.ts))),
-          h('span', { class: 'row-preview' }, `${m.name} · ${m.poll.voters} vote${m.poll.voters === 1 ? '' : 's'}${m.poll.voted ? ' · You voted' : ''}`)
-        )
-      )
-    )
-  layout.side.replaceChildren(
-    h('header', { class: 'side-header' }, h('h2', {}, 'Polls'), iconButton('close', 'Close polls', closeSide)),
-    h(
-      'div',
-      { class: 'poll-list' },
-      polls.length === 0 && h('p', { class: 'empty' }, 'No polls here yet.'),
-      group('Open', polls.filter((m) => !m.poll.closed)),
-      group('Ended', polls.filter((m) => m.poll.closed))
-    )
-  )
 }
 
 function renderMembers() {
@@ -1058,7 +983,7 @@ function renderMembers() {
       'li',
       {},
       nameButton(m.name, m.key, face(m.name, m.key), h('strong', {}, m.name + (m.key === state.me.key ? ' (you)' : ''))),
-      m.key !== state.me.key && iconButton('chat', 'Message ' + m.name, () => attempt(openChat(m.key))),
+      m.key !== state.me.key && iconButton('letter', 'Message ' + m.name, () => attempt(openChat(m.key))),
       items.length > 0 && iconButton('more', 'Manage ' + m.name, (e) => menu(e, items))
     )
   }
@@ -1093,12 +1018,7 @@ const banList = () =>
           {},
           face(m.name, m.key),
           h('span', { class: 'member-text' }, h('strong', {}, m.name), h('small', {}, `By ${m.by} (${ROLES[m.role]}), ${when(m.ts)}`)),
-          h(
-            'div',
-            { class: 'ban-actions' },
-            h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Unban ' + m.name, onclick: () => unban(m) }, 'Unban'),
-            h('button', { type: 'button', class: 'button danger small', onclick: () => deleteAll(m) }, removeAllLabel(m.name))
-          )
+          iconButton('more', 'Manage ' + m.name, (e) => menu(e, [{ label: 'Unban', run: () => unban(m) }, { label: removeAllLabel(m.name), danger: true, run: () => deleteAll(m) }]))
         )
       )
     )
@@ -1112,7 +1032,7 @@ const openReports = () => ((side = { kind: 'reports' }), refresh())
 function renderReports() {
   layout.side.replaceChildren(
     h('header', { class: 'side-header' }, h('h2', {}, 'Reports'), iconButton('close', 'Close reports', closeSide)),
-    state.reports.length === 0 ? h('p', { class: 'note' }, 'No open reports. When someone reports a message that you can remove, it appears here.') : '',
+    state.reports.length === 0 ? h('p', { class: 'note' }, 'No reports.') : '',
     h('ul', { class: 'reports' }, state.reports.map(reportRow))
   )
 }
@@ -1124,7 +1044,8 @@ function reportRow({ post, by, hidden }) {
   return h(
     'li',
     { 'aria-label': 'Report about ' + post.name },
-    h('div', { class: 'byline' }, h('strong', {}, post.name), h('small', {}, `${post.parent ? 'Comment in' : 'In'} ${room ? room.name : ''}`), h('time', { title: new Date(post.ts).toLocaleString() }, when(post.ts))),
+    h('div', { class: 'byline' }, h('strong', {}, post.name), h('small', {}, `In ${room ? room.name : ''}`), h('time', { title: new Date(post.ts).toLocaleString() }, when(post.ts))),
+    post.carried && h('p', {}, preview({ ...post.carried, files: post.carried.files.length })),
     h('p', {}, text + files),
     h('small', {}, `Reported by ${by.map((p) => p.name).join(', ')}`),
     h(
@@ -1132,7 +1053,7 @@ function reportRow({ post, by, hidden }) {
       { class: 'report-actions' },
       !hidden && h('button', { type: 'button', class: 'button quiet small', onclick: () => attempt(showReported(post)) }, 'Show'),
       h('button', { type: 'button', class: 'button quiet small', onclick: () => dismissReports(post, by) }, 'Dismiss'),
-      h('button', { type: 'button', class: 'button danger small', onclick: () => deleteMessage(post) }, post.parent ? 'Remove This Comment' : 'Remove This Post')
+      h('button', { type: 'button', class: 'button danger small', onclick: () => deleteMessage(post) }, 'Remove This Post')
     )
   )
 }
@@ -1146,7 +1067,7 @@ function showReported(post) {
 const dismissReports = (post, by) =>
   dialog({
     title: by.length === 1 ? 'Dismiss this report?' : `Dismiss these ${by.length} reports?`,
-    body: [h('p', {}, `The message stays. The report disappears for everyone who can review it, and ${by.length === 1 ? by[0].name + ' still does' : 'the people who reported it still do'} not see the message.`)],
+    body: [h('p', {}, 'The message stays. The report is gone for everyone who can review it.')],
     action: 'Dismiss',
     submit: () => api.dismissReports({ id: post.id, reporters: by.map((p) => p.key) })
   })
@@ -1154,18 +1075,16 @@ const dismissReports = (post, by) =>
 async function report(m) {
   const reviewers = await attempt(api.countReviewers({ id: m.id }))
   if (reviewers === undefined) return
-  const what = m.parent ? 'comment' : 'post'
   const done = await dialog({
-    title: `Report this ${what}?`,
+    title: 'Report this post?',
     body: [
-      h('p', {}, reviewers === 0 ? `Nobody else here can remove a ${what} by ${m.name}, so nobody is alerted. Reporting it only hides it from you.` : `It alerts the people who can remove it. They see that you reported it. The app does not tell ${m.name}.`),
-      h('p', {}, `The ${what} disappears for you${m.comments > 0 ? ', with its comments' : ''}, on all your devices. You cannot bring it back.`)
+      h('p', {}, reviewers === 0 ? 'Nobody else here can remove it, so nobody is told. The post disappears for you for good.' : 'The people who can remove it see your report. The post disappears for you for good.')
     ],
     action: 'Report',
     danger: true,
     submit: () => api.report({ id: m.id })
   })
-  if (done) toast(reviewers === 0 ? `The ${what} is hidden from you` : 'Reported. You no longer see it')
+  if (done) toast(reviewers === 0 ? 'The post is hidden from you' : 'Reported. You no longer see it')
 }
 
 // A long name is cut short to fit the menu. The confirmation shows all of it.
@@ -1181,7 +1100,7 @@ async function deleteAll({ key, name }) {
   if (count === 0) return toast(`${name} has no posts here`)
   const done = await dialog({
     title: count === 1 ? `Remove the only post by ${name}?` : `Remove all ${count} posts by ${name}?`,
-    body: [h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')],
+    body: [h('p', {}, 'They’re erased for everyone. This can’t be undone.')],
     action: 'Remove',
     danger: true,
     submit: () => api.deleteAll({ key })
@@ -1192,121 +1111,10 @@ async function deleteAll({ key, name }) {
 const unban = (m) =>
   dialog({
     title: `Unban ${m.name}?`,
-    body: [h('p', {}, 'They can join again with an invite, as an ordinary member. Posts that were deleted do not come back.')],
+    body: [h('p', {}, 'They can join again with an invite.')],
     action: 'Unban',
     submit: () => api.unban({ key: m.key })
   })
-
-function renderDevices() {
-  layout.side.replaceChildren(
-    h('header', { class: 'side-header' }, h('h2', {}, 'Your devices'), iconButton('close', 'Close devices', closeSide)),
-    h('button', { type: 'button', class: 'button wide', onclick: linkDevice }, 'Link a device'),
-    h(
-      'ul',
-      { class: 'members' },
-      client.devices.map((d) =>
-        h(
-          'li',
-          {},
-          icon('device'),
-          h('span', { class: 'member-text' }, h('strong', {}, d.name), h('small', {}, (d.current ? 'This device · added ' : 'Added ') + new Date(d.added).toLocaleDateString([], { dateStyle: 'medium' }))),
-          client.devices.length > 1 && h('button', { type: 'button', class: 'button quiet small', 'aria-label': 'Sign out ' + d.name, onclick: () => signOut(d) }, 'Sign out')
-        )
-      )
-    ),
-    client.exposed > 0
-      ? h(
-          'div',
-          { class: 'exposed' },
-          h('strong', {}, client.exposed === 1 ? 'Was the device you signed out lost or stolen?' : `Were any of the ${client.exposed} devices you signed out lost or stolen?`),
-          h('p', {}, 'Whoever has it can still join new communities as you. Your recovery phrase stops that.'),
-          h('button', { type: 'button', class: 'button quiet small', onclick: blockDevices }, 'Block with recovery phrase')
-        )
-      : '',
-    client.home ? h('p', { class: 'note' }, `Your recovery phrase looks in ${client.home} first, even if you leave it. If nobody there is online, add an invite code from another of your communities.`) : ''
-  )
-}
-
-const blockDevices = async () => {
-  const done = await dialog({
-    title: 'Block signed-out devices',
-    body: [
-      h('p', {}, 'They can no longer join communities or write to new people as you. This covers every device you signed out so far. Your other devices are not affected.'),
-      field('Recovery phrase', { name: 'phrase', required: true, multiline: true, rows: 3, autocomplete: 'off', spellcheck: false }),
-      h('p', {}, 'The words are used once and not kept on this device.')
-    ],
-    action: 'Block',
-    submit: (data) => app.block({ phrase: data.get('phrase') }).then(() => true)
-  })
-  if (done) toast('Your signed-out devices are blocked')
-}
-
-const signOut = (d) =>
-  dialog({
-    title: d.current ? 'Sign out this device?' : `Sign out ${d.name}?`,
-    body: [h('p', {}, d.current ? 'This erases all your communities from this device. Your other devices stay signed in.' : 'It stops receiving messages in all your communities. It keeps any messages and files already on it.'), !d.current && h('p', {}, 'If it was lost or stolen, have your recovery phrase ready to block it afterwards.')].filter(Boolean),
-    action: 'Sign out',
-    danger: true,
-    submit: () => app.signOut({ install: d.install })
-  })
-
-async function linkDevice() {
-  const code = await attempt(api.createLinkCode())
-  if (!code) return
-  const before = client.devices.length
-  const closed = dialog({
-    title: 'Link a device',
-    body: [
-      h('p', {}, `Install ${APP} on the other device, choose Link this device, and paste this code. Keep this window open until it is linked. It gets all your communities.`),
-      codeBox(code),
-      copyButton(code),
-      h('p', {}, 'The code works once. Do not share it: whoever uses it can act as you.')
-    ]
-  })
-  const el = document.querySelector('dialog:last-of-type')
-  const timer = setInterval(() => {
-    if (client.devices.length <= before) return
-    el.close()
-    toast('Your new device is linked. Keep the app open until it has all your communities')
-  }, 300)
-  await closed
-  clearInterval(timer)
-  await attempt(api.cancelLinkCode())
-}
-
-// Shows the phrase, checks that the person has it, and only then erases it from this device.
-async function savePhrase() {
-  const result = await attempt(app.recoveryPhrase())
-  if (!result) return
-  const words = result.phrase.split(' ')
-  const written = await dialog({
-    title: 'Your recovery phrase',
-    body: [
-      h('p', {}, 'Write these 12 words down in order and keep them somewhere safe. They are the only way back in if you lose all your devices. Whoever has them can act as you.'),
-      h('ol', { class: 'phrase' }, words.map((w) => h('li', {}, w)))
-    ],
-    action: 'I wrote them down',
-    submit: () => true
-  })
-  if (!written) return
-  const first = Math.floor(Math.random() * 6)
-  const asked = [first, first + 1 + Math.floor(Math.random() * 6)]
-  const saved = await dialog({
-    title: 'Check your phrase',
-    body: [
-      ...asked.map((i) => field(`Word ${i + 1}`, { name: 'word' + i, required: true, autocomplete: 'off', spellcheck: false })),
-      h('p', {}, 'After this, the phrase is erased from this device and cannot be shown again.')
-    ],
-    action: 'Finish',
-    submit(data) {
-      if (asked.some((i) => data.get('word' + i).trim().toLowerCase() !== words[i])) {
-        throw new Error('Those words do not match. Check what you wrote down')
-      }
-      return app.confirmPhrase().then(() => true)
-    }
-  })
-  if (saved) toast('Your recovery phrase is saved')
-}
 
 function memberActions(m) {
   if (m.key === state.me.key) return []
@@ -1328,7 +1136,7 @@ const shownOf = (m) => (!m.bio ? 'picture' : m.picture ? 'picture and text' : 't
 const removePictureOf = (m) =>
   dialog({
     title: `Remove the ${shownOf(m)} of ${m.name}?`,
-    body: [h('p', {}, `This is for everyone in ${state.community}. Their other communities still show what they had, and they can set something new here.`)],
+    body: [h('p', {}, `It’s gone for everyone in ${state.community}.`)],
     action: 'Remove',
     danger: true,
     submit: () => api.removePicture({ key: m.key })
@@ -1337,7 +1145,7 @@ const removePictureOf = (m) =>
 const transfer = (m) =>
   dialog({
     title: `Make ${m.name} the owner?`,
-    body: [h('p', {}, `You become an admin, and only ${m.name} can give ownership back. Your invite codes keep working and move to ${m.name}. Do this while ${m.name} is online: the change is complete once their app has received it.`)],
+    body: [h('p', {}, `Only ${m.name} can give it back. Do this while ${m.name} is online.`)],
     action: 'Transfer ownership',
     danger: true,
     submit: () => api.transferOwnership({ key: m.key })
@@ -1347,10 +1155,8 @@ const removeMember = (m) =>
   dialog({
     title: `Remove and ban ${m.name}?`,
     body: [
-      h('p', {}, 'They stop receiving messages, and cannot rejoin with any invite code until an admin or the owner takes them off the ban list. They keep any messages and files already on their device.'),
-      state.inviteSettings[m.role === 'admin' ? 'admin' : 'user'] && h('p', {}, 'Any invite codes they made stop working.'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'posts' }), 'Also delete everything they posted'),
-      h('p', {}, 'That covers every room and channel, with the comments on their posts. Admins and the owner see who removed each message, but not what it said. This cannot be undone.')
+      h('p', {}, 'They can’t come back until an admin or the owner unbans them.'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'posts' }), 'Also delete everything they posted. This can’t be undone')
     ],
     action: 'Remove and ban',
     danger: true,
@@ -1362,26 +1168,30 @@ const openInvites = () => ((side = { kind: 'invites' }), refresh())
 // Each person sees only the codes that they manage. Admins, and mods and
 // members, get here only while the setting for them is on.
 function renderInvites() {
-  layout.side.replaceChildren(
+  redraw(layout.side, [
     h('header', { class: 'side-header' }, h('h2', {}, 'Invite codes'), iconButton('close', 'Close invite codes', closeSide)),
     h('button', { type: 'button', class: 'button wide', onclick: newInvite }, 'New invite code'),
-    h('p', { class: 'note' }, 'Anyone with a code can join and read past messages, except people on the ban list. A code works until you delete it' + (state.isOwner ? '.' : state.canRunRooms ? ', or until the owner turns off Admin Invite Codes.' : ', or until an admin turns off User Invite Codes.')),
-    state.invites.length === 0 ? h('p', { class: 'note' }, 'You have no invite codes yet.') : '',
+    h('p', { class: 'note' }, 'Anyone with a code can join and read past messages.'),
+    state.invites.length === 0 ? h('p', { class: 'note' }, 'No invite codes yet.') : '',
     h(
       'ul',
-      { class: 'members' },
+      { class: 'members', 'data-key': 'codes' },
       state.invites.map((invite) =>
         h(
           'li',
-          {},
-          h('span', { class: 'member-text' }, h('strong', { title: invite.label }, invite.label), h('small', {}, `Created ${when(invite.ts)}`)),
+          { 'data-key': invite.id },
+          h(
+            'span',
+            { class: 'member-text' },
+            editable('label-' + invite.id, h('strong', { title: invite.label }, invite.label), { label: 'Label of ' + invite.label, value: invite.label, max: 48, save: (label) => api.editInvite({ id: invite.id, label }), refresh }),
+            h('small', {}, `Created ${when(invite.ts)}`)
+          ),
           iconButton('copy', 'Copy ' + invite.label, () => copyInvite(invite)),
-          iconButton('edit', 'Edit label of ' + invite.label, () => editInvite(invite)),
           iconButton('trash', 'Delete ' + invite.label, () => deleteInvite(invite))
         )
       )
     )
-  )
+  ])
 }
 
 const copyInvite = async ({ code, label }) => {
@@ -1389,29 +1199,18 @@ const copyInvite = async ({ code, label }) => {
   if (copied) toast(`Copied the code for ${label}`)
 }
 
-const labelField = (value = '') =>
-  field('Label', { name: 'label', value, required: true, maxLength: 48, autocomplete: 'off', placeholder: 'Website, spring event…' })
-
 const newInvite = () =>
   dialog({
     title: 'New invite code',
-    body: [labelField(), h('p', {}, 'Only you see the label. It tells your codes apart.')],
+    body: [field('Label, only for you', { name: 'label', required: true, maxLength: 48, autocomplete: 'off', placeholder: 'Website, spring event…' })],
     action: 'Create code',
     submit: (data) => api.createInvite({ label: data.get('label') })
-  })
-
-const editInvite = (invite) =>
-  dialog({
-    title: 'Edit label',
-    body: [labelField(invite.label), h('p', {}, 'The code itself stays the same.')],
-    action: 'Save',
-    submit: (data) => api.editInvite({ id: invite.id, label: data.get('label') })
   })
 
 const deleteInvite = (invite) =>
   dialog({
     title: `Delete ${invite.label}?`,
-    body: [h('p', {}, 'Nobody can join with this code any more, and it cannot be brought back. People who already joined stay.')],
+    body: [h('p', {}, 'Nobody can join with it any more.')],
     action: 'Delete code',
     danger: true,
     submit: () => api.deleteInvite({ id: invite.id })
@@ -1424,15 +1223,11 @@ const openSettings = () => ((side = { kind: 'settings' }), refresh())
 const INVITE_SETTINGS = {
   admin: {
     title: 'Admin Invite Codes',
-    note: 'Admins can make their own invite codes. Turning this off deletes all their codes. The owner can always invite. Only you see this setting.',
-    lost: 'Every invite code that belongs to an admin stops working.',
-    kept: 'Your own codes keep working, and so do those of mods and members.'
+    note: 'Admins can invite people.'
   },
   user: {
     title: 'User Invite Codes',
-    note: 'Mods and members can make their own invite codes. Turning this off deletes all their codes.',
-    lost: 'Every invite code that belongs to a mod or member stops working.',
-    kept: 'Codes of admins and the owner keep working.'
+    note: 'Mods and members can invite people.'
   }
 }
 
@@ -1448,18 +1243,14 @@ function setCopies(on) {
   if (!on) {
     return dialog({
       title: 'Stop keeping copies?',
-      body: [h('p', {}, 'This erases the copies that this computer keeps for others. Files that you opened or sent stay, up to the space you allow.'), h('p', {}, 'Members can no longer get those files from you, so some may be out of reach while their sender is offline.')],
+      body: [h('p', {}, 'This erases the copies kept for others. Your own files stay.')],
       action: 'Stop and erase',
       submit: () => api.setCopies({ on })
     })
   }
   return dialog({
     title: `Keep copies of files in ${state.community}?`,
-    body: [
-      h('p', {}, 'You would be storing files that you have not seen. Anything members post here is saved on this computer, whatever it is, until it is removed for everyone or makes room for newer files.'),
-      h('p', {}, `This computer downloads files in the background, newest first, ${max === null ? 'until it has all of them' : `until ${bytes(max)} are used`}. In an old, busy community that can be a large download.`),
-      h('p', {}, 'Passing files on to others uses your internet connection too. How much depends on what they open.')
-    ],
+    body: [h('p', {}, `Everything members post is saved on this computer, ${max === null ? 'without a limit' : `up to ${bytes(max)}`}, including files you haven’t seen.`)],
     action: 'Keep copies',
     submit: () => api.setCopies({ on })
   })
@@ -1529,7 +1320,7 @@ function renderCopies() {
       else {
         await dialog({
           title: `Lower the space to ${limitName(limit)}?`,
-          body: [h('p', {}, `This erases about ${bytes(erased)} of older files from others on this computer. Your own files stay.`), h('p', {}, 'An erased file downloads again when you open it, if someone who has it is online.')],
+          body: [h('p', {}, `This erases about ${bytes(erased)} of older files from others. Your own files stay.`)],
           action: 'Lower and erase',
           submit: () => set(limit)
         })
@@ -1543,12 +1334,12 @@ function renderCopies() {
   const status = diskFull
     ? 'This computer is almost out of disk space, so no more copies are made.'
     : full
-      ? 'The space is full, so older files are left out. Move the slider to keep more.'
+      ? 'The space is full. Move the slider to keep more.'
       : null
   const panel = h(
     'div',
     { class: 'copies' },
-    h('p', {}, `A file normally stays with whoever sent it and whoever opened it. If you turn this on, this computer keeps copies too, so that members get files while the sender is offline, as long as ${APP} is open here. You would be storing files that you have not seen.`),
+    h('p', {}, 'Members can get files from this computer while the sender is offline. You’d be storing files you haven’t seen.'),
     h(
       'ul',
       { class: 'settings' },
@@ -1571,8 +1362,7 @@ function renderCopies() {
               setCopies(!on)
             }
           })
-        ),
-        h('small', {}, 'Only on this computer, and only for this community.')
+        )
       ),
       h(
         'li',
@@ -1581,7 +1371,7 @@ function renderCopies() {
         storage.el,
         slider,
         note,
-        h('small', {}, 'This counts all files of this community on this computer. When it is full, the oldest from others make room for new ones. Your own always stay.')
+        h('small', {}, 'When full, the oldest files from others go first.')
       )
     )
   )
@@ -1623,52 +1413,34 @@ function renderSettings() {
   const list = h(
     'ul',
     { class: 'settings' },
+    h('li', {}, h('strong', {}, 'Community icon'), pictureButton(emblem(state, state.community), { id: 'community-icon', has: state.hasIcon, label: 'community icon', change: changeIcon, remove: removeIcon })),
+    h('li', {}, h('strong', {}, 'Banner'), pictureButton(bannerPreview(), { id: 'community-banner', has: state.hasBanner, label: 'banner', change: changeBanner, remove: removeBanner, class: 'own-picture wide' })),
     h(
       'li',
-      {},
-      emblem(state, state.community),
-      h('span', { class: 'member-text' }, h('strong', {}, 'Community icon'), h('small', {}, 'Every member sees it')),
-      h(
-        'div',
-        { class: 'icon-actions' },
-        h('button', { type: 'button', class: 'button quiet small', id: 'change-icon', onclick: changeIcon }, state.hasIcon ? 'Change icon' : 'Upload icon'),
-        state.hasIcon && h('button', { type: 'button', class: 'button danger small', id: 'remove-icon', onclick: removeIcon }, 'Remove icon')
-      )
-    ),
-    h(
-      'li',
-      {},
-      h('span', { class: 'member-text' }, h('strong', {}, 'Banner'), h('small', {}, 'A wide picture above the rooms')),
-      h(
-        'div',
-        { class: 'icon-actions' },
-        h('button', { type: 'button', class: 'button quiet small', id: 'change-banner', onclick: changeBanner }, state.hasBanner ? 'Change banner' : 'Upload banner'),
-        state.hasBanner && h('button', { type: 'button', class: 'button danger small', id: 'remove-banner', onclick: removeBanner }, 'Remove banner')
-      )
-    ),
-    h(
-      'li',
-      {},
-      h('span', { class: 'member-text' }, h('strong', {}, 'Community name'), h('small', {}, state.community)),
-      h('button', { type: 'button', class: 'button quiet small', id: 'rename-community', onclick: renameCommunity }, 'Rename')
+      { 'data-key': 'name' },
+      h('strong', {}, 'Community name'),
+      editable('this-community', h('span', {}, state.community), { label: 'Community name', value: state.community, max: 64, save: (name) => api.setCommunity({ name }), refresh })
     ),
     state.isOwner && inviteSetting('admin'),
     inviteSetting('user')
   )
-  list.dataset.drawn = drawn
-  layout.side.replaceChildren(
-    h('header', { class: 'side-header' }, h('h2', {}, 'Community settings'), iconButton('close', 'Close community settings', closeSide)),
-    list
-  )
+  Object.assign(list.dataset, { drawn, key: 'settings' })
+  redraw(layout.side, [h('header', { class: 'side-header' }, h('h2', {}, 'Community settings'), iconButton('close', 'Close community settings', closeSide)), list])
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
+}
+
+function bannerPreview() {
+  const el = h('span', { class: 'banner' })
+  if (state.banner) fillPicture(el, bannerId(), loadBanner)
+  return el
 }
 
 const changeIcon = () =>
   attempt(
     choosePicture({
       title: 'Community icon',
-      note: `Every member of ${state.community} sees it in their list of communities.`,
+      note: '',
       save: (picture) => api.setIcon({ picture })
     })
   )
@@ -1676,7 +1448,7 @@ const changeIcon = () =>
 const removeIcon = () =>
   dialog({
     title: 'Remove the community icon?',
-    body: [h('p', {}, 'Everyone sees the initials of the community again.')],
+    body: [h('p', {}, 'Everyone sees the initials again.')],
     action: 'Remove',
     danger: true,
     submit: () => api.setIcon({ picture: null })
@@ -1686,7 +1458,7 @@ const changeBanner = () =>
   attempt(
     choosePicture({
       title: 'Community banner',
-      note: `Every member of ${state.community} sees it above the list of rooms.`,
+      note: '',
       size: BANNER,
       save: (picture) => api.setBanner({ picture })
     })
@@ -1701,54 +1473,21 @@ const removeBanner = () =>
     submit: () => api.setBanner({ picture: null })
   })
 
-const renameCommunity = () =>
-  dialog({
-    title: 'Rename community',
-    body: [field('Community name', { name: 'name', value: state.community, required: true, maxLength: 64 })],
-    action: 'Save',
-    submit: (data) => api.setCommunity({ name: data.get('name') })
-  })
-
 async function setInvites(group, on) {
   if (on) return attempt(api.setInvites({ group, on }))
   const count = await attempt(api.countInvites({ group }))
   if (count === undefined) return
-  const { title, lost, kept } = INVITE_SETTINGS[group]
-  const now = count === 0 ? 'There are none right now.' : count === 1 ? 'There is 1 such code now.' : `There are ${count} such codes now.`
+  if (count === 0) return attempt(api.setInvites({ group, on }))
   await dialog({
-    title: `Turn off ${title}?`,
-    body: [
-      h('p', {}, `${lost} ${now}`),
-      h('p', {}, `Turning this on again does not bring them back. People who already joined stay. ${kept}`)
-    ],
+    title: `Turn off ${INVITE_SETTINGS[group].title}?`,
+    body: [h('p', {}, `This deletes ${count === 1 ? '1 code' : count + ' codes'} for good.`)],
     action: 'Turn off',
     danger: true,
     submit: () => api.setInvites({ group, on })
   })
 }
 
-const codeBox = (code) => h('textarea', { class: 'code', 'aria-label': 'Code', readOnly: true, rows: 4, value: code, onfocus: (e) => e.target.select() })
-
-function copyButton(code) {
-  const el = h('button', { type: 'button', class: 'button', onclick: async () => (unwrap(await window.bridge.copy(code)), (el.textContent = 'Copied')) }, 'Copy code')
-  return el
-}
-
-const accountMenu = (event) =>
-  menu(event, [
-    { label: 'Your profile', run: () => openPerson(state.me.key, state.me.name) },
-    { label: 'Change your name', run: editProfile },
-    { label: client.hasPicture ? 'Change your picture' : 'Add your picture', run: changePicture },
-    client.hasPicture && { label: 'Remove your picture', run: dropPicture },
-    { label: 'Who can message you privately', run: () => attempt(chooseWriters(app, client).then(refresh)) },
-    { label: 'Your devices', run: () => ((side = { kind: 'devices' }), refresh()) },
-    { label: 'Blocked people', run: () => showBlocked(app, client.blocked, attempt) },
-    { label: client.previews ? 'Turn off link previews' : 'Turn on link previews', run: () => switchPreviews(!client.previews) },
-    theme !== 'system' && { label: 'Use the computer’s light or dark mode', run: () => setTheme('system') },
-    client.unsavedPhrase && { label: 'Save your recovery phrase', run: savePhrase }
-  ])
-
-const communityMuteItems = () => muteItems(state.mute, (to) => setMute({ community }, to), ' community')
+const communityMuteItems = (what = ' community') => muteItems(state.mute, (to) => setMute({ community }, to), what)
 // Muting one room more makes no difference while its community is muted.
 const roomMuteItems = (room) => [
   ...(state.mute ? communityMuteItems() : []),
@@ -1758,25 +1497,22 @@ const roomMuteItems = (room) => [
 function communityMenu(event) {
   menu(event, [
     state.invites && { label: 'Invite people', run: openInvites },
-    state.reports && { label: 'Reports', run: openReports },
     state.canRunRooms && { label: 'Community settings', run: openSettings },
-    state.canRunRooms && { label: 'New section', run: newSection },
     { label: 'Support this community', run: openCopies },
-    ...communityMuteItems(),
+    ...(state.mute ? communityMuteItems() : [{ label: 'Mute community', items: communityMuteItems('') }]),
     { label: state.isOwner ? 'Leave or delete community' : 'Leave community', danger: true, run: state.isOwner ? leaveAsOwner : leave }
   ])
 }
 
 const eraseMine = () => [
-  h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'purge' }), 'Also erase everything I posted here'),
-  h('p', {}, 'That covers your messages, files, polls, votes and reactions, and the comments on your channel posts. Polls by others that have ended keep their results, without your name. Copies that people saved stay with them. This cannot be undone.')
+  h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'purge' }), 'Also erase everything I posted here. This can’t be undone')
 ]
 
 const leave = () =>
   dialog({
     title: `Leave ${state.community}?`,
     body: [
-      h('p', {}, 'You leave on all your devices, and the community is erased from this one. Your other communities are not affected. To come back you need a new invite, and you start as an ordinary member.'),
+      h('p', {}, 'It’s erased from this device. You need a new invite to come back.'),
       ...eraseMine()
     ],
     action: 'Leave',
@@ -1792,8 +1528,8 @@ async function leaveAsOwner() {
   const how = await dialog({
     title: `Leave ${state.community}?`,
     body: [
-      choice('hand', 'Hand it over and leave', 'Somebody else becomes the owner, and the community goes on.'),
-      choice('delete', 'Delete it for everyone', 'The community is gone, with everything in it.')
+      choice('hand', 'Hand it over and leave', 'Somebody else becomes the owner.'),
+      choice('delete', 'Delete it for everyone', 'Everything in it is erased.')
     ],
     action: 'Continue',
     submit: (data) => data.get('how')
@@ -1808,8 +1544,8 @@ function handOver() {
   return dialog({
     title: `Hand over ${state.community}`,
     body: [
+      h('p', {}, 'Only they can give it back. Do this while they are online.'),
       h('label', { class: 'field' }, h('span', {}, 'New owner'), h('select', { name: 'heir', required: true }, h('option', { value: '' }, 'Choose somebody'), others.map((m) => h('option', { value: m.key }, `${m.name} (${ROLES[m.role]})`)))),
-      h('p', {}, 'They become the owner at once, and only they can give that back. Your invite codes move to them. Then you leave on all your devices, and the community is erased from this one. Do this while they are online.'),
       ...eraseMine()
     ],
     action: 'Hand over and leave',
@@ -1822,12 +1558,10 @@ function deleteCommunity() {
   const id = community
   const name = state.community
   const others = state.members.length - 1
-  const who = others === 0 ? 'You are the only member, so there is nobody to hand it to. ' : others === 1 ? 'The other member loses it too. ' : `The ${others} other members lose it too. `
   return dialog({
     title: `Delete ${name}?`,
     body: [
-      h('p', {}, `${who}Every room and channel goes, with all messages and files. This cannot be undone.`),
-      others > 0 && h('p', {}, 'Private messages between members stay. Somebody who is offline loses the community once their app connects to anyone who knows. Copies that people saved stay with them.'),
+      h('p', {}, `Every room, message and file is erased${others === 0 ? '' : others === 1 ? ' for you and the other member' : ` for you and ${others} other members`}. This can’t be undone.`),
       state.isHome && h('p', {}, PHRASE_WARNING),
       field(`Type ${name} to confirm`, { name: 'name', required: true, autocomplete: 'off', spellcheck: false })
     ].filter(Boolean),
@@ -1840,22 +1574,11 @@ function deleteCommunity() {
   })
 }
 
-const switchPreviews = (on) =>
-  dialog({
-    title: on ? 'Turn on link previews?' : 'Turn off link previews?',
-    body: [
-      h('p', {}, 'To make a preview of a link that you write, this computer opens the page. The website can see its internet address, as if you had visited it. The people who read your message don’t contact the website unless they click the link.'),
-      h('p', {}, on ? 'This is for this device only.' : 'Without previews, your links are sent as plain links. You still see the previews that others send. This is for this device only.')
-    ],
-    action: on ? 'Turn on' : 'Turn off',
-    submit: () => app.setPreviews({ on })
-  }).then(refresh)
-
 const changePicture = () =>
   attempt(
     choosePicture({
       title: 'Your picture',
-      note: (state.pictureRemoved ? 'Your last picture was removed from this community by a mod, an admin or the owner. ' : '') + 'It shows beside your name in all your communities.',
+      note: state.pictureRemoved ? 'Your last picture was removed here by a mod, an admin or the owner.' : '',
       round: true,
       save: (picture) => app.setPicture({ picture })
     })
@@ -1864,145 +1587,116 @@ const changePicture = () =>
 const dropPicture = () =>
   dialog({
     title: 'Remove your picture?',
-    body: [h('p', {}, 'All your communities show your initials again.')],
+    body: [h('p', {}, 'Everyone sees your initials again.')],
     action: 'Remove',
     danger: true,
     submit: () => app.setPicture({ picture: null })
   })
 
-const editProfile = () =>
+const deleteRoom = (room) =>
   dialog({
-    title: 'Your name',
-    body: [field('Name shown in all your communities', { name: 'name', value: client.name, required: true, maxLength: 48 })],
-    action: 'Save',
-    submit: (data) => app.setProfile({ name: data.get('name') })
+    title: `Delete ${room.name}?`,
+    body: [h('p', {}, 'All its messages and files are erased for everyone. This can’t be undone.')],
+    action: 'Delete',
+    danger: true,
+    submit: () => api.deleteRoom({ id: room.id })
   })
-
-const newSection = () =>
-  dialog({
-    title: 'New section',
-    body: [h('p', {}, 'Sections put the list of rooms and channels in order, for everyone.'), field('Name', { name: 'name', required: true, maxLength: 64 })],
-    action: 'Create',
-    submit: (data) => api.addSection({ name: data.get('name') })
-  })
-
-function sectionMenu(event, id) {
-  const at = state.sections.findIndex((s) => s.id === id)
-  const { name } = state.sections[at]
-  menu(event, [
-    {
-      label: 'Rename section',
-      run: () =>
-        dialog({
-          title: 'Rename section',
-          body: [field('Name', { name: 'name', value: name, required: true, maxLength: 64 })],
-          action: 'Save',
-          submit: (data) => api.renameSection({ id, name: data.get('name') })
-        })
-    },
-    at > 0 && { label: 'Move up', run: () => attempt(api.moveSection({ id, by: -1 })) },
-    at < state.sections.length - 1 && { label: 'Move down', run: () => attempt(api.moveSection({ id, by: 1 })) },
-    {
-      label: 'Delete section',
-      danger: true,
-      run: () =>
-        dialog({
-          title: `Delete the section ${name}?`,
-          body: [h('p', {}, 'Its rooms and channels stay, with everything in them. They move to the end of the list.')],
-          action: 'Delete',
-          danger: true,
-          submit: () => api.deleteSection({ id })
-        })
-    }
-  ])
-}
-
-const roomMenu = (event, room, first = []) =>
-  menu(event, [
-    ...first,
-    state.canRunRooms && { label: `Edit ${room.kind}`, run: () => editRoom(room.kind, room) },
-    state.canRunRooms && {
-      label: `Delete ${room.kind}`,
-      danger: true,
-      run: () =>
-        dialog({
-          title: `Delete ${room.name}?`,
-          body: [h('p', {}, 'It disappears for everyone, with all its messages and files, and what was forwarded from it. This cannot be undone.')],
-          action: 'Delete',
-          danger: true,
-          submit: () => api.deleteRoom({ id: room.id })
-        })
-    }
-  ])
 
 const duration = ({ n, unit }) => `${n} ${unit}${n === 1 ? '' : 's'}`
 
-// The part of the form that sets a time limit. `read` returns it as the backend wants it.
-function keepFields(keep) {
-  const on = h('input', { type: 'checkbox', checked: !!keep, onchange: show })
-  const n = h('input', { type: 'number', min: 1, max: 999, step: 1, required: true, value: keep ? keep.n : 1, 'aria-label': 'How many' })
-  const unit = h(
-    'select',
-    { 'aria-label': 'Days, weeks or months' },
-    ['day', 'week', 'month'].map((value) => h('option', { value, selected: value === (keep ? keep.unit : 'month') }, value + 's'))
-  )
-  const row = h('div', { class: 'keep-row' }, 'Older than', n, unit)
-  function show() {
-    row.hidden = n.disabled = !on.checked
-  }
-  show()
-  return {
-    el: h('div', { class: 'keep-fields' }, h('label', { class: 'check' }, on, 'Automatically delete old messages'), row),
-    read: () => (on.checked ? { n: Number(n.value), unit: unit.value } : null)
-  }
+// How long messages stay in a room. Members only see it, and only if there is a limit.
+const LIMITS_OF_ROOMS = [null, { n: 1, unit: 'day' }, { n: 1, unit: 'week' }, { n: 1, unit: 'month' }]
+function keepRow(room) {
+  const { keep } = room
+  const text = h('span', { class: 'member-text' }, h('strong', {}, 'Auto-delete'), h('small', {}, keep ? 'After ' + duration(keep) : 'Off'))
+  if (!state.canRunRooms) return keep && h('div', { class: 'about-keep' }, text)
+  const isNow = (limit) => (limit ? !!keep && duration(keep) === duration(limit) : !keep)
+  const choose = (event) =>
+    menu(event, [
+      ...LIMITS_OF_ROOMS.map((limit) => ({ label: limit ? duration(limit) : 'Off', on: isNow(limit), run: () => attempt(setKeep(room, limit).then(refresh)) })),
+      { label: 'Custom', on: !LIMITS_OF_ROOMS.some(isNow), run: () => customKeep(room) }
+    ])
+  return h('div', { class: 'about-keep' }, h('button', { type: 'button', class: 'setting', id: 'about-keep', 'aria-haspopup': 'menu', onclick: choose }, text, icon('down')))
 }
 
-const confirmKeep = (keep, count) =>
-  dialog({
-    title: `Delete ${count} older message${count === 1 ? '' : 's'}?`,
-    body: [h('p', {}, `Everything posted more than ${duration(keep)} ago is deleted for everyone now, with its files, comments and votes. This cannot be undone.`)],
-    action: 'Delete and save',
-    danger: true,
-    submit: () => true
-  })
+// Tells whether the limit is set. The person can still say no if that erases messages.
+async function setKeep({ id }, keep) {
+  const count = keep ? await api.countOlder({ room: id, keep }) : 0
+  const isSure =
+    !count ||
+    (await dialog({
+      title: `Delete ${count} older message${count === 1 ? '' : 's'}?`,
+      body: [h('p', {}, `Everything older than ${duration(keep)} is erased for everyone now. This can’t be undone.`)],
+      action: 'Delete',
+      danger: true,
+      submit: () => true
+    }))
+  if (isSure) await changeRoom(id, { keep })
+  return !!isSure
+}
 
-async function editRoom(kind, room, section = room ? room.section : null) {
-  const limit = keepFields(room && room.keep)
-  const id = await dialog({
-    title: room ? `Edit ${kind}` : `New ${kind}`,
+function customKeep(room) {
+  const { n, unit } = room.keep || { n: 1, unit: 'month' }
+  return dialog({
+    title: 'Auto-delete',
     body: [
-      !room && h('p', {}, kind === 'channel' ? 'Only admins post in a channel.' : 'Everyone can post in a room.'),
-      field('Name', { name: 'name', value: room ? room.name : '', required: true, maxLength: 64 }),
-      field('Description (optional)', { name: 'about', value: room ? room.about : '', maxLength: 300 }),
-      state.sections.length > 0 &&
-        h('label', { class: 'field' }, h('span', {}, 'Section'), h('select', { name: 'section' }, h('option', { value: '' }, 'None'), state.sections.map((s) => h('option', { value: s.id, selected: s.id === section }, s.name)))),
-      kind === 'channel' && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'comments', checked: room ? room.comments : true }), 'Let members comment on posts'),
-      limit.el
-    ].filter(Boolean),
-    action: room ? 'Save' : 'Create',
+      h(
+        'div',
+        { class: 'keep-row' },
+        'After',
+        h('input', { type: 'number', name: 'n', min: 1, max: 999, step: 1, required: true, value: n, 'aria-label': 'How many' }),
+        h('select', { name: 'unit', 'aria-label': 'Days, weeks or months' }, ['day', 'week', 'month'].map((value) => h('option', { value, selected: value === unit }, value + 's')))
+      )
+    ],
+    action: 'Save',
     submit: async (data) => {
-      const args = { kind, name: data.get('name'), about: data.get('about'), comments: data.has('comments') }
-      if (data.has('section')) args.section = data.get('section') || null
-      const keep = limit.read()
-      if (!room) return api.createRoom({ ...args, keep })
-      if (JSON.stringify(keep) !== JSON.stringify(room.keep || null)) {
-        const count = keep ? await api.countOlder({ room: room.id, keep }) : 0
-        if (count && !(await confirmKeep(keep, count))) throw new Error('Nothing was changed')
-        args.keep = keep
-      }
-      return api.editRoom({ ...args, id: room.id })
+      if (!(await setKeep(room, { n: Number(data.get('n')), unit: data.get('unit') }))) throw new Error('Nothing was changed')
     }
   })
-  if (id && !room) select(id)
+}
+
+// Below the list, for whoever can add to it. It turns into a field, right where the new one will be.
+function offerRoom() {
+  layout.add.dataset.community = community
+  layout.add.replaceChildren(h('button', { type: 'button', class: 'row room-row', id: 'add-room', 'aria-label': 'Add a room or channel', onclick: addRoom }, icon('plus'), h('strong', {}, 'Add')))
+}
+
+const KINDS = { room: ['Room', 'Everyone can post.'], channel: ['Channel', 'Only admins can post.'] }
+function addRoom() {
+  let kind = 'room'
+  let id = null
+  const box = h('div')
+  const note = h('small', { 'aria-live': 'polite' })
+  const kinds = h('div', { class: 'kinds', role: 'group', 'aria-label': 'Kind' })
+  const choose = (one) => {
+    kind = one
+    note.textContent = KINDS[kind][1]
+    kinds.replaceChildren(...Object.entries(KINDS).map(([k, [name]]) => iconButton(k, name, () => (choose(k), box.querySelector('input').focus()), { 'aria-pressed': String(k === kind) })))
+  }
+  choose(kind)
+  layout.add.replaceChildren(h('div', { class: 'adding' }, box, kinds, note))
+  editText(box, {
+    label: 'Name',
+    value: '',
+    max: 64,
+    save: async (name) => (selected = id = await api.createRoom({ kind, name })),
+    back: offerRoom,
+    refresh: async () => {
+      await refresh()
+      const row = id && layout.sidebar.querySelector(`[data-room="${id}"]`)
+      if (row) row.scrollIntoView({ block: 'nearest' })
+    },
+    focus: 'add-room'
+  })
 }
 
 // ---- Messages ----
 
-const placeOf = (at) => at && (at.chat ? 'chat/' + at.chat : at.room + '/' + (at.parent || ''))
+const placeOf = (at) => at && (at.chat ? 'chat/' + at.chat : at.room)
 const apiOf = (at) => (at.chat ? mailbox.talk(at.chat) : api)
 
 // Puts exactly these elements into a list. What is there already stays untouched, so that text
-// selections, the focus, and a comment that is being written survive.
+// selections and the focus survive.
 function fill(list, elements) {
   const wanted = new Set(elements)
   for (const el of [...list.children]) if (!wanted.has(el)) el.remove()
@@ -2017,17 +1711,17 @@ function fill(list, elements) {
 function messageRows(list) {
   let rows = new Map() // message id -> { json, el }
   let others = new Map() // the same for what is between them
+  const inside = new Map() // a forward -> the message that it is shown in
   return {
-    get: (id) => rows.get(id) && rows.get(id).el,
+    get: (id) => rows.get(rows.has(id) ? id : inside.get(id))?.el,
     count: () => rows.size,
     // Draws one message again although it has not changed, for what only this window knows.
     forget(id) {
       if (rows.has(id)) rows.get(id).json = ''
     },
-    // `older` fetches more, if there are more. `since` is a time whose day needs no heading. `line` is
-    // the first message that was new. `after` gives what goes below a message, and `props` what its row
-    // needs.
-    draw({ messages, room, older, olderLabel, since, line, blank, props, after = () => null }) {
+    // `older` fetches more, if there are more. `line` is the first message that was new. `props` gives
+    // what the row of a message needs.
+    draw({ messages, room, older, line, blank, props }) {
       const [nextRows, nextOthers, out] = [new Map(), new Map(), []]
       const keep = (from, to, key, json, make) => {
         const old = from.get(key)
@@ -2036,8 +1730,8 @@ function messageRows(list) {
         out.push(row.el)
       }
       const other = (key, json, make) => keep(others, nextOthers, key, json, make)
-      if (older) other('older', olderLabel, () => h('button', { type: 'button', class: 'button quiet older', onclick: older }, olderLabel))
-      let day = since ? new Date(since).toDateString() : null
+      if (older) other('older', '', () => h('button', { type: 'button', class: 'button quiet older', onclick: older }, 'Show older messages'))
+      let day = null
       let before = null
       for (const m of messages) {
         const d = new Date(m.ts).toDateString()
@@ -2046,22 +1740,31 @@ function messageRows(list) {
           other('line', '', () => h('div', { class: 'unread-line', role: 'separator', 'aria-label': 'Unread messages' }, h('span', {}, 'Unread messages')))
           before = null
         }
-        const grouped = !!before && d === day && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
+        const grouped = room.kind !== 'channel' && !!before && d === day && before.from === m.from && m.ts - before.ts < 300000 && !m.reply
         day = d
-        const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canReact, room.canPin, room.comments, room.pin && room.pin.id])
+        const json = JSON.stringify([m, faces.get(m.from), grouped, room.kind, room.canPost, room.canReact, room.canPin, room.pin && room.pin.id])
+        if (m.carried) inside.set(m.carried.id, m.id)
         keep(rows, nextRows, m.id, json, () => {
           const el = messageRow(m, { grouped, room, ...props(m) })
           el.dataset.id = m.id
           return el
         })
-        const below = after(m)
-        if (below) out.push(below)
-        before = below ? null : m
+        before = m
       }
       if (!messages.length) other('blank', blank, () => h('p', { class: 'blank' }, blank))
+      // By touch, the buttons of a message show while it has the focus, so a row that is drawn again gets it back.
+      const focused = document.activeElement
+      const held = [...rows].find(([, row]) => row.el.contains(focused))
       rows = nextRows
       others = nextOthers
       fill(list, out)
+      const row = held && rows.get(held[0])
+      if (row && row.el !== held[1].el) {
+        const label = focused.getAttribute('aria-label')
+        const same = label && [...row.el.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label)
+        const next = same || row.el.querySelector('.bubble')
+        if (next) next.focus({ preventScroll: true })
+      }
     }
   }
 }
@@ -2073,65 +1776,16 @@ function flash(target) {
   target.classList.add('flash')
 }
 
-// The comments on a channel post, which open below it. `outer` is the list that they are in: it
-// scrolls, and draws them when it draws itself.
-function commentsView(post, room, outer) {
-  const at = { room, parent: post }
-  const list = h('div', {})
-  const rows = messageRows(list)
-  const compose = composer(() => (outer.has(post) ? at : null), () => compose.el.scrollIntoView({ block: 'nearest' }))
-  const end = h('button', { type: 'button', class: 'button quiet small comments-end', onclick: () => attempt(outer.close(post)) }, 'Hide comments')
-  const el = h('section', { class: 'comments', 'aria-label': 'Comments' }, list, compose.el, end)
-  let limit = COMMENTS
-  let found = null // the comments to show, once they are here
-
-  const older = () => {
-    const first = found.messages[0]
-    limit += COMMENTS * 4
-    return attempt(outer.update(first && first.id))
-  }
-  const props = (m) => ({ talk: api, compose, reveal, stick: outer.stick, redraw: () => (rows.forget(m.id), attempt(refresh())) })
-
-  async function reveal(id) {
-    while (!rows.get(id)) {
-      const count = rows.count()
-      limit += PAGE * 4
-      await outer.update()
-      if (rows.count() === count) return toast('That message is no longer there')
-    }
-    flash(rows.get(id))
-  }
-
-  return {
-    el,
-    reveal,
-    write: compose.focus,
-    isLoaded: () => found !== null,
-    async load() {
-      found = await api.messages({ ...at, limit })
-    },
-    draw(room, since) {
-      const { messages, more } = found
-      rows.draw({ messages, room, since, older: more && older, olderLabel: 'Show older comments', blank: 'No comments yet.', props })
-      end.hidden = messages.length < 6
-    },
-    // Needs to be on screen, to measure what is written.
-    settle: (room) => compose.update(at, room),
-    leave: () => compose.update(null) // keeps what was being written
-  }
-}
-
 // A message list with its composer. `where` returns { room }, or { chat } for private messages, or
 // null when there is nothing to show.
 function messageView(where) {
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages', tabIndex: 0 })
   const compose = composer(where, () => toNewest())
   // Leads to what mentions this person here, the oldest first.
-  const jump = h('button', { type: 'button', class: 'mention-jump', hidden: true, onclick: () => attempt(reveal(waiting()[0].id, waiting()[0].parent)) })
+  const jump = h('button', { type: 'button', class: 'mention-jump', hidden: true, onclick: () => attempt(reveal(waiting()[0].id)) })
   const down = h('button', { type: 'button', class: 'to-newest', hidden: true, onclick: () => (toNewest(), list.focus({ preventScroll: true })) })
   const el = h('div', { class: 'message-view' }, h('div', { class: 'messages-frame' }, list, h('div', { class: 'jumps' }, jump, down)), compose.el)
   const rows = messageRows(list)
-  const threads = new Map() // post id -> its comments, while they are open
   let shown = null
   let limit = PAGE
   let open = null // what is shown: { at, talk, room, messages, limit }
@@ -2215,16 +1869,11 @@ function messageView(where) {
   }
 
   const elementOf = (id) => list.querySelector(`.message[data-id="${CSS.escape(id)}"]`)
-  // The first message or comment in view.
+  // The first message in view.
   const firstInView = () => {
     const { top } = list.getBoundingClientRect()
     const first = [...list.querySelectorAll('.message')].find((el) => el.getBoundingClientRect().bottom > top)
     return first && first.dataset.id
-  }
-
-  function forgetThread(id) {
-    threads.get(id).leave()
-    threads.delete(id)
   }
 
   // The message `hold` stays where it is on screen. Without one, the list stays at its end if it is
@@ -2237,7 +1886,6 @@ function messageView(where) {
       limit = PAGE
       open = told = line = null
       atLine = false
-      for (const id of [...threads.keys()]) forgetThread(id)
     }
     if (!at) {
       shown = place
@@ -2248,7 +1896,7 @@ function messageView(where) {
     }
     const talk = apiOf(at)
     const isLeft = () => JSON.stringify(where()) !== JSON.stringify(at)
-    const [found] = await Promise.all([talk.messages({ ...at, limit, toNew: changed }), ...[...threads.values()].map((t) => t.load())])
+    const found = await talk.messages({ ...at, limit, toNew: changed })
     if (isLeft()) return
     let { messages, more } = found
     const { room = state.rooms.find((r) => r.id === at.room) } = found
@@ -2271,26 +1919,14 @@ function messageView(where) {
     const held = hold || (toEnd ? null : firstInView())
     const topOf = (el) => el.getBoundingClientRect().top
     const before = held && elementOf(held) && topOf(elementOf(held))
-    // What is being written about a post that is gone is kept, like anything else that is not sent.
-    const posts = new Map(messages.map((m) => [m.id, m]))
-    for (const id of [...threads.keys()]) if (!posts.has(id) || !hasComments(posts.get(id), room)) forgetThread(id)
-    const drawn = [...threads].filter(([, thread]) => thread.isLoaded())
-    for (const [id, thread] of drawn) thread.draw(room, posts.get(id).ts)
     rows.draw({
       messages,
       room,
       line,
       older: more && (() => ((limit += PAGE), attempt(update()))),
-      olderLabel: 'Show older messages',
       blank: 'No messages yet.',
-      props: (m) => ({ talk, compose, reveal, stick, redraw: () => (rows.forget(m.id), attempt(refresh())), toggleComments: () => attempt(threads.has(m.id) ? close(m.id) : openThread(m.id)) }),
-      after: (m) => threads.has(m.id) && threads.get(m.id).isLoaded() && threads.get(m.id).el
+      props: (m) => ({ talk, compose, reveal, stick, redraw: () => (rows.forget(m.id), attempt(refresh())) })
     })
-    for (const { id } of messages) {
-      const link = rows.get(id).querySelector('.comments-link')
-      if (link) link.setAttribute('aria-expanded', String(threads.has(id)))
-    }
-    for (const [, thread] of drawn) thread.settle(room)
     compose.update(at, room) // before the list is scrolled, because it can take more or less room than the one before
     shown = place
     const now = held && elementOf(held)
@@ -2309,32 +1945,6 @@ function messageView(where) {
     drawDown()
   }
 
-  // Opens the comments on a post, and shows as much of them as fits without moving the post away.
-  async function openThread(id) {
-    if (!threads.has(id)) threads.set(id, commentsView(id, where().room, outer))
-    const thread = threads.get(id)
-    await update(id)
-    if (!thread.el.isConnected) return
-    const view = list.getBoundingClientRect()
-    const post = rows.get(id)
-    const isLong = post.offsetHeight > view.height / 2
-    const top = (isLong ? post.querySelector('.comments-link') : post).getBoundingClientRect().top
-    const hidden = thread.el.getBoundingClientRect().bottom + 8 - view.bottom
-    list.scrollTop += Math.max(0, Math.min(hidden, top - view.top - 8))
-    if (!thread.el.querySelector('.message')) thread.write() // there is nothing to read
-  }
-
-  async function close(id) {
-    const post = rows.get(id)
-    const isInView = post && post.getBoundingClientRect().bottom > list.getBoundingClientRect().top
-    forgetThread(id)
-    await update(isInView ? id : undefined)
-    const link = rows.get(id) && rows.get(id).querySelector('.comments-link')
-    if (!link) return
-    link.focus({ preventScroll: true })
-    link.scrollIntoView({ block: 'nearest' })
-  }
-
   // Pictures arrive after the list is drawn; keep the line or the newest message in view as they do.
   function stick(change) {
     const atEnd = isAtEnd()
@@ -2343,14 +1953,13 @@ function messageView(where) {
     if (atEnd) list.scrollTop = list.scrollHeight
   }
 
-  // Leads to a message, or to a comment on the post `parent`. `go` opens the place where it is. What
-  // comes by on the way does not count as read.
-  async function reveal(id, parent, go) {
+  // Leads to a message. `go` opens the place where it is. What comes by on the way does not count as read.
+  async function reveal(id, go) {
     leading = true
     try {
       if (go) await go()
       atLine = false
-      await lead(id, parent)
+      await lead(id)
     } finally {
       leading = false
       markSeen()
@@ -2358,24 +1967,19 @@ function messageView(where) {
     }
   }
 
-  async function lead(id, parent) {
-    const wanted = parent || id
-    while (!rows.get(wanted)) {
+  async function lead(id) {
+    while (!rows.get(id)) {
       const count = rows.count()
       limit += PAGE * 4
       await update()
       if (rows.count() === count) return toast('That message is no longer there')
     }
-    if (!parent) return flash(rows.get(id))
-    if (!threads.has(parent)) await openThread(parent)
-    if (!threads.has(parent)) return toast('That message is no longer there')
-    await threads.get(parent).reveal(id)
+    flash(rows.get(id))
   }
 
-  const outer = { has: (id) => threads.has(id), close, update, stick }
   // For a list that was out of sight: it opens like any other place.
   const arrive = () => (shown = null)
-  return { el, update: () => update(), reveal, arrive }
+  return { el, compose, update: () => update(), reveal, arrive }
 }
 
 const isTagged = (m) => !!m.mentions && m.mentions.some((t) => t.key === client.self?.key)
@@ -2385,18 +1989,17 @@ const tagsOf = (m) => tagger(m.mentions, { me: client.self?.key, open: openPerso
 function removedRow(m, grouped, room) {
   const { name, role, ts } = m.removed
   const notice = h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`)
-  return bubbleRow(m, { grouped, room, content: [notice, stamp(m)] })
+  return bubbleRow(m, { grouped, room, content: [notice, room.kind !== 'channel' && stamp(m)] })
 }
 
-// A message in its bubble: a person's own on the right, everybody else's on the left. In a channel, all
-// posts and comments are on the left, and posts are wider, because they are read like a notice board.
-// Between two people it is clear who writes, so only a screen reader gets the name there. `under` goes
-// below the bubble.
+// A message in its bubble: a person's own on the right, everybody else's on the left. Channels are read
+// like a notice board, so their posts have no bubbles, and one's own look like all others. Between two people it is clear who
+// writes, so only a screen reader gets the name there. `under` goes below the bubble.
 function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
-  const isPost = room.kind === 'channel' && !m.parent
-  const isRight = m.own && room.kind !== 'channel'
+  const isPost = room.kind === 'channel'
+  const isRight = m.own && !isPost
   const hasFace = !isRight && room.kind !== 'chat'
-  const kind = (grouped ? ' grouped' : '') + (m.own ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '') + (!m.own && isTagged(m) ? ' tagged' : '')
+  const kind = (grouped ? ' grouped' : '') + (m.own && !isPost ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '') + (!m.own && isTagged(m) ? ' tagged' : '')
   const below = under.filter(Boolean)
   return h(
     'article',
@@ -2406,14 +2009,14 @@ function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
       'div',
       { class: 'message-body' },
       // It can have the focus, so that a tap shows the tools where nothing can hover.
-      h('div', { class: 'bubble', tabIndex: -1 }, hasFace && !grouped ? byline(m) : h('span', { class: 'unseen' }, isRight ? 'You' : m.name), content),
+      h('div', { class: isPost ? 'plain' : 'bubble', tabIndex: -1 }, hasFace && !grouped ? byline(m, isPost && stamp(m)) : h('span', { class: 'unseen' }, isRight ? 'You' : m.name), content),
       below.length > 0 && h('div', { class: 'under' }, below),
       tools && h('div', { class: 'message-tools' }, tools)
     )
   )
 }
 
-const byline = (m) => h('div', { class: 'byline' }, nameButton(m.name, m.from), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]))
+const byline = (m, more) => h('div', { class: 'byline' }, nameButton(m.name, m.from), m.role !== 'user' && h('span', { class: 'role ' + m.role }, ROLES[m.role]), more)
 
 const stamp = (m) => h('small', { class: 'stamp' }, m.edited && h('span', { class: 'edited' }, 'edited '), h('time', { title: new Date(m.ts).toLocaleString() }, time(m.ts)))
 
@@ -2434,43 +2037,33 @@ async function openElsewhere({ community: place, id }) {
 }
 
 // Lets the person choose where a message goes: a room or channel here, or somebody they talk to in private.
+// It opens with the message above the box to write in, like for a reply.
 async function forwardMessage(m) {
   const from = community
-  const places = m.canForwardHere ? state.rooms.filter((r) => r.canPost && r.id !== m.room) : []
+  const rooms = m.canForwardHere ? state.rooms.filter((r) => r.canPost && r.id !== m.room).sort((a, b) => a.place - b.place) : []
   const chats = client.takes ? client.chats.filter((c) => c.status === 'open') : []
-  const choice = (value, mark, name) => h('label', { class: 'choice target' }, h('input', { type: 'radio', name: 'target', value, required: true }), mark, h('span', {}, name))
+  let go = null
+  const choice = (mark, name, run) => h('button', { type: 'button', class: 'target', onclick: (e) => ((go = run), e.currentTarget.closest('dialog').close()) }, mark, h('span', {}, name))
   const group = (title, choices) => choices.length > 0 && h('fieldset', { class: 'targets' }, h('legend', {}, title), choices)
-  const writer = m.forward ? m.forward.name : m.own ? 'you' : m.name
-  const any = places.length + chats.length > 0
-  const done = await dialog({
+  await dialog({
     title: 'Forward to',
     body: [
-      group('Rooms and channels', places.map((r) => choice('room/' + r.id, icon(r.kind), r.name))),
-      group('Private messages', chats.map((c) => choice('chat/' + c.key, face(c.name, c.key), c.name))),
+      group('Rooms and channels', rooms.map((r) => choice(icon(r.kind), r.name, () => select(r.id).then(() => layout.main)))),
+      group('Private messages', chats.map((c) => choice(face(c.name, c.key), c.name, () => openChat(c.key).then(() => getMailbox())))),
       !m.canForwardHere && h('p', {}, 'Forwarding to rooms and channels works once the owner of the community has updated the app.'),
-      any
-        ? h('p', {}, `It shows that ${writer} wrote it, and disappears when the original is removed.`)
-        : m.canForwardHere && h('p', {}, 'There is nowhere to forward this to yet. It can go to another room or channel where you can post, or to somebody you have a private conversation with.')
-    ].filter(Boolean),
-    action: any ? 'Forward' : undefined,
-    submit: async (data) => {
-      const [kind, to] = data.get('target').split('/')
-      if (kind === 'chat') await app.forward({ community: from, id: m.id, chat: to })
-      else unwrap(await window.bridge.call('forward', { id: m.id, room: to }, from))
-      return [...places, ...chats].find((p) => (p.id || p.key) === to).name
-    }
+      m.canForwardHere && !rooms.length && !chats.length && h('p', {}, 'There is no other place where you can post yet.')
+    ].filter(Boolean)
   })
-  if (done) toast('Forwarded to ' + done)
+  if (go) (await go()).compose.forward(m, from)
 }
 
 function deleteMessage(m) {
-  const isUnseen = m.own || (m.forward && m.forward.from === state.me.key) // nobody is told
+  const { forward } = m.carried || m
   return dialog({
-    title: m.parent ? 'Remove this comment?' : 'Remove this post?',
+    title: 'Remove this post?',
     body: [
-      m.comments > 0 && h('p', {}, 'Its comments are removed too.'),
-      h('p', {}, `It is erased for everyone${m.files.length && !m.forward ? ', with its files' : ''}. ${m.forward ? 'The original stays. ' : 'Forwards of it disappear too. '}${isUnseen ? '' : 'Admins and the owner see that you removed it, but not what it said. '}Someone who already copied it still has their copy. This cannot be undone.`),
-      m.forward && m.forward.canDelete && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'original' }), `Also remove the original by ${m.forward.name}, and all other forwards of it`)
+      h('p', {}, `It’s erased for everyone.${forward ? ' The original stays.' : ''} This can’t be undone.`),
+      forward && forward.canDelete && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'original' }), `Also remove the original by ${forward.name}, and all other forwards of it`)
     ].filter(Boolean),
     action: 'Remove',
     danger: true,
@@ -2478,37 +2071,28 @@ function deleteMessage(m) {
   })
 }
 
-const hasComments = (m, room) => room.kind === 'channel' && !m.parent && !m.removed && (room.comments || m.comments > 0 || m.removedComments > 0)
-
-function commentsLabel(m) {
-  const label = m.comments === 0 ? 'Comment' : m.comments === 1 ? '1 comment' : `${m.comments} comments`
-  return m.removedComments > 0 ? `${label} · ${m.removedComments} removed` : label
-}
-
 const editLabel = (m) => (!m.files.length ? 'Edit' : m.text ? 'Edit caption' : 'Add a caption')
 
-function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw, toggleComments }) {
+function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) {
   if (m.removed) return removedRow(m, grouped, room)
   const isPrivate = room.kind === 'chat'
   const canReact = !isPrivate || room.canReact
-  const canWrite = m.parent ? room.comments : room.canPost
-  const canReply = canWrite && !m.parent // comments go one level deep
   const pinned = room.pin && room.pin.id === m.id
-  const react = (emoji, on) => attempt(talk.react({ id: m.id, emoji, on }))
+  const react = (emoji, on, { id } = m) => attempt(talk.react({ id, emoji, on }))
   const mine = (emoji) => m.reactions.some((r) => r.emoji === emoji && r.mine)
   const actions = [
-    canReply && { label: 'Reply', run: () => compose.reply(m) },
     !m.locked && m.text && { label: 'Copy text', run: () => window.bridge.copy(m.text) },
-    m.canForward && { label: 'Forward', run: () => forwardMessage(m) },
     m.poll && m.poll.canClose && { label: 'End poll', run: () => endPoll(m, api) },
-    m.own && !m.locked && !m.poll && !m.forward && canWrite && { label: editLabel(m), run: () => compose.edit(m) },
-    !m.parent && room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
+    m.own && !m.locked && !m.poll && !m.forward && room.canPost && { label: editLabel(m), run: () => compose.edit(m) },
+    room.canPin && { label: pinned ? 'Unpin' : 'Pin', run: () => attempt(api.pin({ id: m.id, on: !pinned })) },
     m.canReport && { label: 'Report', danger: true, run: () => report(m) },
     m.canDelete && {
-      label: isPrivate ? 'Delete message' : m.parent ? 'Remove This Comment' : 'Remove This Post',
+      label: isPrivate ? 'Delete message' : 'Remove This Post',
       danger: true,
       run: () => (isPrivate ? deletePrivate(() => talk.remove({ id: m.id })) : deleteMessage(m))
     },
+    // Whoever wrote the original, but not what was added to it here.
+    !m.canDelete && m.carried && m.carried.canDelete && { label: 'Remove the forwarded part', danger: true, run: () => deleteMessage(m.carried) },
     m.canDeleteAll && { label: removeAllLabel(m.name), danger: true, run: () => deleteAll({ key: m.from, name: m.name }) }
   ].filter(Boolean)
   const openMenu = (e) => actions.length && menu(e, actions)
@@ -2518,13 +2102,16 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw, to
   }
 
   // The time stands beside the last line of the text, or on a line of its own after anything else.
-  const endsInText = m.text && !m.locked && !m.poll && !m.preview
+  // Posts in a channel have it beside the name.
+  const isPost = room.kind === 'channel'
+  const endsInText = !isPost && m.text && !m.locked && !m.poll && !m.preview
   return bubbleRow(m, {
     grouped,
     room,
     oncontextmenu: (e) => !String(getSelection()) && openMenu(e),
     content: [
       m.forward && forwardedFrom(m),
+      m.carried && carriedPart(m.carried, { stick, canReact, react }),
       m.reply && h('button', { type: 'button', class: 'quote', onclick: () => reveal(m.reply.id) }, h('strong', {}, m.reply.name), h('span', {}, preview({ ...m.reply, files: m.reply.files.length }))),
       m.replyGone && h('div', { class: 'quote' }, m.replyHidden ? 'Reply to a hidden message' : m.replyReported ? 'Reply to a message you reported' : 'Deleted Message'),
       m.locked
@@ -2536,18 +2123,32 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw, to
               m.text && h('div', { class: 'said' }, h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text, tagsOf(m))), endsInText && stamp(m))
             ],
       m.preview && linkCard(m.preview, () => loadPreview(m)),
-      !endsInText && stamp(m)
+      !isPost && !endsInText && stamp(m)
     ].flat(),
     under: [
-      m.reactions.length > 0 &&
-        h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine) }, `${r.emoji} ${r.count}`))),
-      m.status && h('small', { class: 'sent' }, m.status),
-      hasComments(m, room) &&
-        h('button', { type: 'button', class: 'comments-link', 'aria-expanded': 'false', onclick: toggleComments }, icon('chat'), commentsLabel(m), icon('down'))
+      reactionsOf(m, canReact, react),
+      m.status && h('small', { class: 'sent' }, m.status)
     ],
-    tools: [canReact && iconButton('smile', 'React', reactMenu), canReply && iconButton('reply', 'Reply', () => compose.reply(m)), actions.length > 0 && iconButton('more', 'More actions', openMenu)]
+    tools: [canReact && iconButton('smile', 'React', reactMenu), room.canPost && iconButton('reply', 'Reply', () => compose.reply(m)), (m.carried || m).canForward && iconButton('forward', 'Forward', () => attempt(forwardMessage(m.carried || m))), actions.length > 0 && iconButton('more', 'More actions', openMenu)]
   })
 }
+
+const reactionsOf = (m, canReact, react) =>
+  m.reactions.length > 0 &&
+  h('div', { class: 'reactions' }, m.reactions.map((r) => h('button', { type: 'button', class: r.mine ? 'reaction mine' : 'reaction', disabled: !canReact, 'aria-pressed': String(r.mine), onclick: () => react(r.emoji, !r.mine, m) }, `${r.emoji} ${r.count}`)))
+
+// What somebody passed on, above what they added to it. People with version 0.4.1 can react to it alone.
+const carriedPart = (m, { stick, canReact, react }) =>
+  h(
+    'div',
+    { class: 'carried' },
+    forwardedFrom(m),
+    m.files.map((file, index) => attachment(m, file, index, stick)),
+    m.text && h('div', { class: 'text' }, rich(m.text, tagsOf(m))),
+    m.locked && h('p', { class: 'locked' }, 'Waiting for the key to this message.'),
+    m.preview && linkCard(m.preview, () => loadPreview(m)),
+    reactionsOf(m, canReact, react)
+  )
 
 async function saveFile(m, index, file, tell = toast) {
   const { error, result } = await window.bridge.saveFile({ community, chat: m.chat, id: m.id, index, name: file.name })
@@ -2575,7 +2176,7 @@ function goneCheck(m, index) {
   return async () => {
     try {
       const now = m.chat
-        ? (await app.chat({ key: m.chat, limit: Number.MAX_SAFE_INTEGER })).messages.find((x) => x.id === m.id)
+        ? (await app.chat({ key: m.chat, limit: Number.MAX_SAFE_INTEGER })).messages.flatMap((x) => [x, x.carried]).find((x) => x && x.id === m.id)
         : unwrap(await window.bridge.call('message', m.id, from))
       return !now || !now.files[index]
     } catch {
@@ -2791,6 +2392,7 @@ async function describe(dropped) {
 function composer(where, sent) {
   let place = null
   let reply = null
+  let forward = null // the message to pass on, and the community that it is in
   let editing = null
   let busy = false
   let isPrivate = false
@@ -2809,7 +2411,7 @@ function composer(where, sent) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault()
         submit()
-      } else if (e.key === 'Escape' && (reply || editing)) {
+      } else if (e.key === 'Escape' && (reply || forward || editing)) {
         clearContext()
       }
     },
@@ -2831,7 +2433,7 @@ function composer(where, sent) {
     })
   tag(input)
   const context = h('div', { class: 'compose-context', hidden: true })
-  const link = linkDraft({ look: (url) => app.linkPreview({ url }), isOn: () => client.previews && canAttach && !editing })
+  const link = linkDraft({ look: (url) => app.linkPreview({ url }), isOn: () => canAttach && !editing })
   const drawLink = () => link.update(input.value)
   const attach = iconButton('clip', 'Attach files', async () => {
     const { result, error } = await window.bridge.pickFiles()
@@ -2898,8 +2500,7 @@ function composer(where, sent) {
       pick: async () => unwrap(await window.bridge.pickFiles()),
       describe,
       async send({ text, files }) {
-        const to = reply ? reply.id : undefined
-        await apiOf(at).send({ ...at, text, mentions: tags, reply: to, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
+        await deliver(at, { text, mentions: tags, files: at.chat ? files : await Promise.all(files.map(withDetails)) })
         sentAny = true
         if (place === placeOf(at)) clearContext() // only the first one is the reply
       }
@@ -2918,7 +2519,7 @@ function composer(where, sent) {
 
   function drawTools() {
     attach.hidden = !canAttach || !!editing
-    poll.hidden = isPrivate || !!editing
+    poll.hidden = isPrivate || !!editing || !!forward
   }
 
   function setContext(label, m) {
@@ -2934,26 +2535,28 @@ function composer(where, sent) {
       input.value = ''
       picked = []
     }
-    reply = editing = null
+    reply = forward = editing = null
     context.hidden = true
     drawTools()
     drawLink()
     fit()
   }
 
+  // Sends it with what it answers or passes on, if there is something.
+  const deliver = (at, message) =>
+    forward ? apiOf(at).forward({ ...at, ...message, id: forward.m.id, community: forward.from }) : apiOf(at).send({ ...at, ...message, reply: reply ? reply.id : undefined })
+
   async function submit() {
     const at = where()
     const text = input.value
-    if (busy || !at || (!text.trim() && !(editing && editing.files.length))) return
+    if (busy || !at || (!text.trim() && !forward && !(editing && editing.files.length))) return
     if (editing && at.chat && !text.trim()) return toast('A caption in a private message can be changed, but not removed')
     busy = true
     sendButton.disabled = input.readOnly = true
     try {
       if (editing) await apiOf(at).edit({ id: editing.id, text, mentions: picked })
       else {
-        const to = reply ? reply.id : undefined
-        const preview = await link.take()
-        await apiOf(at).send({ ...at, text, mentions: picked, preview, reply: to })
+        await deliver(at, { text, mentions: picked, preview: await link.take() })
       }
       if (place === placeOf(at)) {
         input.value = ''
@@ -2976,12 +2579,17 @@ function composer(where, sent) {
     el,
     focus: () => input.focus({ preventScroll: true }),
     reply(m) {
-      if (editing) clearContext()
+      clearContext()
       reply = m
       setContext(`Reply to ${m.name}`, m)
     },
+    forward(m, from) {
+      clearContext()
+      forward = { m, from }
+      setContext(`Forward from ${m.forward ? m.forward.name : m.own ? 'you' : m.name}`, { ...m, forward: null })
+    },
     edit(m) {
-      reply = null
+      reply = forward = null
       editing = m
       input.value = m.text
       picked = (m.mentions || []).map(({ key, name }) => ({ key, name }))
@@ -2999,22 +2607,19 @@ function composer(where, sent) {
         place = next
         ;({ text: input.value, picked } = drafts.get(next) || { text: '', picked: [] })
         link.reset()
-        // Comments are mostly opened to read them, and a keyboard on the screen would cover them.
-        if (at && !at.parent) requestAnimationFrame(() => input.focus())
+        if (at) requestAnimationFrame(() => input.focus())
       }
       drawLink()
-      const allowed = at && (at.parent ? room.comments : room.canPost) && !state.locked
+      const allowed = at && room.canPost && !state.locked
       bar.hidden = !allowed
       closed.hidden = !at || !!allowed
       el.hidden = !at || (isPrivate && !allowed) // chats.js says why
       if (allowed) fit()
       closed.textContent = state.locked
         ? 'Waiting for a moderator to come online and share the new key.'
-        : at && at.parent
-          ? 'Comments are turned off in this channel.'
-          : 'Only admins post in this channel.'
-      input.setAttribute('aria-label', at && at.parent ? 'Comment' : 'Message')
-      input.placeholder = at && at.parent ? 'Write a comment' : room && room.kind === 'channel' ? 'Write a post' : 'Write a message'
+        : 'Only admins post in this channel.'
+      input.setAttribute('aria-label', 'Message')
+      input.placeholder = room && room.kind === 'channel' ? 'Write a post' : 'Write a message'
     }
   }
 }

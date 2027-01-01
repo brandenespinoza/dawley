@@ -50,8 +50,8 @@ async function main() {
     const flyer = await inviteFrom(app, page, 'Flyer')
     assert.notEqual(flyer, website)
     await button('Edit label of Flyer').click()
-    await dialog.getByLabel('Label').fill('Spring flyer')
-    await dialog.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('textbox', { name: 'Label of Flyer' }).fill('Spring flyer')
+    await button('Save').click()
     assert.equal(await copyInvite(app, page, 'Spring flyer'), flyer, 'the code stays the same')
     await shot('1-codes')
 
@@ -61,7 +61,7 @@ async function main() {
     await page.getByRole('menuitem', { name: 'Remove and ban' }).click()
     await shot('2-ban')
     await dialog.getByRole('button', { name: 'Remove and ban' }).click()
-    await button('Unban Max Quick').waitFor()
+    await page.locator('.bans li', { hasText: 'Max Quick' }).waitFor()
     await until(async () => (await max.state()).status === 'removed', 'removed')
 
     // Both codes are still there, and one can go without the other.
@@ -90,7 +90,7 @@ async function main() {
     await shot('4-settings')
 
     await toggle.click()
-    await dialog.getByText('There is 1 such code now').waitFor()
+    await dialog.getByText('This deletes 1 code for good.').waitFor()
     await shot('5-turn-off')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     assert.equal(await toggle.isChecked(), true, 'nothing changed')
@@ -102,13 +102,12 @@ async function main() {
     const admins = page.getByRole('switch', { name: 'Admin Invite Codes' })
     assert.equal(await admins.isChecked(), true)
     await admins.click()
-    await dialog.getByText('Every invite code that belongs to an admin').waitFor()
-    await dialog.getByRole('button', { name: 'Turn off' }).click()
+    // No admin has a code, so there is nothing to ask.
     await page.locator('#admin-invites:not(:checked)').waitFor()
 
-    await button('Rename').click()
-    await dialog.getByLabel('Community name').fill('Oak Street')
-    await dialog.getByRole('button', { name: 'Save' }).click()
+    await button('Edit community name').click()
+    await page.getByRole('textbox', { name: 'Community name' }).fill('Oak Street')
+    await page.keyboard.press('Enter')
     await communityMenu.getByText('Oak Street').waitFor()
     await communityMenu.click()
     await page.getByRole('menuitem', { name: 'Invite people' }).click()

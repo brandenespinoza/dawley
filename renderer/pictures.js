@@ -66,7 +66,7 @@ export async function choosePicture({ title, note, round, size, save }) {
   img.src = url
   await dialog({
     title,
-    body: [h('div', { class: 'picture-preview' + (round ? ' round' : size ? ' wide' : '') }, img), h('p', {}, note)],
+    body: [h('div', { class: 'picture-preview' + (round ? ' round' : size ? ' wide' : '') }, img), note && h('p', {}, note)],
     action: 'Save',
     submit: () => save(picture)
   })

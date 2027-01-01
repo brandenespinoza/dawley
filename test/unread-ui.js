@@ -226,6 +226,14 @@ async function main() {
     assert.equal(await list.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
     await shot('4-narrow-dark')
 
+    // Nothing that is on screen goes away while many more arrive, one after the other.
+    const first = () => list.evaluate((el) => el.querySelector('.message .text').textContent)
+    const oldest = await first()
+    await say(general, ...lines(431, 640))
+    await message('Line 640.').waitFor()
+    assert.equal(await first(), oldest)
+    assert.deepEqual(await place(), { top: 56, next: 'Line 391.' })
+
     assert.deepEqual(problems, [])
     console.log('The line above unread messages works.')
   } finally {

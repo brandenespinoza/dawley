@@ -60,6 +60,36 @@ async function main() {
     assert.equal(await banner.evaluate((img) => img.decode().then(() => [img.naturalWidth, img.naturalHeight].join())), '960,456')
     await shot('1-banner')
 
+    // The theme. The arrow keys only move, and a choice is for everybody.
+    const themes = page.getByRole('radiogroup', { name: 'Theme' })
+    const theme = (name) => themes.getByRole('radio', { name, exact: true })
+    const shown = () => page.evaluate(() => document.documentElement.dataset.theme)
+    const kept = () => page.evaluate(async () => (await window.bridge.call('state', {})).result.communities[0].theme)
+    await themes.waitFor() // once the community has the rules for it
+    assert.deepEqual(await themes.getByRole('radio').allTextContents(), ['DawleyDefault', 'Harbor', 'Pine', 'Clay', 'Iris', 'Lagoon', 'Marigold', 'Plum', 'Sky'])
+    assert.equal(await kept(), null)
+    assert.equal(await themes.getByRole('radio', { checked: true }).getAttribute('id'), 'theme-dawley', 'the default')
+    await theme('Pine').click()
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'pine')
+    await themes.getByRole('radio', { name: 'Pine', checked: true }).waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'theme-pine')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowDown')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'theme-iris')
+    assert.equal(await kept(), 'pine')
+    await page.keyboard.press('Space')
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'iris')
+    await themes.getByRole('radio', { name: 'Iris', checked: true }).waitFor()
+    await shot('1-theme')
+    // Dawley's own pages don't have it.
+    await page.locator('.rail').getByRole('button', { name: 'Home' }).click()
+    await page.locator('.home-body').waitFor()
+    assert.equal(await shown(), undefined)
+    await page.locator('.rail').getByRole('button', { name: 'Maple Street' }).click()
+    await page.locator('.community-name').click()
+    await item('Community settings').click()
+    assert.equal(await shown(), 'iris')
+
     // What was shared in a room.
     await page.locator('.members-button').click()
     const code = await inviteFrom(app, page, 'Website')
@@ -183,8 +213,13 @@ async function main() {
     await page.locator('.community-name').waitFor()
 
     // Light and dark. The choice is still there after a restart.
-    const ground = (color) => page.waitForFunction((c) => getComputedStyle(document.body).backgroundColor === c, color)
-    const [light, dark] = ['rgb(246, 243, 239)', 'rgb(23, 20, 18)']
+    const ground = (isDark) => page.waitForFunction((isDark) => {
+      const canvas = document.createElement('canvas').getContext('2d')
+      canvas.fillStyle = getComputedStyle(document.body).backgroundColor
+      canvas.fillRect(0, 0, 1, 1)
+      return canvas.getImageData(0, 0, 1, 1).data[0] < 128 === isDark
+    }, isDark)
+    const [light, dark] = [false, true]
     await page.emulateMedia({ colorScheme: null })
     await app.evaluate(({ nativeTheme }) => (nativeTheme.themeSource = 'light'))
     await ground(light)

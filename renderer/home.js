@@ -68,7 +68,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, you, prev
   const pick = (id) => ((filter = id), (body.scrollTop = 0), refresh())
 
   function drawList(communities) {
-    draw(list, [filter, client.takes, client.chats.length, counts(null), communities.map((c) => [c.id, c.key, c.community, c.icon, counts(c)])], () => {
+    draw(list, [filter, client.takes, client.chats.length, counts(null), communities.map((c) => [c.id, c.key, c.community, c.icon, c.theme, counts(c)])], () => {
       const row = (id, name, picture, count) =>
         place(h('button', { type: 'button', class: 'row room-row' + (filter === id ? ' current' : '') + (count.loud ? ' new' : ''), 'aria-current': filter === id ? 'true' : null, onclick: () => pick(id) }, picture, h('strong', {}, name), badge(count.loud || count.quiet, !count.loud)), id)
       return [
@@ -149,7 +149,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, you, prev
     const { waiting, fresh, calm, muted, rows, news } = all
     const community = ready().find((c) => c.id === filter)
     const title = community ? community.community : filter === PRIVATE ? 'Private messages' : 'Everything'
-    const icons = ready().map((c) => [c.id, c.icon])
+    const icons = ready().map((c) => [c.id, c.icon, c.theme])
     const faces = client.chats.map((c) => c.picture)
     draw(header, [title, filter, fresh, waiting], () => {
       const count = fresh.reduce((n, r) => n + r.unread, 0)
@@ -209,7 +209,7 @@ export function createHome({ app, attempt, go, counts, person, emblem, you, prev
     }),
     // What was reported stays out of it: nobody should have to see it unprepared.
     reports: ({ id, community, names, count }) => ({
-      face: h('span', { class: 'avatar flag-face' }, icon('flag')),
+      face: h('span', { class: 'avatar flag-face' }, h('span', {}, icon('flag'))),
       title: plural(count, 'reported message'),
       where: community,
       text: `Reported by ${names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} others` : names.join(', ')}.`,

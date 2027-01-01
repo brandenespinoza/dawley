@@ -7,6 +7,7 @@ import { arrange } from './arrange.js'
 import { editable, editText, redraw } from './editable.js'
 import { isQuiet, newInRooms, newInChats, muteButton, muteItems, muteMark } from './mute.js'
 import { logo } from './logo.js'
+import { DEFAULT, THEMES, themeOf } from './themes.js'
 import { tagger, offerPeople } from './mentions.js'
 import { linkCard, linkDraft } from './links.js'
 import { PICTURES, isPicture, isVideo, openViewer, checkViewer, videoCard, drawStill } from './viewer.js'
@@ -232,6 +233,7 @@ function notifyFrom(c, previous) {
 
 async function render() {
   if (screen === 'fatal') return
+  drawCommunityTheme()
   renderRail()
   if (state.status === 'ready') {
     if (!layout) buildLayout()
@@ -336,6 +338,27 @@ function drawThemeButton() {
 darkMode.addEventListener('change', drawThemeButton)
 drawThemeButton()
 
+// Basecoat goes by a class.
+const drawDark = () => document.documentElement.classList.toggle('dark', darkMode.matches)
+darkMode.addEventListener('change', drawDark)
+drawDark()
+
+// The theme of a community. What is chosen is only known once it has opened, so the last one is kept.
+function themeIn(c) {
+  const key = 'theme/' + c.id
+  if (c.status === 'ready' && !c.locked) localStorage.setItem(key, themeOf(c))
+  return themeOf({ theme: c.status === 'ready' && !c.locked ? c.theme : localStorage.getItem(key) })
+}
+
+// The colors of the community on screen. It is set on the whole page, because windows and menus are
+// outside of everything else. Dawley's own pages have none.
+function drawCommunityTheme() {
+  const c = client.communities.find((o) => o.id === community)
+  const { dataset } = document.documentElement
+  if (!c) delete dataset.theme
+  else if (dataset.theme !== themeIn(c)) dataset.theme = themeIn(c)
+}
+
 // ---- The list of communities ----
 
 function renderRail() {
@@ -347,7 +370,7 @@ function renderRail() {
   shell.rail.hidden = communities.length === 0 && !hasMailbox()
   const waiting = countsOf(null)
   const unreadPrivate = waiting.loud + waiting.quiet
-  const drawn = JSON.stringify([community, waiting, hasMailbox(), communities.map((c) => [c.id, c.key, c.community, c.icon, c.status, c.mute, newInRooms(c), reportsIn(c)])])
+  const drawn = JSON.stringify([community, waiting, hasMailbox(), communities.map((c) => [c.id, themeIn(c), c.community, c.icon, c.status, c.mute, newInRooms(c), reportsIn(c)])])
   if (shell.drawn === drawn) return
   shell.drawn = drawn
   const focused = document.activeElement && document.activeElement.dataset.community
@@ -367,7 +390,7 @@ function renderRail() {
       'aria-current': community === MAILBOX ? 'true' : null,
       onclick: () => show(MAILBOX)
     },
-    h('span', { class: 'avatar mailbox' }, icon('letter')),
+    h('span', { class: 'avatar emblem mailbox' }, h('span', {}, icon('letter'))),
     badge(waiting.loud || waiting.quiet, !waiting.loud)
   )
   messages.dataset.community = MAILBOX
@@ -390,7 +413,7 @@ function renderRail() {
           onclick: () => show(c.id),
           oncontextmenu: (e) => c.status === 'ready' && menu(e, muteItems(c.mute, (to) => setMute({ community: c.id }, to), ' community'))
         },
-        c.status === 'ready' || c.community ? emblem(c, name) : h('span', { class: 'avatar waiting' }, '…'),
+        c.status === 'ready' || c.community ? emblem(c, name) : h('span', { class: 'avatar emblem waiting' }, h('span', {}, '…')),
         badge(loud || quiet, !loud)
       )
       tile.dataset.community = c.id
@@ -913,7 +936,7 @@ async function drawPerson(box, { key, name: known, back, isOpen, settings }, clo
   const shared = isMe ? [] : about.shared
   const found = shared.map((c) => client.communities.find((o) => o.id === c.id)).filter(Boolean)
   const actions = member ? memberActions(member) : []
-  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label), settings && settings.drawn])
+  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon, c.theme]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label), settings && settings.drawn])
   const old = box.querySelector('.person')
   const place = community + '/' + key + (settings ? '/settings' : '')
   const isSame = old && old.dataset.key === place
@@ -1386,7 +1409,7 @@ function renderCopies() {
 // For admins and the owner. Drawn again only when something changed, so that the keyboard focus
 // stays where it is.
 function renderSettings() {
-  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.banner, state.hasBanner, state.isOwner, state.inviteSettings])
+  const drawn = JSON.stringify([community, state.community, state.icon, state.hasIcon, state.banner, state.hasBanner, state.canTheme, themeOf(state), state.isOwner, state.inviteSettings])
   const old = layout.side.querySelector('.settings')
   if (old && old.dataset.drawn === drawn) return
   const focused = old && old.contains(document.activeElement) && document.activeElement.id
@@ -1421,6 +1444,7 @@ function renderSettings() {
       h('strong', {}, 'Community name'),
       editable('this-community', h('span', {}, state.community), { label: 'Community name', value: state.community, max: 64, save: (name) => api.setCommunity({ name }), refresh })
     ),
+    state.canTheme && h('li', { 'data-key': 'theme' }, h('strong', { id: 'theme-label' }, 'Theme'), themePicker()),
     state.isOwner && inviteSetting('admin'),
     inviteSetting('user')
   )
@@ -1428,6 +1452,29 @@ function renderSettings() {
   redraw(layout.side, [h('header', { class: 'side-header' }, h('h2', {}, 'Community settings'), iconButton('close', 'Close community settings', closeSide)), list])
   const again = focused && document.getElementById(focused)
   if (again) again.focus()
+}
+
+// A group of radio buttons. The arrow keys only move between them, as every choice goes to all members.
+function themePicker() {
+  const ids = Object.keys(THEMES)
+  const chosen = themeOf(state)
+  const swatches = ids.map((id) => h(
+    'button',
+    { type: 'button', role: 'radio', id: 'theme-' + id, 'aria-checked': String(id === chosen), tabIndex: id === chosen ? 0 : -1, onclick: () => id !== themeOf(state) && attempt(api.setTheme({ theme: id })) },
+    h('span', { class: 'swatch', 'data-tile': id }),
+    THEMES[id],
+    id === DEFAULT && h('small', {}, 'Default')
+  ))
+  const onkeydown = (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    const at = swatches.indexOf(document.activeElement)
+    if (!step || at < 0) return
+    event.preventDefault()
+    const next = swatches[(at + step + swatches.length) % swatches.length]
+    for (const el of swatches) el.tabIndex = el === next ? 0 : -1
+    next.focus()
+  }
+  return h('div', { class: 'themes', role: 'radiogroup', 'aria-labelledby': 'theme-label', onkeydown }, swatches)
 }
 
 function bannerPreview() {
@@ -1994,10 +2041,11 @@ const tagsOf = (m) => tagger(m.mentions, { me: client.self?.key, open: openPerso
 function removedRow(m, grouped, room) {
   const { name, role, ts } = m.removed
   const notice = h('p', { class: 'removed-by', title: new Date(ts).toLocaleString() }, `REMOVED BY ${name} (${ROLES[role].toUpperCase()})`)
-  return bubbleRow(m, { grouped, room, content: [notice, room.kind !== 'channel' && stamp(m)] })
+  return bubbleRow(m, { grouped, room, content: [notice] })
 }
 
-// A message in its bubble: a person's own on the right, everybody else's on the left. Channels are read
+// A message in its bubble: a person's own on the right, everybody else's on the left. The name is above
+// the bubble and the time below it, like in Basecoat. Channels are read
 // like a notice board, so their posts have no bubbles, and one's own look like all others. Between two people it is clear who
 // writes, so only a screen reader gets the name there. `under` goes below the bubble.
 function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
@@ -2005,7 +2053,7 @@ function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
   const isRight = m.own && !isPost
   const hasFace = !isRight && room.kind !== 'chat'
   const kind = (grouped ? ' grouped' : '') + (m.own && !isPost ? ' own' : '') + (isRight ? ' right' : '') + (isPost ? ' post' : '') + (!m.own && isTagged(m) ? ' tagged' : '')
-  const below = under.filter(Boolean)
+  const below = [...under, !isPost && stamp(m)].filter(Boolean)
   return h(
     'article',
     { class: 'message' + kind, ...props },
@@ -2013,8 +2061,9 @@ function bubbleRow(m, { grouped, room, content, under = [], tools, ...props }) {
     h(
       'div',
       { class: 'message-body' },
+      hasFace && !grouped ? byline(m, isPost && stamp(m)) : h('span', { class: 'unseen' }, isRight ? 'You' : m.name),
       // It can have the focus, so that a tap shows the tools where nothing can hover.
-      h('div', { class: isPost ? 'plain' : 'bubble', tabIndex: -1 }, hasFace && !grouped ? byline(m, isPost && stamp(m)) : h('span', { class: 'unseen' }, isRight ? 'You' : m.name), content),
+      h('div', { class: isPost ? 'plain' : 'bubble', tabIndex: -1 }, content),
       below.length > 0 && h('div', { class: 'under' }, below),
       tools && h('div', { class: 'message-tools' }, tools)
     )
@@ -2106,10 +2155,6 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
     document.querySelector('.menu').classList.add('emoji-menu')
   }
 
-  // The time stands beside the last line of the text, or on a line of its own after anything else.
-  // Posts in a channel have it beside the name.
-  const isPost = room.kind === 'channel'
-  const endsInText = !isPost && m.text && !m.locked && !m.poll && !m.preview
   return bubbleRow(m, {
     grouped,
     room,
@@ -2125,10 +2170,9 @@ function messageRow(m, { grouped, room, talk, compose, reveal, stick, redraw }) 
           ? pollCard(m, { api, attempt, face, attachment: (index) => attachment(m, m.files[index], index, stick), redraw })
           : [
               ...m.files.map((file, index) => attachment(m, file, index, stick)),
-              m.text && h('div', { class: 'said' }, h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text, tagsOf(m))), endsInText && stamp(m))
+              m.text && h('div', { class: 'said' }, h('div', { class: m.files.length ? 'text caption' : 'text' }, rich(m.text, tagsOf(m))))
             ],
-      m.preview && linkCard(m.preview, () => loadPreview(m)),
-      !isPost && !endsInText && stamp(m)
+      m.preview && linkCard(m.preview, () => loadPreview(m))
     ].flat(),
     under: [
       reactionsOf(m, canReact, react),
@@ -2373,12 +2417,16 @@ const readContent = ({ chat, id }, index) => (chat ? app.chatReadImage({ key: ch
 // Somebody on the screen that is shown, with their picture. Someone who is gone has none.
 function face(name, key) {
   const { community, id } = faces.get(key) || {}
-  return avatar(name, key, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)))
+  return avatar(name, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)))
 }
 
 // A community, with its icon.
-const emblem = (c, name) =>
-  avatar(name, c.key, c.icon && c.id + '/' + c.icon, async () => unwrap(await window.bridge.call('picture', { id: c.icon }, c.id)))
+function emblem(c, name) {
+  const el = avatar(name, c.icon && c.id + '/' + c.icon, async () => unwrap(await window.bridge.call('picture', { id: c.icon }, c.id)))
+  el.classList.add('emblem')
+  el.dataset.tile = themeIn(c)
+  return el
+}
 
 // ---- Composer ----
 

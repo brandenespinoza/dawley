@@ -1,6 +1,27 @@
 // Small helpers for building the page. Everything other members write reaches the page as text
 // nodes or properties, never as HTML.
 
+// What the parts of Dawley are in Basecoat (https://basecoatui.com): its classes and variants.
+const COMPONENTS = {
+  button: { class: 'btn' },
+  quiet: { variant: 'outline' },
+  danger: { variant: 'destructive' },
+  small: { size: 'sm' },
+  'icon-button': { class: 'btn', variant: 'ghost', size: 'icon-sm' },
+  role: { class: 'badge', variant: 'secondary' },
+  unread: { class: 'badge' }
+}
+const FIELDS = { INPUT: 'input', TEXTAREA: 'textarea', SELECT: 'select' }
+
+function dress(el) {
+  for (const name of [...el.classList]) {
+    const { class: component, ...data } = COMPONENTS[name] || {}
+    if (component) el.classList.add(component)
+    if (component || el.classList.contains('button')) Object.assign(el.dataset, data)
+  }
+  if (FIELDS[el.tagName] && !['range', 'file', 'hidden'].includes(el.type)) el.classList.add(FIELDS[el.tagName])
+}
+
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag)
   for (const [name, value] of Object.entries(props || {})) {
@@ -10,6 +31,7 @@ export function h(tag, props = {}, ...children) {
     else if (name in el && name !== 'list') el[name] = value
     else el.setAttribute(name, value === true ? '' : value)
   }
+  dress(el)
   el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false))
   return el
 }

@@ -16,3 +16,11 @@ How Dawley's screens work, so that a new one fits the others. Every screen has t
 - The button that opened a side panel stays highlighted while it is open, and closes it again.
 - Everything about one thing is in one panel: a room behind its **i** button, the community under its name. Whoever can change it does so there, and others see the same panel without the controls.
 - What belongs to the person, and not to a community, is in the panel that opens from their name. It is the same on every screen.
+
+## Look
+
+- The look is [Basecoat](https://basecoatui.com)'s, in its default style. `h()` in `renderer/dom.js` gives an element Basecoat's classes, so a button only needs `class: 'button'`, and `quiet`, `danger` or `small` for its other forms. `renderer/style.css` has the layout, and the parts that Basecoat does not have. Its rules come after Basecoat's in every case, because those are in layers. So a rule for all buttons or fields has to go into the layer `base` there.
+- Colors come only from Basecoat's variables, such as `--primary`, `--muted` and `--border`, and these three: `--link` is the main color as text, `--mark` as a bar or a line, and `--second` is behind unread counts. They are set in `renderer/themes.css`.
+- Home, private messages, the bar on the left and adding a community are Dawley's own: black, white and gray with crimson. The bar is always dark. Inside a community, everything else has the community's theme, in windows and menus too. That is the same look, called Dawley, until the owner or an admin chooses another one.
+- A new theme needs its colors in `renderer/themes.css`, for light and dark, and its name in `renderer/themes.js`. Text has a contrast of at least 4.5 to 1, and bars and switches 3 to 1. A published theme is never taken out again, because communities have it. A version that does not know a theme shows the default one.
+- The window loads no pictures from stylesheets and no `style` attributes, see the content security policy in `renderer/index.html`. Whatever Basecoat draws that way is drawn with plain CSS in `renderer/style.css`.

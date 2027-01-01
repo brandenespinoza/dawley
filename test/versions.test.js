@@ -135,7 +135,7 @@ async function use(t, { owner, ana, ben, cleo, photo }) {
   }, 'everyone reads the same posts and polls')
   if (!oldForwards && rules.LEVEL >= 5) {
     // Something added to a forward is a reply to it for whoever has 0.4.1.
-    await until(async () => rules.levelOf(await at(newer)._meta()) === LEVEL, 'the new rules apply')
+    await until(async () => rules.levelOf(await at(newer)._meta()) >= 5, 'the rules for that apply')
     const passed = await at(newer).forward({ id: hello, room: news, text: 'see this' })
     await everyone(async (p) => {
       const shown = (await p.messages({ room: news })).messages
@@ -227,6 +227,8 @@ test(`a community from ${name} goes on while people update one by one`, opts, as
     await agree(owner, ana, ben, cleo)
     posted('not updated yet')
   }
+  await until(async () => (await at(owner).state()).canTheme, 'the new rules apply')
+  await at(owner).setTheme({ theme: 'plum' })
   await at(owner).send({ room, text: 'updated' })
   posted('updated')
 
@@ -239,6 +241,7 @@ test(`a community from ${name} goes on while people update one by one`, opts, as
     t.is((await at(p).readImage({ id: hello, index: 0 })).data, bytes, 'the files are there')
   }
   t.alike(ben.chat({ key: cleo.account.member }).messages.map((m) => m.text), chat, 'the private messages are there')
+  for (const p of [owner, ana, ben, cleo]) t.is((await at(p).state()).theme, 'plum')
   await part(t, { by: ben, banned: cleo, left: ana, rest: [owner, ben], room })
   noErrors(t, owner, ana, ben)
 })

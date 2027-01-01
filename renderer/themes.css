@@ -1,0 +1,349 @@
+/* The color themes. The first one, Dawley, is Basecoat's black, white and gray with crimson. Dawley's own
+   pages have it, and every community that did not choose another one, see themes.js. What is not set here is the same in all of them. */
+
+:root {
+  --primary: #900d2a;
+  --primary-foreground: #fafafa;
+  --second: var(--primary); /* behind the unread counts in the list of rooms */
+  --second-foreground: var(--primary-foreground);
+  --link: var(--foreground); /* the main color where it is text */
+  --mark: var(--primary); /* and where it is a bar or a line, which has to stand out from the background */
+  --ring: var(--mark);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --sidebar-border: var(--border);
+}
+.dark {
+  --primary: #bc243e;
+  --primary-foreground: #fafafa;
+  --accent: var(--muted);
+}
+
+[data-theme='harbor'] {
+  --primary: #174276;
+  --primary-foreground: #f8fafd;
+  --second: #e6ac3d;
+  --second-foreground: #1d1406;
+  --background: #fcfeff;
+  --card: #ffffff;
+  --muted: #ecf1f6;
+  --foreground: #1a1d21;
+  --muted-foreground: #5b6167;
+  --border: #dbe0e6;
+  --input: #c5cbd2;
+  --sidebar: #102e52;
+  --sidebar-accent: #284e7d;
+  --sidebar-foreground: #edf2f8;
+  --link: #174276;
+  --mark: #174276;
+  --ring: #174276;
+}
+.dark[data-theme='harbor'] {
+  --primary: #7fb6ef;
+  --primary-foreground: #0b1723;
+  --second: #e6ac3d;
+  --second-foreground: #1d1406;
+  --background: #101317;
+  --card: #181c20;
+  --muted: #24282d;
+  --foreground: #f0f2f4;
+  --muted-foreground: #a6abb1;
+  --border: #2f3338;
+  --input: #494e53;
+  --sidebar: #102034;
+  --sidebar-accent: #213651;
+  --sidebar-foreground: #eceff1;
+  --link: #7fb6ef;
+  --mark: #7fb6ef;
+  --ring: #7fb6ef;
+}
+
+[data-theme='pine'] {
+  --primary: #175437;
+  --primary-foreground: #fbfaf6;
+  --second: #e38d3d;
+  --second-foreground: #201308;
+  --background: #fefdfb;
+  --card: #ffffff;
+  --muted: #f3f0e5;
+  --foreground: #1f1d14;
+  --muted-foreground: #646153;
+  --border: #e3e0d2;
+  --input: #cfcbbc;
+  --sidebar: #123c27;
+  --sidebar-accent: #2b5f43;
+  --sidebar-foreground: #f4f2ea;
+  --link: #175437;
+  --mark: #175437;
+  --ring: #175437;
+}
+.dark[data-theme='pine'] {
+  --primary: #73ca99;
+  --primary-foreground: #091a11;
+  --second: #e38d3d;
+  --second-foreground: #201308;
+  --background: #15130b;
+  --card: #1e1c13;
+  --muted: #2b281d;
+  --foreground: #f3f2ed;
+  --muted-foreground: #aeab9f;
+  --border: #363328;
+  --input: #504d41;
+  --sidebar: #0f2419;
+  --sidebar-accent: #213c2d;
+  --sidebar-foreground: #f0eee9;
+  --link: #73ca99;
+  --mark: #73ca99;
+  --ring: #73ca99;
+}
+
+[data-theme='clay'] {
+  --primary: #a24d22;
+  --primary-foreground: #fdf9f7;
+  --second: #286f73;
+  --second-foreground: #fdf9f7;
+  --background: #fffdfa;
+  --card: #ffffff;
+  --muted: #faeee3;
+  --foreground: #241b12;
+  --muted-foreground: #6b5e51;
+  --border: #ebddd0;
+  --input: #d7c7b9;
+  --sidebar: #fff1e3;
+  --sidebar-accent: #f9dcd0;
+  --sidebar-foreground: #2a1f15;
+  --link: #a24d22;
+  --mark: #a24d22;
+  --ring: #a24d22;
+}
+.dark[data-theme='clay'] {
+  --primary: #ee9a69;
+  --primary-foreground: #211209;
+  --second: #286f73;
+  --second-foreground: #fdf9f7;
+  --background: #191109;
+  --card: #231a11;
+  --muted: #30251b;
+  --foreground: #f6f1ec;
+  --muted-foreground: #b5a89d;
+  --border: #3c3025;
+  --input: #574a3f;
+  --sidebar: #23180d;
+  --sidebar-accent: #3a2a1a;
+  --sidebar-foreground: #f3ede8;
+  --link: #ee9a69;
+  --mark: #ee9a69;
+  --ring: #ee9a69;
+}
+
+[data-theme='iris'] {
+  --primary: #6744c5;
+  --primary-foreground: #faf9fd;
+  --second: #fc9ac9;
+  --second-foreground: #201018;
+  --background: #fdfdff;
+  --card: #ffffff;
+  --muted: #f0eefa;
+  --foreground: #1d1b24;
+  --muted-foreground: #615e6b;
+  --border: #e0deeb;
+  --input: #cbc8d7;
+  --sidebar: #f5f2ff;
+  --sidebar-accent: #e2e0f6;
+  --sidebar-foreground: #22202a;
+  --link: #6744c5;
+  --mark: #6744c5;
+  --ring: #6744c5;
+}
+.dark[data-theme='iris'] {
+  --primary: #b6a6fa;
+  --primary-foreground: #161323;
+  --second: #fc9ac9;
+  --second-foreground: #201018;
+  --background: #131119;
+  --card: #1c1a23;
+  --muted: #282630;
+  --foreground: #f2f1f6;
+  --muted-foreground: #aba9b5;
+  --border: #33313c;
+  --input: #4e4b57;
+  --sidebar: #1b1923;
+  --sidebar-accent: #2f2b3b;
+  --sidebar-foreground: #efeef3;
+  --link: #b6a6fa;
+  --mark: #b6a6fa;
+  --ring: #b6a6fa;
+}
+
+[data-theme='lagoon'] {
+  --primary: #006c70;
+  --primary-foreground: #f6fbfb;
+  --second: #f47c6b;
+  --second-foreground: #22110e;
+  --background: #fcfefe;
+  --card: #ffffff;
+  --muted: #e8f3f3;
+  --foreground: #161f1f;
+  --muted-foreground: #576364;
+  --border: #d6e2e3;
+  --input: #c0cece;
+  --sidebar: #eaf8f8;
+  --sidebar-accent: #cde9eb;
+  --sidebar-foreground: #1a2424;
+  --link: #006c70;
+  --mark: #006c70;
+  --ring: #006c70;
+}
+.dark[data-theme='lagoon'] {
+  --primary: #62cfce;
+  --primary-foreground: #031a1a;
+  --second: #f47c6b;
+  --second-foreground: #22110e;
+  --background: #0d1415;
+  --card: #151e1e;
+  --muted: #202a2a;
+  --foreground: #eef3f3;
+  --muted-foreground: #a3adae;
+  --border: #2b3536;
+  --input: #455050;
+  --sidebar: #121d1d;
+  --sidebar-accent: #223132;
+  --sidebar-foreground: #ebeff0;
+  --link: #62cfce;
+  --mark: #62cfce;
+  --ring: #62cfce;
+}
+
+[data-theme='marigold'] {
+  --primary: #f7b828;
+  --primary-foreground: #1d1506;
+  --second: #453829;
+  --second-foreground: #fbfaf6;
+  --background: #fefdfa;
+  --card: #ffffff;
+  --muted: #f5f0e3;
+  --foreground: #211c13;
+  --muted-foreground: #666051;
+  --border: #e5dfd0;
+  --input: #d1cab9;
+  --sidebar: #fbf4e4;
+  --sidebar-accent: #eee1cc;
+  --sidebar-foreground: #262115;
+  --link: #8a6716;
+  --mark: #ad811c;
+  --ring: #ad811c;
+}
+.dark[data-theme='marigold'] {
+  --primary: #f8c143;
+  --primary-foreground: #1c1506;
+  --second: #453829;
+  --second-foreground: #fbfaf6;
+  --background: #16120a;
+  --card: #1f1b11;
+  --muted: #2c271b;
+  --foreground: #f4f2ec;
+  --muted-foreground: #b0aa9d;
+  --border: #383226;
+  --input: #524d3f;
+  --sidebar: #1f1a0d;
+  --sidebar-accent: #342d1b;
+  --sidebar-foreground: #f1eee9;
+  --link: #f8c143;
+  --mark: #f8c143;
+  --ring: #f8c143;
+}
+
+[data-theme='plum'] {
+  --primary: #67235b;
+  --primary-foreground: #fdf9fb;
+  --second: #f290a0;
+  --second-foreground: #221013;
+  --background: #fffdfe;
+  --card: #ffffff;
+  --muted: #f6edf2;
+  --foreground: #211b1f;
+  --muted-foreground: #675d63;
+  --border: #e6dce2;
+  --input: #d2c7ce;
+  --sidebar: #48183f;
+  --sidebar-accent: #703364;
+  --sidebar-foreground: #f7eff4;
+  --link: #67235b;
+  --mark: #67235b;
+  --ring: #67235b;
+}
+.dark[data-theme='plum'] {
+  --primary: #ea9ed1;
+  --primary-foreground: #1f111a;
+  --second: #f290a0;
+  --second-foreground: #221013;
+  --background: #161114;
+  --card: #201a1d;
+  --muted: #2d252a;
+  --foreground: #f4f0f3;
+  --muted-foreground: #b0a8ad;
+  --border: #383035;
+  --input: #534a4f;
+  --sidebar: #2d1529;
+  --sidebar-accent: #4a2843;
+  --sidebar-foreground: #f1edef;
+  --link: #ea9ed1;
+  --mark: #ea9ed1;
+  --ring: #ea9ed1;
+}
+
+[data-theme='sky'] {
+  --primary: #1767d1;
+  --primary-foreground: #f8fafe;
+  --second: #1767d1;
+  --second-foreground: #f8fafe;
+  --background: #fdfdfe;
+  --card: #ffffff;
+  --muted: #eef0f4;
+  --foreground: #1b1d20;
+  --muted-foreground: #5e6165;
+  --border: #dde0e4;
+  --input: #c7cbcf;
+  --sidebar: #f1f5f9;
+  --sidebar-accent: #d7e4f7;
+  --sidebar-foreground: #1f2225;
+  --link: #1767d1;
+  --mark: #1767d1;
+  --ring: #1767d1;
+}
+.dark[data-theme='sky'] {
+  --primary: #67b0f9;
+  --primary-foreground: #0b1723;
+  --second: #1767d1;
+  --second-foreground: #f8fafe;
+  --background: #111315;
+  --card: #1a1c1f;
+  --muted: #25282b;
+  --foreground: #f1f2f3;
+  --muted-foreground: #a8abaf;
+  --border: #303336;
+  --input: #4a4d51;
+  --sidebar: #181b1e;
+  --sidebar-accent: #2a2e33;
+  --sidebar-foreground: #edeef0;
+  --link: #67b0f9;
+  --mark: #67b0f9;
+  --ring: #67b0f9;
+}
+
+/* A community without an icon has its theme's color behind its initials, in light and dark. */
+[data-tile='dawley'] { --tile: #900d2a; --tile-foreground: #fafafa; --tile-list: #fafafa; --tile-second: #0a0a0a; }
+[data-tile='harbor'] { --tile: #174276; --tile-foreground: #f8fafd; --tile-list: #102e52; --tile-second: #e6ac3d; }
+[data-tile='pine'] { --tile: #175437; --tile-foreground: #fbfaf6; --tile-list: #123c27; --tile-second: #e38d3d; }
+[data-tile='clay'] { --tile: #a24d22; --tile-foreground: #fdf9f7; --tile-list: #fff1e3; --tile-second: #286f73; }
+[data-tile='iris'] { --tile: #6744c5; --tile-foreground: #faf9fd; --tile-list: #f5f2ff; --tile-second: #fc9ac9; }
+[data-tile='lagoon'] { --tile: #006c70; --tile-foreground: #f6fbfb; --tile-list: #eaf8f8; --tile-second: #f47c6b; }
+[data-tile='marigold'] { --tile: #f7b828; --tile-foreground: #1d1506; --tile-list: #fbf4e4; --tile-second: #453829; }
+[data-tile='plum'] { --tile: #67235b; --tile-foreground: #fdf9fb; --tile-list: #48183f; --tile-second: #f290a0; }
+[data-tile='sky'] { --tile: #1767d1; --tile-foreground: #f8fafe; --tile-list: #f1f5f9; --tile-second: #1767d1; }

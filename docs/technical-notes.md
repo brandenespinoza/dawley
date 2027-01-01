@@ -155,7 +155,7 @@ The owner can always invite people. Whether admins, mods and members can depends
 - When ownership is transferred, the former owner's codes keep working. They move to the new owner's list.
 - Any member who is online can let a newcomer in, such as the always-on peer, so a code also works while every admin is offline.
 - A member who was offline when a code was deleted can still let somebody in with it, until they connect to someone who knows. The community then usually does not accept the newcomer, who can have read messages in between.
-- In versions up to 0.4.1, rarely, members' apps still accept a deleted code. Later versions refuse it, but until everybody in the community has one, a member with an older version can let somebody in with such a code.
+- In versions up to 0.4.1, rarely, members' apps still accept a deleted code. Later versions refuse it, but until everybody in the community has one, a member with an older version can let somebody in with such a code. Once the owner has version 0.4.3, the community's rules refuse it too.
 
 The app hides codes from everybody else, but someone with a modified app could read them.
 
@@ -284,6 +284,10 @@ Clicking a name or picture opens a card about the person: a larger picture, thei
 
 - Everybody can write up to 300 characters about themselves, in the panel that opens from their name. Like the name and picture, the text is the same in all their communities and on all their devices.
 - Mods, admins and the owner can remove the text of somebody whose role is not above theirs, in their community only. This and the picture go together: whoever has both loses both, and can set them again.
+
+## Color themes
+
+The owner and admins choose one of nine color themes under **Community settings**, and everybody in the community sees it. Dawley is the default. Every theme has a light and a dark form. The bar on the left, Home and private messages always look the same. This works once the owner's app has version 0.4.3 or newer.
 
 ## Light and dark mode
 
@@ -417,8 +421,8 @@ The limits of deleting by hand apply here too, see below.
 - The Mac and Windows have installers. Neither is verified by Apple or Microsoft, see [Mac installer](mac-installer.md) and [Windows installer](windows-installer.md). Installed copies update themselves, see [Updates](updates.md). On Linux the app runs from source.
 - Communities made with an earlier version do not open in this version. The app offers to erase them so you can start again.
 - Version 0.1.1 and earlier do not show pictures, and an always-on peer with such a version does not pass them on. Renaming a community with such a version drops its icon. After a mod, an admin or the owner removes somebody's picture, devices with such a version keep working, but their stored history stays out of step with the others for good. So everyone should update before that is used.
-- Once the owner's app has 0.4.1, everybody in the community needs it, see the point about `lib/rules.js` below.
-- The same goes for 0.4.0 and 0.2.1. Until 0.2.1: version 0.2.0 and earlier do not show banners, sections, lists of files or profile cards. Changing the name or picture with such a version drops the text about the person. If an admin renames a community or changes its icon with such a version, its banner and sections are gone, and editing a room takes it out of its section. An always-on peer with such a version does not pass banners on.
+- Once the owner's app has 0.4.3, everybody in the community needs it, see the point about `lib/rules.js` below.
+- The same goes for 0.4.1, 0.4.0 and 0.2.1. Until 0.2.1: version 0.2.0 and earlier do not show banners, sections, lists of files or profile cards. Changing the name or picture with such a version drops the text about the person. If an admin renames a community or changes its icon with such a version, its banner and sections are gone, and editing a room takes it out of its section. An always-on peer with such a version does not pass banners on.
 - Every member needs a version that knows the community's rules. A change to `lib/rules.js` raises `LEVEL` there and has no effect until the owner's app has the new version. From then on, older versions stop and show that they need an update, and go on where they stopped once they have it. Versions up to 0.1.2 don't stop, and their stored history can get out of step for good.
 
 ## How it is put together

@@ -37,6 +37,31 @@ test('a view that moves to another core does not keep old blocks', async (t) => 
   t.alike(all, [['a', 'first'], ['b', 'new']])
 })
 
+test('what was deleted is not found any more', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-view-'))
+  const store = new Corestore(dir)
+  t.teardown(async () => {
+    await store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const view = new View(store.get({ name: 'view' }))
+  // The last one splits the tree, which stores f to i together with it. They stay where they are when it
+  // is deleted, and the change after that replaces the top of the tree.
+  for (const key of ['a', 'b', 'c', 'd', 'f', 'g', 'h', 'i', 'e']) await view.put(key, 'value of ' + key)
+  await view.put('a1', 1)
+  await view.put('a2', 2)
+  t.is((await view.get('e')).value, 'value of e')
+  await view.del('e')
+  await view.put('a3', 3)
+
+  const all = []
+  for await (const { key } of view.createReadStream()) all.push(key)
+  t.alike(all, ['a', 'a1', 'a2', 'a3', 'b', 'c', 'd', 'f', 'g', 'h', 'i'])
+  t.is(await view.get('e'), null)
+  for (const key of all) t.is((await view.get(key)).key, key)
+  for (const key of ['', 'a4', 'z']) t.is(await view.get(key), null)
+})
+
 test('a read that started before a change does not put old blocks in the cache', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-view-'))
   const store = new Corestore(dir)
@@ -78,29 +103,4 @@ test('a read that started before a change does not put old blocks in the cache',
   t.is((await reading).value, 'old')
 
   t.is((await view.get('b')).value, 'new')
-})
-
-test('what was deleted is not found any more', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-view-'))
-  const store = new Corestore(dir)
-  t.teardown(async () => {
-    await store.close()
-    fs.rmSync(dir, { recursive: true, force: true })
-  })
-  const view = new View(store.get({ name: 'view' }))
-  // The last one splits the tree, which stores f to i together with it. They stay where they are when it
-  // is deleted, and the change after that replaces the top of the tree.
-  for (const key of ['a', 'b', 'c', 'd', 'f', 'g', 'h', 'i', 'e']) await view.put(key, 'value of ' + key)
-  await view.put('a1', 1)
-  await view.put('a2', 2)
-  t.is((await view.get('e')).value, 'value of e')
-  await view.del('e')
-  await view.put('a3', 3)
-
-  const all = []
-  for await (const { key } of view.createReadStream()) all.push(key)
-  t.alike(all, ['a', 'a1', 'a2', 'a3', 'b', 'c', 'd', 'f', 'g', 'h', 'i'])
-  t.is(await view.get('e'), null)
-  for (const key of all) t.is((await view.get(key)).key, key)
-  for (const key of ['', 'a4', 'z']) t.is(await view.get(key), null)
 })

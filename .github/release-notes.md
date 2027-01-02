@@ -6,6 +6,10 @@ January 2, 2027
 
 - **👑 Borders for the people in charge.** Inside a community, the owner's picture gets a crown, admins get four points, and mods get a shield, all in the color of your theme. Now you can see exactly who you're arguing with before you hit send.
 
+## 🐛 Bug fixes
+
+- **New rooms let you type right away.** On a slow computer, Dawley could pull the cursor out of your first message and put it back on **Add**, as if one new room wasn't enough.
+
 ## ✨ How to upgrade
 
 Nobody with 0.4.3 gets paused this time. Update whenever you like.

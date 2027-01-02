@@ -54,8 +54,9 @@ export function editText(box, { label, value, max, multiline, optional, save, ba
     for (let el = box.closest('[data-drawn]'); el; el = el.parentElement.closest('[data-drawn]')) delete el.dataset.drawn
     back()
     await refresh()
+    // Whoever is already somewhere else, such as writing in the room they just made, stays there.
     const button = document.getElementById(focus)
-    if (button) button.focus()
+    if (button && document.activeElement === document.body) button.focus()
   }
   box.replaceChildren(form)
   input.focus()

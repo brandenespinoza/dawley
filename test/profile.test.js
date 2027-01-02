@@ -41,9 +41,13 @@ test('what people write about themselves shows in all their communities', opts, 
   }, 'known in both')
   const card = await owner.person({ key })
   t.alike(card.shared.map((c) => c.title).sort(), ['Books', 'Test'])
+  t.alike(card.shared.map((c) => c.role), ['user', 'user'])
   t.alike([card.name, card.bio, card.blocked], ['Ana', 'I fix bikes.\nAsk me!', false])
   await until(async () => (await mod.person({ key })).shared.length === 1)
   t.alike((await mod.person({ key })).shared.map((c) => c.title), ['Test'], 'not told about Books')
+  await books.setRole({ key, role: 'admin' })
+  await until(async () => (await owner.person({ key })).shared.find((c) => c.title === 'Books').role === 'admin', 'admin in one of them')
+  t.is((await owner.person({ key })).shared.find((c) => c.title === 'Test').role, 'user')
   t.is((await owner.person({ key })).canBlock, false, 'the owner cannot block members')
 
   // Another name or picture keeps the text, and all of the person's devices have it.

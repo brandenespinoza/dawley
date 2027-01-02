@@ -35,12 +35,19 @@ const BORDERS = {
   mod: ['M8.4 15.4A17.5 17.5 0 1 0-8.4 15.4', 'M0 11.5L6.3 13.6V18.3C6.3 22 3.6 24.3 0 26C-3.6 24.3-6.3 22-6.3 18.3V13.6Z']
 }
 
-function border(role) {
+const border = (role) => draw('rank ' + role, '-24 -24 48 48', BORDERS[role])
+
+// Only what tells a border apart, small, beside the name of the role.
+const ICONS = { owner: '-10 -28 20 13', admin: '-24 -24 48 48', mod: '-9 10 18 18' }
+export const roleIcon = (role) => draw('role-icon', ICONS[role], BORDERS[role].slice(role === 'admin' ? 0 : 1))
+
+function draw(name, box, paths) {
   const NS = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(NS, 'svg')
-  svg.setAttribute('viewBox', '-24 -24 48 48')
-  svg.setAttribute('class', 'rank ' + role)
-  for (const d of BORDERS[role]) {
+  svg.setAttribute('viewBox', box)
+  svg.setAttribute('class', name)
+  svg.setAttribute('aria-hidden', 'true')
+  for (const d of paths) {
     const path = document.createElementNS(NS, 'path')
     path.setAttribute('d', d)
     svg.append(path)

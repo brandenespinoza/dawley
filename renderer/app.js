@@ -1,5 +1,5 @@
 import { h, icon, iconButton, badge, rich, plain, dialog, field, menu, closeMenu, toast, when, time, bytes } from './dom.js'
-import { avatar, base64, choosePicture, fillPicture, urlOf } from './pictures.js'
+import { avatar, base64, choosePicture, fillPicture, roleIcon, urlOf } from './pictures.js'
 import { createMailbox, deletePrivate, blockPerson } from './chats.js'
 import { createHome } from './home.js'
 import { createYou } from './you.js'
@@ -933,10 +933,13 @@ async function drawPerson(box, { key, name: known, back, isOpen, settings }, clo
   const isMe = client.self !== null && client.self.key === key
   // Outside of a community, the lists of members can lag behind what this person just wrote about themselves.
   const { name, bio } = member || (inCommunity ? { name: known, bio: '' } : isMe ? { name: client.name, bio: client.bio } : about)
-  const shared = isMe ? [] : about.shared
-  const found = shared.map((c) => client.communities.find((o) => o.id === c.id)).filter(Boolean)
+  // Every community that both are in, or all of one's own, with the role there.
+  const found = client.communities.flatMap((c) => {
+    const there = isMe ? c.status === 'ready' && c.me : about.shared.find((o) => o.id === c.id)
+    return there ? [{ ...c, role: member && c.id === community ? member.role : there.role }] : []
+  })
   const actions = member ? memberActions(member) : []
-  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon, c.theme]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label), settings && settings.drawn])
+  const drawn = JSON.stringify([community, key, name, bio, member, faces.get(key), about.blocked, about.canBlock, about.apart, found.map((c) => [c.id, c.community, c.icon, c.theme, c.role]), !!back, isMe && [client.bio, client.hasPicture], actions.map((a) => a.label), settings && settings.drawn])
   const old = box.querySelector('.person')
   const place = community + '/' + key + (settings ? '/settings' : '')
   const isSame = old && old.dataset.key === place
@@ -949,9 +952,9 @@ async function drawPerson(box, { key, name: known, back, isOpen, settings }, clo
   const panel = h(
     'div',
     { class: 'person' },
-    isMe ? pictureButton(face(name, key), { id: 'person-picture', has: client.hasPicture, label: 'your picture', change: changePicture, remove: dropPicture }) : face(name, key),
+    isMe ? pictureButton(face(name, key, false), { id: 'person-picture', has: client.hasPicture, label: 'your picture', change: changePicture, remove: dropPicture }) : face(name, key, false),
     isMe ? editable('name', h('h3', {}, name), { label: 'Your name', value: client.name, max: 48, save: (value) => app.setProfile({ name: value }), refresh }) : h('h3', {}, name),
-    inCommunity && (member || !about.apart) && h('span', { class: 'role' }, member ? ROLES[member.role] : 'No longer a member'),
+    inCommunity && !member && !about.apart && h('span', { class: 'role' }, 'No longer a member'),
     !isMe && bio && h('p', { class: 'bio' }, rich(bio)),
     isMe &&
       editable('bio', bio ? h('p', { class: 'bio' }, rich(bio)) : h('p', { class: 'bio empty' }, inCommunity && state.bioRemoved ? 'Your text was removed here by a mod, an admin or the owner. You can write another one.' : 'Add a few words about you'), {
@@ -975,8 +978,8 @@ async function drawPerson(box, { key, name: known, back, isOpen, settings }, clo
       h(
         'section',
         {},
-        h('h4', {}, 'Communities you are both in'),
-        found.map((c) => h('button', { type: 'button', class: 'row chat-row', onclick: () => show(c.id) }, emblem(c, c.community), h('strong', {}, c.community)))
+        h('h4', {}, isMe ? 'Your communities' : 'Communities you are both in'),
+        found.map((c) => h('button', { type: 'button', class: 'row chat-row', onclick: () => show(c.id) }, emblem(c, c.community), h('strong', {}, c.community), c.role !== 'user' && h('span', { class: 'position' }, roleIcon(c.role), ROLES[c.role])))
       )
   )
   if (theirs) panel.append(theirs)
@@ -2415,9 +2418,10 @@ function loadContent(m, index) {
 const readContent = ({ chat, id }, index) => (chat ? app.chatReadImage({ key: chat, id, index }) : api.readImage({ id, index })).then(urlOf)
 
 // Somebody on the screen that is shown, with their picture, and in a community the border of their role. Someone who is gone has neither.
-function face(name, key) {
+// The card about a person leaves the border out, because it lists the roles of several communities.
+function face(name, key, hasBorder = true) {
   const { community, id, role } = faces.get(key) || {}
-  return avatar(name, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)), role)
+  return avatar(name, id && community + '/' + id, async () => unwrap(await window.bridge.call('picture', { id }, community)), hasBorder && role)
 }
 
 // A community, with its icon.
